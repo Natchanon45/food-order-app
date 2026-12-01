@@ -168,7 +168,7 @@ export function PosCustomerDisplayPage() {
         </div>
       </header>
 
-      <main className={"display-main" + (lockedPayment ? " display-main--electronic"+(lockedPayment.method==="stripe_connect"?" display-main--stripe":"") : "")}>
+      <main className={"display-main" + (displayId.startsWith("quick-order-") ? " display-main--quick-order" : "") + (lockedPayment ? " display-main--electronic"+(lockedPayment.method==="stripe_connect"?" display-main--stripe":"") : "")}>
         <section className="welcome-card">
           <div><div className="customer-label">{t("pos_customer_display.customer.label")}</div><div id="customerName" className="customer-name">{snapshot?.customerDisplayName || snapshot?.customerName || t("pos_customer_display.customer.walk_in")}</div><div id="customerPhone" className="customer-phone">{snapshot?.customerDisplayPhone || ""}</div></div>
           <div className="promo-box">{t("pos_customer_display.customer.notice")}</div>

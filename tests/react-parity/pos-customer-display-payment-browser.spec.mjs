@@ -105,6 +105,38 @@ test("Quick Order reuses Delivery Thai QR artwork; amount changes and paid state
   assert.equal(await qr.getAttribute("data-thai-payment-card-image"),"true");
   const first=await qr.getAttribute("src");
   assert.match(first,/^data:image\/png/);
+  // Exercise the original Thai QR artwork in the desktop display layout,
+  // not a square placeholder. The fixture uses inert QR data.
+  await page.evaluate(()=>{
+   document.body.className="pos-customer-display-page";
+   const card=document.querySelector("#total-card-test"),root=document.querySelector("#root");
+   const shell=document.createElement("div");shell.className="display-shell";
+   shell.innerHTML='<header class="display-header"><div class="brand"><div><strong>จอลูกค้า POS</strong><span>รายการสินค้าและยอดชำระแบบเรียลไทม์</span></div></div><div class="display-status">เชื่อมต่อแล้ว</div><div class="display-header-actions"></div></header><main class="display-main display-main--quick-order"><section class="welcome-card"><div><div class="customer-label">คุณลูกค้า</div><div class="customer-name">ลูกค้าทั่วไป</div><div class="customer-phone"></div></div><div class="promo-box">กรุณาตรวจสอบรายการสินค้าและยอดสุทธิก่อนชำระเงิน</div></section><section class="cart-card"><div class="cart-head"><h1>รายการในบิล</h1></div><div class="cart-list"></div></section><section class="total-card"><div class="total-summary">'+["รวมสินค้า","ส่วนลด","ยอดก่อน VAT","VAT","โหมด VAT","ยอดสุทธิ"].map((v,i)=>'<div class="total-row '+(i===5?'grand-row':'')+'"><span>'+v+'</span><strong>448.00</strong></div>').join("")+'</div><div class="display-thanks">ขอบคุณที่ใช้บริการ</div></section></main><footer class="display-footer"><span></span><span>อัปเดตล่าสุด 03:47:09</span></footer>';
+   const total=shell.querySelector(".total-card");
+   total.insertBefore(card.querySelector("#paymentQrPanel"),total.querySelector(".display-thanks"));
+   root.querySelector("nav").style.display="none";
+   document.body.append(shell);
+   root.style.display="none";
+  });
+  for(const file of ["react-app/src/ui/thai-payment-qr.css","react-app/src/ui/react-port-pos-customer-display.css","public/react/parity/css/retail-customer-display.css","public/react/parity/css/retail-customer-display-responsive.css","public/react/parity/css/retail-customer-display-qr-consistency.css"]){
+   await page.addStyleTag({content:await readFile(file,"utf8")});
+  }
+  for(const [width,height] of [[1920,1080],[1920,820],[1649,928],[1649,741],[1440,768],[1366,768],[1280,720]]){
+   await page.setViewportSize({width,height});
+   const r=await page.evaluate(()=>{
+    const rect=s=>document.querySelector(s).getBoundingClientRect();
+    const c=rect(".display-main .total-card"),q=rect("#paymentQrImage"),t=rect(".display-thanks");
+    return {cardTop:c.top,cardBottom:c.bottom,qrTop:q.top,qrBottom:q.bottom,qrWidth:q.width,qrHeight:q.height,thanksBottom:t.bottom,scroll:document.querySelector(".display-main .total-card").scrollHeight-document.querySelector(".display-main .total-card").clientHeight};
+   });
+   assert.ok(r.qrWidth>=220&&Math.abs(r.qrHeight/r.qrWidth-466/440)<.02&&r.qrTop>=r.cardTop&&r.qrBottom<=r.cardBottom&&r.thanksBottom<=r.cardBottom+1&&r.thanksBottom<=height,JSON.stringify({width,height,...r}));
+   console.log("PromptPay fit",width,height,r.qrWidth,r.scroll);
+  }
+  await page.evaluate(()=>{
+   const root=document.querySelector("#root"),card=root.querySelector("#total-card-test");
+   card.append(document.querySelector("#paymentQrPanel"));document.querySelector(".display-shell").remove();
+   root.style.display="";root.querySelector("nav").style.display="";
+  });
+
   await page.getByRole("button",{name:"next",exact:true}).click();
   await page.waitForFunction(old=>{const img=document.querySelector("#paymentQrImage");return img?.getAttribute("src")&&img.getAttribute("src")!==old;},first);
   assert.equal(await page.locator("#paymentQrAmount").textContent(),"150.00 บาท");
