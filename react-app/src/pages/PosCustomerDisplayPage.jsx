@@ -159,7 +159,7 @@ export function PosCustomerDisplayPage() {
                 <strong>{t("pos_customer_display.pairing.scan")}</strong>
                 <span>{t("pos_customer_display.pairing.display", { display: displayId })}</span>
                 <small>{t("pos_customer_display.pairing.help")}</small>
-                <a className="pairing-link" href={pairingUrl} target="_blank" rel="noopener noreferrer">{t("pos_customer_display.pairing.open")}</a>
+                <a className="pairing-link" href={pairingUrl} target="_blank" rel="noopener noreferrer"><i className="bi bi-box-arrow-up-right app-icon" aria-hidden="true"/><span>{t("pos_customer_display.pairing.open")}</span></a>
               </div>
               <div className="pairing-qr-wrap"><img className="pairing-qr" src={pairingQr} alt={t("pos_customer_display.pairing.qr_alt", { display: displayId })} /><div className="pairing-display-id">{displayId}</div></div>
             </div>

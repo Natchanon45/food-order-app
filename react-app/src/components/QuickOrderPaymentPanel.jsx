@@ -36,6 +36,6 @@ export function QuickOrderPaymentPanel({payment,error="",money,customer=false}){
    </div>:payable&&payload?<ThaiPaymentQR payload={payload} amount={amount} recipient={payment.recipientName}/>:
    <div className="quick-electronic-review" role="status"><i className="bi bi-hourglass-split" aria-hidden="true"/> {state==="reserved"?"กำลังตรวจสอบรายการชำระเงิน":"อยู่ระหว่างการตรวจสอบข้อมูล"}<small>กรุณาอย่าชำระเงินซ้ำ</small></div>}
   {payable&&(qr||payload)&&<div className="quick-electronic-countdown"><span>เวลาที่เหลือ</span><strong>{String(Math.floor(remaining/60)).padStart(2,"0")}:{String(remaining%60).padStart(2,"0")}</strong></div>}
-  {!customer&&payable&&qr&&<a className="btn" href={payment.checkoutUrl} target="_blank" rel="noopener noreferrer">เปิด Stripe Checkout (Sandbox)</a>}
+  {!customer&&payable&&qr&&<a className="btn" href={payment.checkoutUrl} target="_blank" rel="noopener noreferrer"><i className="bi bi-box-arrow-up-right app-icon" aria-hidden="true"/><span>เปิด Stripe Checkout (Sandbox)</span></a>}
  </section>;
 }

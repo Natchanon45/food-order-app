@@ -22,14 +22,14 @@ export function QuickOrderPaymentDialog({payment,error="",money,busy=false,onAct
    id="quickElectronicPaymentDialog" className="quick-electronic-dialog" width={500} dialogRef={dialogRef}
    busy={busy} showCloseButton={canCancel} onClose={canCancel?cancel:undefined}
    footer={payment?<>{terminal?<>
-     {paid&&<button className="btn" type="button" onClick={onPrint} disabled={busy}><i className="bi bi-printer" aria-hidden="true"/> พิมพ์ใบเสร็จ</button>}
-     <button className="btn btn-primary" type="button" disabled={busy} onClick={()=>onAction("acknowledge")}>{paid?"บิลใหม่":"กลับไปแก้ไขรายการ"}</button>
+     {paid&&<button className="btn" type="button" onClick={onPrint} disabled={busy}><i className="bi bi-printer app-icon" aria-hidden="true"/><span>พิมพ์ใบเสร็จ</span></button>}
+     <button className="btn btn-primary" type="button" disabled={busy} onClick={()=>onAction("acknowledge")}><i className={paid?"bi bi-plus-circle app-icon":"bi bi-pencil-square app-icon"} aria-hidden="true"/><span>{paid?"บิลใหม่":"กลับไปแก้ไขรายการ"}</span></button>
    </>:<>
      {stripe&&<>
-       {canCancel&&<button className="btn" type="button" disabled={busy} onClick={cancel}><i className="bi bi-x-circle" aria-hidden="true"/> ยกเลิกรายการชำระ</button>}
-       <button className="btn btn-primary" type="button" disabled={busy} onClick={()=>onAction("verifyStripe")}><i className="bi bi-arrow-clockwise" aria-hidden="true"/> ตรวจสอบสถานะ</button>
+       {canCancel&&<button className="btn" type="button" disabled={busy} onClick={cancel}><i className="bi bi-x-circle app-icon" aria-hidden="true"/><span>ยกเลิกรายการชำระ</span></button>}
+       <button className="btn btn-primary" type="button" disabled={busy} onClick={()=>onAction("verifyStripe")}><i className="bi bi-arrow-clockwise app-icon" aria-hidden="true"/><span>ตรวจสอบสถานะ</span></button>
      </>}
-     {!stripe&&payment.noticeObserved&&<button className="btn btn-primary" type="button" disabled={busy} onClick={confirmBank}>ยืนยันรับเงิน</button>}
+     {!stripe&&payment.noticeObserved&&<button className="btn btn-primary" type="button" disabled={busy} onClick={confirmBank}><i className="bi bi-check-circle app-icon" aria-hidden="true"/><span>ยืนยันรับเงิน</span></button>}
    </>}</>:null}>
    {payment&&<QuickOrderPaymentPanel payment={payment} error={error} money={money}/>}
  </AppModal>;

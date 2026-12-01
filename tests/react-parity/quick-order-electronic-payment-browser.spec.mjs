@@ -63,6 +63,12 @@ test("Stripe counter display renders the short local QR and clears it on payment
  const modal=modalPage.locator("#quickElectronicPaymentDialog");
  await modal.waitFor({state:"visible"});
  assert.equal(await modal.locator(".app-modal__header h2").textContent(),"การชำระเงินหน้าร้าน");
+ for(const [label,icon] of [["เปิด Stripe Checkout (Sandbox)","bi-box-arrow-up-right"],["ยกเลิกรายการชำระ","bi-x-circle"],["ตรวจสอบสถานะ","bi-arrow-clockwise"]]){
+  const control=modal.getByRole(label.startsWith("เปิด")?"link":"button",{name:label,exact:true});
+  assert.equal(await control.locator("i.app-icon."+icon).count(),1);
+  assert.equal(await control.locator("span").textContent(),label);
+ }
+
  for(const [width,height] of [[1649,741],[1280,720],[440,650],[375,500]]){
   await modalPage.setViewportSize({width,height});
   const r=await modalPage.evaluate(()=>{

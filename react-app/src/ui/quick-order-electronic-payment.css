@@ -206,3 +206,26 @@ dialog.app-modal.quick-electronic-dialog .quick-electronic-payment > a.btn {
     margin-top: auto;
   }
 }
+
+/* Use the same inline icon/label alignment as the existing quick cash dialog. */
+dialog.app-modal.quick-electronic-dialog :is(.app-modal__footer > .btn,.quick-electronic-payment > a.btn) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+}
+dialog.app-modal.quick-electronic-dialog :is(.app-modal__footer > .btn,.quick-electronic-payment > a.btn) > .app-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  width: 1em;
+  height: 1em;
+  font-size: 1.05em;
+  line-height: 1;
+  margin: 0;
+}
+dialog.app-modal.quick-electronic-dialog :is(.app-modal__footer > .btn,.quick-electronic-payment > a.btn) > span {
+  display: inline-block;
+  line-height: 1.35;
+}
