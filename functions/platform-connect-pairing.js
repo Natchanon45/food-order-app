@@ -297,10 +297,10 @@ exports.platformConnectDeviceNotifications=onRequest(options,async(req,res)=>{
     paymentVerified:false,
     autoApproved:matchedTopup,
     ...(matchedTarget?{matchedTarget,matchedTargetKind:"lalamove_wallet_topup",matchedReference:matchedTarget}:{}),
-    ...(admitted?{matchedTargetKind:"delivery_order",matchedReference:admitted.billNo,kitchenAdmitted:true}:{}),
+    ...(admitted?{matchedTargetKind:admitted.kind==="quick_order"?"quick_order":"delivery_order",matchedReference:admitted.billNo,kitchenAdmitted:admitted.kind!=="quick_order"}:{}),
    });
    tx.set(ref,{devices:rows.map(r=>r.id===row.id?{...r,connectedMs:r.connectedMs||now,lastSeenMs:now}:r)},{merge:true});
-   return {stored:true,duplicate:false,scope,deviceId:row.id,tenantId:scope==="tenant"?binding.tenantId:null,noticeId,matchedTopup,kitchenAdmitted:!!admitted};
+   return {stored:true,duplicate:false,scope,deviceId:row.id,tenantId:scope==="tenant"?binding.tenantId:null,noticeId,matchedTopup,kitchenAdmitted:!!admitted&&admitted.kind!=="quick_order"};
   });
   if(result.unpaired)return res.status(401).json({error:"NOT_PAIRED"});
   if(result.rawDisabled)return res.status(422).json({error:"COMPANION_RAW_NOT_SUPPORTED"});

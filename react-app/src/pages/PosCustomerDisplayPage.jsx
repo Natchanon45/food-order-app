@@ -1,3 +1,5 @@
+import {useQuickOrderPayment} from "@/hooks/useQuickOrderPayment";
+import {QuickOrderPaymentPanel} from "@/components/QuickOrderPaymentPanel";
 import "@/ui/react-port-pos-customer-display.css";
 import { useEffect, useMemo, useState } from "react";
 import { Navigate } from "react-router-dom";
@@ -52,7 +54,7 @@ export function PosCustomerDisplayPage() {
   const params = useMemo(() => new URLSearchParams(location.search), []);
   const displayId = useMemo(() => safeId(params.get("displayId") || params.get("registerId") || DEFAULT_DISPLAY_ID), [params]);
   const registerId = useMemo(() => safeId(params.get("registerId") || displayId), [params, displayId]);
-  const [snapshot, setSnapshot] = useState(null);
+  const [cartSnapshot, setSnapshot] = useState(null);
   const [ready, setReady] = useState(false);
   const [watchError,setWatchError]=useState(false);
   const [cached,setCached]=useState(false);
@@ -60,6 +62,15 @@ export function PosCustomerDisplayPage() {
   const [retry,setRetry]=useState(0);
   const [fullscreen, setFullscreen] = useState(Boolean(document.fullscreenElement));
   const [pairingOpen, setPairingOpen] = useState(false);
+  const electronic=useQuickOrderPayment(tenant?.id,displayId,Boolean(profile)&&authState.status==="ready"&&tenantState.status==="ready");
+  const lockedPayment=electronic.payment;
+  const hideLegacyPayment=electronic.active&&(!electronic.ready||Boolean(electronic.error)||electronic.enabled&&electronic.methods.includes(electronic.preference));
+  const snapshot=lockedPayment?{
+    ...cartSnapshot,displayId,tenantId:tenant?.id,items:lockedPayment.items||[],subtotal:lockedPayment.amount,beforeVat:lockedPayment.amount,
+    total:lockedPayment.amount,discount:0,vatAmount:0,vatMode:"none",status:lockedPayment.state==="paid"&&lockedPayment.terminalVerified?"paid":"editing",paymentQr:null,
+    customerName:"",customerDisplayName:"",customerDisplayPhone:""
+  }:cartSnapshot;
+
 
   useEffect(() => {
     if (!tenant?.id || authState.status!=="ready" || tenantState.status!=="ready" || !profile) return undefined;
@@ -180,7 +191,8 @@ export function PosCustomerDisplayPage() {
             <div className="total-row grand-row"><span>{t("pos_customer_display.total.net_total")}</span><strong id="grandTotal">{money(snapshot?.total, formatNumber)}</strong></div>
           </div>
 
-          <PosCustomerDisplayPayment snapshot={snapshot} tenantId={tenant.id} displayId={displayId} t={t} formatNumber={formatNumber}/>
+          {lockedPayment?<QuickOrderPaymentPanel payment={lockedPayment} error={electronic.error} money={value=>money(value,formatNumber)} customer/>:
+            !hideLegacyPayment?<PosCustomerDisplayPayment snapshot={snapshot} tenantId={tenant.id} displayId={displayId} t={t} formatNumber={formatNumber}/>:null}
           <div id="displayThanks" className="display-thanks" hidden={snapshot?.status === "paid"}>{t("pos_customer_display.payment.thanks")}</div>
           <div id="paidState" className="paid-state" hidden={snapshot?.status !== "paid"}>{t("pos_customer_display.payment.thanks")}</div>
         </section>

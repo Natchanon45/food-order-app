@@ -250,6 +250,18 @@ exports.createWalkInOrder = onCall({ region: REGION, timeoutSeconds: 30 }, async
       conflict("ORDER_ALREADY_EXISTS");
     }
 
+    // A newer cashier client supplies its paired register. An open
+    // electronic draft on that register must never become a second cash bill.
+    const registerId=text(request.data?.displayId,140);
+    if(registerId){
+      if(!/^quick-order-[A-Za-z0-9_-]{1,128}$/.test(registerId))invalid("POS_PAYMENT_REGISTER_INVALID");
+      const tenantRef=db.collection("tenants").doc(tenantId);
+      const lock=(await tx.get(tenantRef.collection("quickOrderPaymentRegisters").doc(registerId))).data();
+      if(lock?.orderId){
+        const d=(await tx.get(tenantRef.collection("quickOrderPaymentDrafts").doc(lock.orderId))).data();
+        if(!d||!require("./quick-order-payment-policy").mayReplace(d))conflict("POS_PAYMENT_IN_PROGRESS");
+      }
+    }
     let table = null;
     if (selectedTable) {
       const tableSnapshot = await tx.get(selectedTable.ref);
@@ -530,6 +542,7 @@ exports.closeWalkInTable = onCall({ region: REGION, timeoutSeconds: 30 }, async 
     const tableSnapshot = await tx.get(tableLookup.ref);
     if (!tableSnapshot.exists) missing("TABLE_NOT_FOUND");
     const table = { id: tableSnapshot.id, ...tableSnapshot.data() };
+    if (table.quickOrderPaymentId) conflict("POS_PAYMENT_IN_PROGRESS");
     const markerOrderId = text(table.walkInOrderId, 180);
     const occupancyType = text(table.occupancyType, 40).toLowerCase();
 

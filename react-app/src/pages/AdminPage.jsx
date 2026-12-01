@@ -2035,7 +2035,7 @@ export function AdminPage() {
                     </select>
                   </DynamicField>
                 </div>
-                <div className="menu-category" role="note">บันทึกรูปแบบที่ต้องการสำหรับหน้าร้านแยกจาก Delivery ระบบยืนยันการรับชำระหน้าร้านรูปแบบใหม่ยังไม่เปิดใช้งาน เงินสดและระบบเดิมยังคงเดิม</div>
+                <div className="menu-category" role="note">บันทึกช่องทางหน้าร้านแยกจาก Delivery โดย Stripe เปิดให้ทดสอบเฉพาะร้านทดสอบใน Sandbox เท่านั้น ส่วน PromptPay รูปแบบใหม่ยังไม่เปิดใช้งาน เงินสดและระบบเดิมยังคงเดิม</div>
               </section>
               <div style={{ marginTop: 14 }}><StripeConnectDeliveryCard isOwner={profile?.role==="owner"} onReadinessChange={setStripeConnectReady} merchantEnabled={settings.deliveryStripeEnabled===true} deliveryProvider={settings.deliveryProvider} /></div>
             </AdminSettingsGroup>

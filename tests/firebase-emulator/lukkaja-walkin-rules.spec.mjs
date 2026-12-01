@@ -52,6 +52,14 @@ test("real Firestore Rules: normal order allows cashier write but unpaid/paid Wa
   await assert.rejects(()=>updateDoc(orderRef(id),{paymentStatus:"paid",paidAt:"bogus",status:"paid"}),e=>e.code==="permission-denied");
   assert.notEqual((await orders.doc(id).get()).data().status,"paid");
  }
+ const tables=db.collection("tenants").doc(tenant).collection("tables");
+ await tables.doc("locked-pos-table").set({status:"occupied",walkInOrderId:"walkin-test",quickOrderPaymentId:"walkin-test"});
+ await tables.doc("normal-pos-table").set({status:"available"});
+ const tableRef=id=>doc(client,"tenants",tenant,"tables",id);
+ await assert.rejects(()=>updateDoc(tableRef("locked-pos-table"),{status:"available",quickOrderPaymentId:""}),e=>e.code==="permission-denied");
+ await assert.rejects(()=>updateDoc(tableRef("normal-pos-table"),{quickOrderPaymentId:"forged"}),e=>e.code==="permission-denied");
+ await updateDoc(tableRef("normal-pos-table"),{status:"occupied"});
+ await assert.rejects(()=>setDoc(doc(client,"tenants",tenant,"quickOrderPaymentDrafts","forged"),{state:"paid"}),e=>e.code==="permission-denied");
  const other="foreign-tenant-12345";
  await db.collection("tenants").doc(other).set({businessType:"restaurant_cafe"});
  await db.collection("tenants").doc(other).collection("orders").doc(ordinary).set({tenantId:other,orderType:"takeaway",status:"pending",paymentStatus:"unpaid"});

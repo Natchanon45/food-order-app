@@ -1,3 +1,5 @@
+import {useQuickOrderPayment} from "@/hooks/useQuickOrderPayment";
+import {QuickOrderPaymentPanel} from "@/components/QuickOrderPaymentPanel";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, Navigate } from "react-router-dom";
 import "@/ui/react-port-quick-order.css";
@@ -360,6 +362,45 @@ export function QuickOrderPage() {
   const displayId = /^quick-order-[A-Za-z0-9_-]{1,128}$/.test(pairedDisplayId)
     ? pairedDisplayId : safeDisplayId(profile?.uid || profile?.id || "main");
   const customerDisplayLink = `/cashier/customer-display?displayId=${encodeURIComponent(displayId)}`;
+  const electronic=useQuickOrderPayment(tenant?.id,displayId,allowedRole&&authState.status==="ready"&&tenantState.status==="ready");
+  const lockedPayment=electronic.payment;
+  const newStripe=electronic.enabled&&electronic.methods.includes("stripe_connect")&&electronic.preference==="stripe_connect";
+  const newPromptPay=electronic.enabled&&electronic.methods.includes("promptpay")&&electronic.preference==="promptpay";
+  const electronicMode=newStripe?"stripe_connect":newPromptPay?"promptpay":"";
+  const paymentDialogRef=useRef(null);
+  const [electronicBusy,setElectronicBusy]=useState(false);
+  const electronicPending=useRef(null);
+  const electronicError=electronic.active&&(!electronic.ready||Boolean(electronic.error))&&
+    (storeSettings.quickOrderElectronicPaymentMethod==="stripe_connect"||electronic.preference==="stripe_connect");
+  useEffect(()=>{
+    if(paymentMethod==="stripe_connect"&&!newStripe&&!lockedPayment)setPaymentMethod("cash");
+    if(newStripe&&paymentMethod==="promptpay"&&!lockedPayment)setPaymentMethod("stripe_connect");
+  },[newStripe,paymentMethod,lockedPayment?.orderId]);
+  useEffect(()=>{
+    const dialog=paymentDialogRef.current;
+    if(!dialog)return;
+    if(lockedPayment&&!dialog.open)dialog.showModal?.();
+    if(!lockedPayment&&dialog.open)dialog.close?.();
+  },[lockedPayment?.orderId,loading,stylesReady]);
+  const electronicAction=async(action,extra={})=>{
+    if(electronicBusy)return;
+    setElectronicBusy(true);
+    try{
+      const result=await electronic.run(action,{orderId:lockedPayment?.orderId,...extra});
+      if(action==="acknowledge"&&!result.payment){
+        electronicPending.current=null;
+        if(lockedPayment?.state==="paid"){resetDraft();setCartOpen(false);}
+      }
+      return result;
+    }catch(e){showToast("ไม่สามารถดำเนินการชำระเงินได้ · "+String(e?.message||"กรุณาตรวจสอบรายการเดิม"),"error");}
+    finally{setElectronicBusy(false);}
+  };
+  const printElectronicReceipt=()=>{
+    if(lockedPayment?.state!=="paid"||!lockedPayment.terminalVerified)return;
+    const url=cashierRoute(`/receipt/?order=${encodeURIComponent(lockedPayment.orderId)}&autoprint=1&closeafterprint=quick-order`);
+    window.open(url,"_blank","noopener,noreferrer");
+  };
+
 
   const retryDisplay=async()=>{
     const failure=displayFailure.current;
@@ -390,7 +431,7 @@ export function QuickOrderPage() {
         };
       });
       let paymentQr = null;
-      if (paymentMethod === "promptpay" && summary.total > 0) {
+      if (paymentMethod === "promptpay" && summary.total > 0 && !electronicMode && !electronicError && !lockedPayment) {
         const promptPayId = String(storeSettings.promptPayId || "").trim();
         const accountName = String(storeSettings.promptPayName || storeSettings.promptPayAccountName || storeSettings.bankAccountName || storeSettings.shopName || tenant.name || "").trim();
         const base = {
@@ -429,7 +470,7 @@ export function QuickOrderPage() {
       }
     }, 160);
     return () => {active=false;displayFailure.current=null;window.clearTimeout(displayTimer.current);};
-  }, [tenant?.id, tenant?.name, profile?.uid, displayId, allowedRole, cartItems, summary.qty, summary.total, paymentMethod, storeSettings, t]);
+  }, [tenant?.id, tenant?.name, profile?.uid, displayId, allowedRole, cartItems, summary.qty, summary.total, paymentMethod, storeSettings, t, electronicMode, electronicError, lockedPayment?.orderId]);
 
   const cashValue = () => {
     const value = Number(String(cashReceived || "").trim());
@@ -617,7 +658,7 @@ export function QuickOrderPage() {
 
   const draftPayload = state => ({
     serviceType,
-    paymentMethod,
+    paymentMethod, displayId,
     cashReceived: paymentMethod === "cash" ? state.received : null,
     tableCode: serviceType === "dine_in" ? tableCode : "",
     note: orderNote.trim(),
@@ -660,10 +701,33 @@ export function QuickOrderPage() {
   };
 
   const submitOrder = async ({ cashConfirmed = false, deferred = false } = {}) => {
-    if (!summary.qty || busy) {
+    if (!summary.qty || busy || electronicBusy || lockedPayment) {
       if (!summary.qty) showToast(t("quick_order.errors.no_items"), "error");
       return;
     }
+    if(electronicError){showToast("กรุณาตรวจสอบการเชื่อมต่อระบบชำระเงินหน้าร้านก่อน","error");return;}
+    if(!deferred&&!appendToId&&electronicMode&&paymentMethod===electronicMode){
+      const order={...draftPayload(cashState)};
+      delete order.displayId;delete order.cashReceived;
+      const signature=JSON.stringify(order);
+      // Retain an attempt ID when the response is ambiguous; the server
+      // transaction rejects a different draft on the same register.
+      if(!electronicPending.current)electronicPending.current={id:`walkin-${crypto.randomUUID()}`,signature};
+      if(electronicPending.current.signature!==signature){
+        showToast("กรุณาตรวจสอบบิลชำระเดิมก่อนเปลี่ยนรายการอาหาร","error");return;
+      }
+      setElectronicBusy(true);
+      try{
+        const result=await electronic.run("start",{order:{...order,id:electronicPending.current.id}});
+        if(result.payment)setCashOpen(false);
+      }catch(e){
+        // Only explicit pre-reservation rejections permit a fresh attempt.
+        if(/POS_PAYMENT_(STRIPE_UNAVAILABLE|METHOD_NOT_ENABLED|REQUEST_INVALID|MENU_UNAVAILABLE|TABLE_UNAVAILABLE|STORE_UNAVAILABLE|RECEIVER_UNCONFIRMED|PRICE_INVALID|AMOUNT_INVALID)$/.test(e?.message||""))electronicPending.current=null;
+        showToast("ไม่สามารถเปิดรายการชำระได้ · "+String(e?.message||"กรุณาตรวจสอบรายการเดิม"),"error");
+      }finally{setElectronicBusy(false);}
+      return;
+    }
+    if(electronicPending.current){showToast("กรุณาตรวจสอบรายการชำระเดิมก่อนเริ่มบิลใหม่","error");return;}
     if (appendToId) {
       if (!appendBill) { showToast(t("quick_order.deferred.not_available"), "error"); return; }
       const operationId = pendingAppendId.current || ("append-" + crypto.randomUUID());
@@ -1000,9 +1064,10 @@ export function QuickOrderPage() {
                 <strong>{t("quick_order.payment.title")}</strong>
                 <div className="quick-segment quick-payment-segment" id="quickPaymentMethod">
                   <button type="button" className={paymentMethod === "cash" ? "active" : ""} data-payment-method="cash" onClick={() => setPaymentMethod("cash")}><span>{t("quick_order.payment.cash")}</span></button>
-                  <button type="button" className={paymentMethod === "promptpay" ? "active" : ""} data-payment-method="promptpay" onClick={() => setPaymentMethod("promptpay")}><span>{t("quick_order.payment.promptpay")}</span></button>
+                  {newStripe?<button type="button" className={paymentMethod === "stripe_connect" ? "active" : ""} data-payment-method="stripe_connect" onClick={() => setPaymentMethod("stripe_connect")}><span>Stripe (Sandbox)</span></button>:
+                  <button type="button" className={paymentMethod === "promptpay" ? "active" : ""} data-payment-method="promptpay" onClick={() => setPaymentMethod("promptpay")}><span>{t("quick_order.payment.promptpay")}</span></button>}
                 </div>
-                <div className="quick-promptpay" id="quickPromptPay" hidden={paymentMethod !== "promptpay"}>
+                <div className="quick-promptpay" id="quickPromptPay" hidden={paymentMethod !== "promptpay"||Boolean(electronicMode)||electronicError}>
                   <strong>{t("quick_order.payment.promptpay_title")}</strong>
                   <img id="quickPromptPayQr" src={promptPayQr.src || undefined} width="96" height="96" alt={t("quick_order.payment.promptpay_title")} hidden={!promptPayQr.src} />
                   <div className="quick-promptpay-placeholder" id="quickPromptPayPlaceholder">{promptPayQr.error}</div>
@@ -1020,14 +1085,34 @@ export function QuickOrderPage() {
                 </div> : null}
                 {appendToId ? <button className="btn btn-primary quick-submit" id="quickAppendKitchenItems" type="button" disabled={!appendBill || !summary.qty || busy} onClick={() => submitOrder({ deferred: true })}><i className="bi bi-plus-circle app-icon" aria-hidden="true"></i><span>{t("quick_order.deferred.add_items")}</span></button>
                 : <div className="quick-deferred-actions">
-                  <button className="btn btn-primary quick-submit" id="quickSubmitOrder" type="button" disabled={!summary.qty || busy} onClick={() => submitOrder()}><i className="bi bi-cash-coin app-icon" aria-hidden="true"></i><span>{busy ? t("quick_order.actions.submitting") : t("quick_order.deferred.pay_first")}</span></button>
-                  <button className="btn quick-submit quick-send-kitchen" id="quickSendToKitchen" type="button" disabled={!summary.qty || busy} onClick={() => submitOrder({ deferred: true })}><i className="bi bi-egg-fried app-icon" aria-hidden="true"></i><span>{busy ? t("quick_order.actions.submitting") : t("quick_order.deferred.send_unpaid")}</span></button>
+                  <button className="btn btn-primary quick-submit" id="quickSubmitOrder" type="button" disabled={!summary.qty || busy || electronicBusy || Boolean(lockedPayment) || electronicError} onClick={() => submitOrder()}><i className="bi bi-cash-coin app-icon" aria-hidden="true"></i><span>{busy ? t("quick_order.actions.submitting") : t("quick_order.deferred.pay_first")}</span></button>
+                  <button className="btn quick-submit quick-send-kitchen" id="quickSendToKitchen" type="button" disabled={!summary.qty || busy || electronicBusy || Boolean(lockedPayment) || electronicError} onClick={() => submitOrder({ deferred: true })}><i className="bi bi-egg-fried app-icon" aria-hidden="true"></i><span>{busy ? t("quick_order.actions.submitting") : t("quick_order.deferred.send_unpaid")}</span></button>
                 </div>}
               </div>
             </div>
           </aside>
         </div>
       </main>
+
+      <dialog ref={paymentDialogRef} className="quick-electronic-dialog" onCancel={e=>e.preventDefault()} aria-label="การชำระเงินหน้าร้าน">
+        {lockedPayment&&<>
+          <QuickOrderPaymentPanel payment={lockedPayment} error={electronic.error} money={money}/>
+          <div className="quick-electronic-dialog-actions">
+            {lockedPayment.terminalVerified?<>
+              {lockedPayment.state==="paid"&&<button className="btn" type="button" onClick={printElectronicReceipt} disabled={electronicBusy}><i className="bi bi-printer" aria-hidden="true"/> พิมพ์ใบเสร็จ</button>}
+              <button className="btn btn-primary" type="button" disabled={electronicBusy} onClick={()=>electronicAction("acknowledge")}>{lockedPayment.state==="paid"?"บิลใหม่":"กลับไปแก้ไขรายการ"}</button>
+            </>:<>
+              {lockedPayment.method==="stripe_connect"&&<>
+                <button className="btn btn-primary" type="button" disabled={electronicBusy} onClick={()=>electronicAction("verifyStripe")}><i className="bi bi-arrow-clockwise" aria-hidden="true"/> ตรวจสอบสถานะ</button>
+                {lockedPayment.state==="checkout_open"&&<button className="btn" type="button" disabled={electronicBusy} onClick={async()=>{if(await sweetConfirm("ยกเลิก Checkout นี้ได้เฉพาะเมื่อ Stripe ยืนยันว่าไม่มีการชำระเงิน",{title:"ยกเลิกรายการชำระ",type:"warning",portalTarget:paymentDialogRef.current}))await electronicAction("cancelStripe");}}>ยกเลิกรายการชำระ</button>}
+              </>}
+              {lockedPayment.method==="promptpay"&&lockedPayment.noticeObserved&&<button className="btn btn-primary" type="button" disabled={electronicBusy} onClick={async()=>{
+                if(await sweetConfirm("ยืนยันว่าได้ตรวจสอบยอดเงินเข้าบัญชีธนาคารร้านค้าจริงแล้ว "+money(lockedPayment.amount)+" บาท",{title:"ยืนยันรับเงิน",type:"warning",portalTarget:paymentDialogRef.current}))await electronicAction("confirmBankReceipt",{confirmation:"checked_actual_store_bank_account",amountSatang:Math.round(lockedPayment.amount*100)});
+              }}>ยืนยันรับเงิน</button>}
+            </>}
+          </div>
+        </>}
+      </dialog>
 
       <dialog className="quick-held-dialog" id="quickHeldBillsDialog" ref={heldDialogRef} onClose={() => setHeldOpen(false)}>
         <div className="quick-held-dialog-card">

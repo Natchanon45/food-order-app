@@ -224,6 +224,11 @@ async function webhook(req,res,{db=getFirestore(),key,hook,env=process.env,call=
  if(!P.verifyWebhook(req.rawBody,req.get("stripe-signature"),hook))return res.status(400).send("Invalid signature");
  let event;try{event=JSON.parse(req.rawBody.toString("utf8"));}catch{return res.status(400).send("Invalid event");}
  const m=event?.data?.object?.metadata||{};
+ if(m.purpose==="penguin_connect_quick_order"){
+  if(event.livemode!==false||m.tenantId!==env.PENGUIN_STRIPE_CONNECT_SANDBOX_TENANT_ID)return res.status(200).send("Ignored");
+  try{return res.status(200).send(await require("./quick-order-stripe-provider").signedEvent(db,event,key,call));}
+  catch{return res.status(503).send("Retry");}
+ }
  if(m.purpose!=="penguin_connect_delivery"||event.livemode!==false)return res.status(200).send("Ignored");
  if(!qr.ID.test(m.tenantId||"")||!qr.ID.test(m.orderId||"")||m.tenantId!==env.PENGUIN_STRIPE_CONNECT_SANDBOX_TENANT_ID)
   return res.status(200).send("Ignored");

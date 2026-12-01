@@ -545,3 +545,7 @@ exports.getStripeConnectDeliveryAccount = require("./stripe-connect-delivery-acc
 
 const stripeConnectDeliveryCheckout=require("./stripe-connect-delivery-checkout");
 for(const name of ["createStripeConnectDeliveryCheckout","getStripeConnectDeliveryAvailability","getStripeConnectDeliveryCustomerStatus","stripeConnectDeliveryWebhook"])exports[name]=stripeConnectDeliveryCheckout[name];
+
+exports.quickOrderPayment=require("./quick-order-payment").quickOrderPayment;
+
+exports.openQuickOrderPayment=require("./quick-order-payment").openQuickOrderPayment;

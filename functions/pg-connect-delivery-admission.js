@@ -6,6 +6,7 @@ const bank=require("./payment-companion-policy");
 const receiver=require("./platform-connect-receiver-policy");
 const {FieldValue}=require("firebase-admin/firestore");
 const MIN=60000;
+const pos=require("./quick-order-pg-connect");
 function enabled(tenantId,env=process.env){
  const project=env.GCLOUD_PROJECT||env.GCP_PROJECT||"";
  return !!project&&!project.startsWith("demo-")&&env.FUNCTIONS_EMULATOR!=="true"&&
@@ -58,14 +59,20 @@ function pick({orders,notices,notice,store,link,tenantId,now}){
 async function prepare(tx,db,{tenantId,ref,meta,notice,now}){
  if(!enabled(tenantId))return null;
  const tenant=db.collection("tenants").doc(tenantId);
- const [store,orders,notices,claim]=await Promise.all([
+ const [store,orders,notices,claim,posDrafts]=await Promise.all([
   tx.get(tenant.collection("settings").doc("store")),
   tx.get(tenant.collection("orders").where("createdAt",">=",new Date(now-15*MIN)).orderBy("createdAt","desc").limit(201)),
   tx.get(ref.collection("notices").where("receivedMs",">=",now-15*MIN).orderBy("receivedMs","desc").limit(201)),
   tx.get(ref.collection("deliveryNoticeClaims").doc(notice.eventId)),
+  pos.enabled(process.env)?tx.get(tenant.collection("quickOrderPaymentDrafts").where("createdAt",">=",new Date(now-15*MIN)).orderBy("createdAt","desc").limit(201)):Promise.resolve(null),
  ]);
- if(claim.exists||orders.size>200||notices.size>200)return null;
+ if(claim.exists||orders.size>200||notices.size>200||(posDrafts&&posDrafts.size>200))return null;
  now=Date.now();
+ if(posDrafts){
+  const selection=pos.pick({drafts:posDrafts.docs.map(d=>({ref:d.ref,order:d.data()})),orders:orders.docs.map(d=>({ref:d.ref,id:d.id,order:d.data()})),
+   notices:[...notices.docs.map(d=>d.data()),notice],notice,store,link:meta.receiverBinding,tenantId,now,timeMatch,deliveryWindow:windowOf});
+  if(selection.blocked)return selection.selected?pos.prepareClaim(tx,claim,selection.selected,notice,now):null;
+ }
  const selected=pick({orders:orders.docs.map(d=>({ref:d.ref,id:d.id,order:d.data()})),notices:[...notices.docs.map(d=>d.data()),notice],notice,store,link:meta.receiverBinding,tenantId,now});
  if(!selected)return null;
  const {candidate,current}=selected;
