@@ -223,6 +223,16 @@ body.delivery-page .delivery-contact-grid + #addressBook {
     min-width: 0;
   }
 }
+/* Keep the desktop checkout bar floating above the fixed 28px version footer.
+   The mobile position and width remain unchanged. */
+@media (min-width: 900px) {
+  body.delivery-page .cart-bar {
+    bottom: calc(40px + env(safe-area-inset-bottom)) !important;
+  }
+  body.delivery-page main.container {
+    padding-bottom: calc(128px + env(safe-area-inset-bottom));
+  }
+}
 @media (max-width: 899px) {
   body.delivery-page {
     padding-inline: 0;
