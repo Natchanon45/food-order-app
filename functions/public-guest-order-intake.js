@@ -5,6 +5,7 @@ const {randomUUID,createHash,randomBytes}=require("node:crypto");
 const {onCall,HttpsError}=require("./managed-email-callable");
 const {getFirestore,FieldValue}=require("firebase-admin/firestore");
 const REGION="asia-southeast1";
+const {prepareRestaurantBillNumber,restaurantBillNumber}=require("./restaurant-bill-number");
 const ID=/^[A-Za-z0-9_-]{4,128}$/;
 const DOC_ID=/^[A-Za-z0-9_-]{1,128}$/;
 const CLOSED=new Set(["suspended","expired"]);
@@ -89,7 +90,7 @@ async function intake(db,kind,data){
   if(prior.exists){
    const old=prior.data()||{};
    if(old.publicOrderFingerprint===fingerprint&&old.orderType===kind)
-    return {id,alreadyRecorded:true,
+    return {id,billNo:restaurantBillNumber({...old,id}),alreadyRecorded:true,
      ...(kind==="takeaway"?{queueNo:String(old.queueNo||"")}:{} )};
    fail("PUBLIC_ORDER_ID_CONFLICT","already-exists");
   }
@@ -123,6 +124,7 @@ async function intake(db,kind,data){
    createdAt:FieldValue.serverTimestamp(),
    createdAtText:nowIso,updatedAt:FieldValue.serverTimestamp(),
   };
+  const allocation=await prepareRestaurantBillNumber(tx,tenantRef,now);
   let specific;
   if(kind==="table"){
    if(!tableSnap?.exists)fail("INVALID_TABLE_SESSION");
@@ -146,8 +148,9 @@ async function intake(db,kind,data){
     customerName:recipient.customerName,customerPhone:recipient.customerPhone,
     queueNo,pickupStatus:"waiting",paymentMethod:"cash"};
   }
-  tx.create(ref,{...common,...specific});
-  return {id,alreadyRecorded:false,...(kind==="takeaway"?{queueNo}:{})};
+  const billNo=allocation.commit();
+  tx.create(ref,{...common,...specific,billNo});
+  return {id,billNo,alreadyRecorded:false,...(kind==="takeaway"?{queueNo}:{})};
  });
 }
 exports.submitPublicTableOrder=onCall({region:REGION,timeoutSeconds:35},async request=>

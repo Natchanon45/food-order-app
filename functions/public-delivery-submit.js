@@ -10,19 +10,7 @@ const { allowManualReview } = require("./finance-manual-review-policy");
 const { getDeliveryOpeningStatus } = require("./delivery-opening-hours");
 
 const REGION = "asia-southeast1";
-// Match the source: one monotonically increasing bill per tenant and Bangkok
-// business date, committed atomically with the new order. Keep order ID unchanged.
-async function allocateDeliveryBillNumber(transaction,tenantRef,now=new Date()) {
-  const parts=Object.fromEntries(new Intl.DateTimeFormat("en-GB-u-ca-gregory",{timeZone:"Asia/Bangkok",year:"2-digit",month:"2-digit",day:"2-digit"}).formatToParts(now).map(p=>[p.type,p.value]));
-  const date=parts.year+parts.month+parts.day;
-  const ref=tenantRef.collection("orderBillCounters").doc(date);
-  const snap=await transaction.get(ref);
-  const current=snap.exists?snap.data().lastNumber:0;
-  if(!Number.isSafeInteger(current)||current<0||current>=4294967295)throw new HttpsError("failed-precondition","BILL_NUMBER_COUNTER_INVALID");
-  const next=current+1;
-  transaction.set(ref,{lastNumber:next,businessDate:date,updatedAt:FieldValue.serverTimestamp()},{merge:true});
-  return "B"+date+"-"+String(next).padStart(5,"0");
-}
+const {prepareRestaurantBillNumber}=require("./restaurant-bill-number");
 // Preserve the fields legitimately produced by the current Delivery checkout,
 // while never accepting client supplied status, order-type, or audit metadata.
 const ALLOWED_FIELDS = new Set([
@@ -230,7 +218,8 @@ async function createDeliveryOrderWithGuard(db, tenantId, id, order) {
     delete safeOrder.slipCheckStatus;
     delete safeOrder.paymentReviewRequired;
     delete safeOrder.paymentSlipUrl;
-    const billNo=await allocateDeliveryBillNumber(transaction,tenantRef);
+    const allocation=await prepareRestaurantBillNumber(transaction,tenantRef);
+    const billNo=allocation.commit();
     transaction.create(orderRef, {
       ...(authoritativeNotification?{
         recipientName:order.recipientName.trim().slice(0,150),

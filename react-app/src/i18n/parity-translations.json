@@ -1860,7 +1860,7 @@
           "lalamove_delivery": "จัดส่งโดย Lalamove",
           "evidence": "หลักฐานคำสั่งซื้อ Delivery",
           "fields": {
-            "order_number": "เลขที่รายการ",
+            "order_number": "เลขที่บิล",
             "date": "วันที่",
             "payment": "การชำระเงิน",
             "recipient": "ชื่อผู้รับ",
@@ -8573,7 +8573,7 @@
           "lalamove_delivery": "Delivered by Lalamove",
           "evidence": "Delivery order confirmation",
           "fields": {
-            "order_number": "Order number",
+            "order_number": "Receipt no.",
             "date": "Date",
             "payment": "Payment",
             "recipient": "Recipient",
@@ -15011,7 +15011,7 @@
           "lalamove_delivery": "Lalamove ဖြင့် ပို့ဆောင်သည်",
           "evidence": "ပို့ဆောင်မှုအမိန့်အတည်ပြုခြင်း။",
           "fields": {
-            "order_number": "အော်ဒါနံပါတ်",
+            "order_number": "ပြေစာ နံပါတ်",
             "date": "ရက်စွဲ",
             "payment": "ငွေပေးချေမှု",
             "recipient": "လက်ခံသူ",
@@ -21449,7 +21449,7 @@
           "lalamove_delivery": "ຈັດສົ່ງໂດຍ Lalamove",
           "evidence": "ການຢືນຢັນການຈັດສົ່ງ",
           "fields": {
-            "order_number": "ໝາຍເລກສັ່ງຊື້",
+            "order_number": "ໃບຮັບເງິນ.",
             "date": "ວັນທີ",
             "payment": "ການຈ່າຍເງິນ",
             "recipient": "ຜູ້ຮັບ",
@@ -27887,7 +27887,7 @@
           "lalamove_delivery": "ដឹកជញ្ជូនដោយ Lalamove",
           "evidence": "ការបញ្ជាក់ការបញ្ជាទិញដឹកជញ្ជូន",
           "fields": {
-            "order_number": "លេខបញ្ជាទិញ",
+            "order_number": "លេខបង្កាន់ដៃ",
             "date": "កាលបរិច្ឆេទ",
             "payment": "ការទូទាត់",
             "recipient": "អ្នកទទួល",

@@ -2,6 +2,7 @@ const { randomUUID } = require("crypto");
 const { HttpsError, onCall } = require("./managed-email-callable");
 const { getFirestore, FieldValue } = require("firebase-admin/firestore");
 const deferredPolicy = require("./walkin-finance-policy");
+const {prepareRestaurantBillNumber}=require("./restaurant-bill-number");
 
 const REGION = "asia-southeast1";
 const WALK_IN_ROLES = new Set(["owner", "admin", "manager", "cashier", "super_admin"]);
@@ -256,10 +257,14 @@ exports.createWalkInOrder = onCall({ region: REGION, timeoutSeconds: 30 }, async
       if (!tableSnapshot.exists || !tableAvailable(table, id)) conflict("TABLE_NOT_AVAILABLE");
     }
 
-    const queue = await nextQueue(tx, db, tenantId);
+    // Read the bill counter BEFORE nextQueue writes; Firestore requires all reads first.
+    const now = new Date(nowIso);
+    const allocation = await prepareRestaurantBillNumber(tx,db.collection("tenants").doc(tenantId),now);
+    const queue = await nextQueue(tx, db, tenantId,now);
+    const billNo = allocation.commit();
     const identity = table ? tableIdentity(table) : { code: "", name: "" };
     const order = {
-      id, tenantId, shopId: tenantId,
+      id, billNo, tenantId, shopId: tenantId,
       ...queue,
       orderType: "walkin", orderSource: "cashier_walkin", serviceType,
       status: "pending", paymentStatus: deferred ? "unpaid" : "paid", paymentMethod,

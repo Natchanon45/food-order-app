@@ -49,7 +49,7 @@ test("P3.3 guest Table/Takeaway uses signed public Callables; server transaction
   'tx.get(tenantRef)','tx.get(ref)','tx.get(menus.doc(menuId))',
   'tx.get(tableRef)','PUBLIC_ORDER_ID_CONFLICT',
   'publicOrderFingerprint:fingerprint','status:"pending",paymentStatus:"unpaid"',
-  "const DOC_ID=/^[A-Za-z0-9_-]{1,128}$/;",  'price:menu.price','tx.create(ref,{...common,...specific})'])
+  "const DOC_ID=/^[A-Za-z0-9_-]{1,128}$/;",  'price:menu.price','tx.create(ref,{...common,...specific,billNo})'])
   assert.ok(server.includes(fragment),fragment);
 });
 

@@ -287,8 +287,7 @@ export function DeliverySuccessPage() {
 
   const scanQROrderReceived = order?.paymentQrMode === "confirmed_order_5m" && order?.status !== "cancelled" &&
     (order?.paymentStatus === "paid" || order?.companionKitchenRelease?.status === "admitted_unverified");
-  const displayedBillNumber = /^B[0-9]{6}-(?:[0-9]{5,10}|L[0-9A-F]{12})$/.test(String(order?.billNo || ""))
-    ? String(order.billNo) : String(order?.billNo || order?.id || orderId || "").slice(0, 12).toUpperCase();
+
   useEffect(() => {
     if (!stylesReady || loading || !order || !orderId) return;
     const key = "penguin:order-received:v1:" + slug + ":" + orderId;
@@ -301,13 +300,13 @@ export function DeliverySuccessPage() {
       if (sessionStorage.getItem(key) === "1") return;
       sessionStorage.setItem(key, "1");
     } catch {}
-    void sweetAlert("ร้านค้าได้รับคำสั่งซื้อของคุณแล้ว • เลขที่บิล " + displayedBillNumber, {
+    void sweetAlert("ร้านค้าได้รับคำสั่งซื้อของคุณแล้ว • เลขที่บิล " + successView.billNo, {
       title: "รับคำสั่งซื้อสำเร็จ",
       type: "success",
       confirmText: "ติดตามคำสั่งซื้อ",
       confirmIcon: "arrow-right",
     });
-  }, [stylesReady, loading, scanQRPending, scanQROrderReceived, order, slug, orderId, displayedBillNumber]);
+  }, [stylesReady, loading, scanQRPending, scanQROrderReceived, order, slug, orderId, successView.billNo]);
   const shareLink = String(order?.lalamoveShareLink || "").trim();
   const showTrackLink = Boolean(shareLink)
     && !["canceled", "dispatch_retry", "completed"].includes(tracking.key);
@@ -562,7 +561,7 @@ export function DeliverySuccessPage() {
 
         <hr className="receipt-rule" />
 
-        <div className="receipt-row"><span>{t("cashier_documents.receipt.bill_number")}</span><strong id="receiptNumber">{displayedBillNumber}</strong></div>
+        <div className="receipt-row"><span>{t("cashier_documents.receipt.bill_number")}</span><strong id="receiptNumber">{successView.billNo}</strong></div>
         <div className="receipt-row"><span>{t("delivery.success.receipt.fields.date")}</span><span id="receiptDate">{formatDeliveryTime(order.createdAt || order.createdAtText)}</span></div>
         <div className="receipt-row"><span>{t("delivery.success.receipt.fields.payment")}</span><strong id="receiptPayment">{paymentText}</strong></div>
 
