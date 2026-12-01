@@ -5,7 +5,7 @@ import {generatePromptPayPayload} from "@/utils/promptPay";
 import {qrDataUrl} from "@/utils/localQr";
 import {ThaiPaymentQR,ThaiPaymentProgress} from "@/components/ThaiPaymentQR";
 import {uploadPublicPaymentSlip} from "@/data/publicStorefrontData";
-import {slipUploadPercent} from "@/utils/slipUploadProgress.mjs";
+import {slipUploadPercent,slipUploadAnimatedPercent,slipUploadDisplayHoldMs} from "@/utils/slipUploadProgress.mjs";
 import "@/ui/companion-qr.css";
 const qrStatus=httpsCallable(functions,"getPublicCompanionQrState");
 const submitLateSlip=httpsCallable(functions,"submitPublicCompanionLateSlip",{timeout:70000});
@@ -70,7 +70,8 @@ export function CompanionConfirmedQr({tenant,order,orderId,onReviewStateChange,o
   try{return qrDataUrl(qrPayload,{size:320,margin:4});}catch{return "";}
  },[qrPayload]);
  const availableFallback=!submitted&&order?.paymentStatus==="pending_verification"&&server?.canUploadSlip===true&&!order?.paymentSlipPath;
- const showReview=availableFallback||submitted||Boolean(order?.paymentSlipPath);
+ const pendingReview=order?.paymentStatus==="pending_verification"&&order?.status!=="cancelled";
+ const showReview=pendingReview&&(availableFallback||submitted||Boolean(order?.paymentSlipPath));
  useEffect(()=>{
   onReviewStateChange?.({orderId,visible:showReview});
  },[orderId,showReview,onReviewStateChange]);
@@ -81,15 +82,21 @@ export function CompanionConfirmedQr({tenant,order,orderId,onReviewStateChange,o
   }
   lock.current=true;stagedPath.current="";setFile(selected);setFeedback("");
   setProgress(0);setPhase("uploading");
+  const started=Date.now();let observed=0;
+  const timer=window.setInterval(()=>{
+   if(aliveRef.current)setProgress(slipUploadAnimatedPercent(observed,Date.now()-started));
+  },80);
   try{
    const upload=await uploadPublicPaymentSlip(tenant,selected,orderId,{
-    onUploadProgress:event=>{const n=slipUploadPercent(event);if(aliveRef.current&&n!==null)setProgress(v=>Math.max(v,n));}
+    onUploadProgress:event=>{const n=slipUploadPercent(event);if(n!==null)observed=Math.max(observed,n);}
    });
    if(!upload?.path)throw Error("COMPANION_SLIP_UPLOAD_UNCONFIRMED");
+   observed=99;
+   await new Promise(resolve=>window.setTimeout(resolve,slipUploadDisplayHoldMs(started)));
    if(aliveRef.current){stagedPath.current=upload.path;setProgress(100);setPhase("finished");}
   }catch{
    if(aliveRef.current){setPhase("error");setFeedback("อัปโหลดไม่สำเร็จ กรุณาเลือกสลิปใหม่");}
-  }finally{lock.current=false;}
+  }finally{window.clearInterval(timer);lock.current=false;}
  };
  const clearFile=()=>{
   if(lock.current||attempted)return;
@@ -111,7 +118,7 @@ export function CompanionConfirmedQr({tenant,order,orderId,onReviewStateChange,o
    onToast("ยังไม่ยืนยันการรับสลิป กรุณาลองใหม่","error");
   }finally{lock.current=false;setBusy(false);}
  };
- if(!tenantId||order?.paymentQrMode!=="confirmed_order_5m")return null;
+ if(!tenantId||order?.paymentQrMode!=="confirmed_order_5m"||!pendingReview)return null;
  const displayedBillNumber=/^B[0-9]{6}-(?:[0-9]{5,10}|L[0-9A-F]{12})$/.test(String(order?.billNo||""))
   ?String(order.billNo):String(order?.billNo||order?.id||orderId||"").slice(0,12).toUpperCase();
  return <>
