@@ -71,8 +71,10 @@ exports.submitPublicCompanionLateSlip=onCall(options,async request=>{
       return {ok:true,alreadySubmitted:true,status:"pending_manual_review",paymentVerified:false,kitchenReleased:false};
    throw err("failed-precondition","COMPANION_SLIP_ALREADY_SUBMITTED");
   }
-  if(!snapshot.canUploadSlip||order.status!=="pending"||order.paymentStatus!=="pending_verification"||prior.exists)
+  if(!snapshot.canUploadSlip||order.status!=="pending"||order.paymentStatus!=="pending_verification")
     throw err("failed-precondition","COMPANION_SLIP_REVIEW_NOT_ELIGIBLE");
+  // Match SOURCE duplicate-slip classification; do not disclose another order.
+  if(prior.exists)throw err("already-exists","BANK_SLIP_DUPLICATE");
   const audit=tenant.collection("paymentCompanionLateSlipAudit").doc(orderId);
   const priorAudit=await tx.get(audit);
   if(priorAudit.exists)throw err("failed-precondition","COMPANION_SLIP_ALREADY_SUBMITTED");

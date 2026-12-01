@@ -7,11 +7,13 @@ import {ThaiPaymentQR,ThaiPaymentProgress} from "@/components/ThaiPaymentQR";
 import {uploadPublicPaymentSlip} from "@/data/publicStorefrontData";
 import {slipUploadPercent,slipUploadAnimatedPercent,slipUploadDisplayHoldMs} from "@/utils/slipUploadProgress.mjs";
 import "@/ui/companion-qr.css";
+import { classifyLateSlipFailure } from "@/utils/lateSlipFailure.mjs";
+import parityTranslations from "@/i18n/parity-translations.json";
 const qrStatus=httpsCallable(functions,"getPublicCompanionQrState");
 const submitLateSlip=httpsCallable(functions,"submitPublicCompanionLateSlip",{timeout:70000});
 const capKey=(tenantId,orderId)=>"penguin:companion-qr-cap:"+tenantId+":"+orderId;
 const validCap=token=>/^[a-f0-9]{64}$/.test(token||"");
-export function CompanionConfirmedQr({tenant,order,orderId,onReviewStateChange,onToast=()=>{}}){
+export function CompanionConfirmedQr({tenant,order,orderId,t,onReviewStateChange,onToast=()=>{}}){
  const [server,setServer]=useState(null),[issue,setIssue]=useState(false),[now,setNow]=useState(Date.now());
  const [file,setFile]=useState(null),[busy,setBusy]=useState(false),[feedback,setFeedback]=useState("");
  const stagedPath=useRef(""),lock=useRef(false),aliveRef=useRef(true);
@@ -113,9 +115,21 @@ export function CompanionConfirmedQr({tenant,order,orderId,onReviewStateChange,o
    setSubmitted(true);setServer(null);setFile(null);setPhase("idle");setProgress(0);
    try{sessionStorage.removeItem(capKey(tenantId,orderId));}catch{}
    setCapability("");
-  }catch{
-   setFeedback("ยังไม่สามารถยืนยันการรับสลิปได้ กรุณาตรวจสอบรายการอีกครั้ง ก่อนส่งซ้ำ");
-   onToast("ยังไม่ยืนยันการรับสลิป กรุณาลองใหม่","error");
+  }catch(error){
+   const failure=classifyLateSlipFailure(error);
+   if(failure==="duplicate"||failure==="invalid"){
+    const key=failure==="duplicate"?"slip_duplicate":"slip_invalid";
+    const message=t?.("delivery.checkout.payment."+key)||parityTranslations.th.delivery.checkout.payment[key];
+    // Definitive server rejection: allow replacement, never release the
+    // existing hash claim or change the order/payment state.
+    stagedPath.current="";setAttempted(false);setFile(null);setProgress(0);setPhase("idle");
+    setFeedback(message);onToast(message,"error");
+   }else{
+    // Ambiguous network/server response: retry the SAME path (idempotent).
+    // Do not permit replacing evidence until the server confirms rejection.
+    setFeedback("ยังไม่สามารถยืนยันการรับสลิปได้ กรุณาตรวจสอบรายการอีกครั้ง ก่อนส่งซ้ำ");
+    onToast("ยังไม่ยืนยันการรับสลิป กรุณาลองใหม่","error");
+   }
   }finally{lock.current=false;setBusy(false);}
  };
  if(!tenantId||order?.paymentQrMode!=="confirmed_order_5m"||!pendingReview)return null;

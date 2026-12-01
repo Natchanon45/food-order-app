@@ -403,7 +403,7 @@ export function DeliverySuccessPage() {
 
       {scanQRPending &&
         <CompanionConfirmedQr key={String(tenant?.id||"")+":"+orderId} tenant={tenant} order={order}
-          orderId={orderId} onReviewStateChange={setQrReviewState} onToast={showStorefrontToast} />}
+          orderId={orderId} t={t} onReviewStateChange={setQrReviewState} onToast={showStorefrontToast} />}
 
       {successView.orderReceived && <section className="card customer-order-received"
         id="customerQROrderReceived" role="status" data-paid={successView.verifiedPaid}>
