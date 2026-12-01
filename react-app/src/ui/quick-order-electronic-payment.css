@@ -14,3 +14,100 @@
 .quick-electronic-dialog::backdrop{background:#102f22a0;backdrop-filter:blur(3px)}
 .quick-electronic-dialog-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
 .quick-electronic-dialog-actions .btn{flex:1}
+
+/* A locked restaurant payment needs more vertical room than an editable cart.
+   Keep the original retail layout and the cashier dialog untouched. */
+.pos-customer-display-page .display-main--electronic .quick-electronic-payment {
+  flex: 0 0 auto;
+  min-width: 0;
+  max-width: 440px;
+}
+.pos-customer-display-page .display-main--electronic .total-card {
+  overflow-y: auto !important;
+  overscroll-behavior: contain;
+}
+@media (min-width:1100px) {
+  .pos-customer-display-page .display-main--electronic {
+    grid-template-rows: auto minmax(0,1fr) !important;
+    gap: 12px !important;
+  }
+  .pos-customer-display-page .display-main--electronic .welcome-card {
+    height: auto !important;
+    min-height: 0 !important;
+    grid-template-rows: auto auto !important;
+    padding-block: 10px !important;
+    gap: 6px !important;
+  }
+  .pos-customer-display-page .display-main--electronic .customer-phone:empty {
+    display: none;
+  }
+  .pos-customer-display-page .display-main--electronic .promo-box {
+    margin: 0 !important;
+    padding-block: 6px !important;
+  }
+  .pos-customer-display-page .display-main--electronic .quick-electronic-payment {
+    gap: 5px;
+  }
+  .pos-customer-display-page .display-main--electronic .quick-electronic-bill {
+    grid-template-columns: minmax(0,1fr) auto;
+    align-items: center;
+    padding: 5px 10px;
+    gap: 6px;
+    line-height: 1.2;
+  }
+  .pos-customer-display-page .display-main--electronic .quick-electronic-bill strong {
+    font-size: clamp(16px,2.3dvh,24px);
+  }
+  .pos-customer-display-page .display-main--electronic .quick-electronic-stripe {
+    gap: 4px;
+    padding: 0 8px 7px;
+    line-height: 1.2;
+  }
+  .pos-customer-display-page .display-main--electronic .quick-electronic-stripe-head {
+    width: calc(100% + 16px);
+    font-size: 19px;
+    padding: 5px;
+  }
+  .pos-customer-display-page .display-main--electronic .quick-electronic-stripe img {
+    width: min(100%,clamp(180px,calc(100dvh - 525px),300px));
+    height: auto;
+  }
+  .pos-customer-display-page .display-main--electronic .quick-electronic-stripe > strong {
+    font-size: 14px;
+  }
+  .pos-customer-display-page .display-main--electronic .quick-electronic-stripe > small {
+    font-size: 11px;
+  }
+  .pos-customer-display-page .display-main--electronic .quick-electronic-countdown {
+    padding: 5px 10px;
+    line-height: 1.2;
+  }
+  .pos-customer-display-page .display-main--electronic .display-thanks {
+    flex: 0 0 auto;
+    min-height: 32px;
+    padding: 5px 10px;
+    font-size: 14px;
+  }
+}
+
+@media (min-width:1100px) and (max-height:900px) {
+  .pos-customer-display-page .display-main--electronic .welcome-card {
+    grid-template-columns: minmax(0,1fr) minmax(0,1.4fr) !important;
+    grid-template-rows: auto !important;
+    align-items: center !important;
+    gap: 8px !important;
+    padding: 8px 12px !important;
+  }
+  .pos-customer-display-page .display-main--electronic .promo-box {
+    align-self: center !important;
+    font-size: 12px !important;
+    line-height: 1.25;
+  }
+  .pos-customer-display-page .display-main--electronic .customer-name {
+    font-size: clamp(16px,2.25dvh,24px) !important;
+    margin-top: 2px;
+  }
+  .pos-customer-display-page .display-main--electronic .quick-electronic-stripe img {
+    width: min(100%,clamp(180px,calc(100dvh - 580px),280px));
+  }
+}

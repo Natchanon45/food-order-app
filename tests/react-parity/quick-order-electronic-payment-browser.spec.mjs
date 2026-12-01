@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {mkdtemp,writeFile,rm} from "node:fs/promises";
+import {mkdtemp,writeFile,rm,readFile} from "node:fs/promises";
 import {resolve,join} from "node:path";
 import {build} from "vite";
 import react from "@vitejs/plugin-react";
@@ -24,6 +24,31 @@ test("Stripe counter display renders the short local QR and clears it on payment
  for(const state of ["error","expired","invalid","paid"]){
   await page.getByRole("button",{name:state,exact:true}).click();await qr.waitFor({state:"hidden"});
   await page.getByRole("button",{name:"reset",exact:true}).click();await qr.waitFor({state:"visible"});
+ }
+ // Reproduce the display shell with production styles loaded in order.
+ await page.evaluate(()=>{
+  document.body.className="pos-customer-display-page";
+  const panel=document.querySelector(".quick-electronic-payment");
+  const root=document.querySelector("#root");
+  const shell=document.createElement("div");shell.className="display-shell";
+  shell.innerHTML='<header class="display-header"><div class="brand"><div><strong>Customer POS</strong><span>Realtime payment</span></div></div><div class="display-status">Connected</div><div class="display-header-actions"></div></header><main class="display-main display-main--electronic"><section class="welcome-card"><div><div class="customer-label">Customer</div><div class="customer-name">Walk-in customer</div><div class="customer-phone"></div></div><div class="promo-box">Please check your bill before payment</div></section><section class="cart-card"><div class="cart-head"><h1>Order items</h1></div><div class="cart-list"></div></section><section class="total-card"><div class="total-summary">'+["Subtotal","Discount","Before VAT","VAT","VAT mode","Total"].map((v,i)=>'<div class="total-row '+(i===5?'grand-row':'')+'"><span>'+v+'</span><strong>680.00</strong></div>').join("")+'</div><div class="display-thanks">Thank you</div></section></main><footer class="display-footer"><span></span><span>Updated 03:07:54</span></footer>';
+  shell.querySelector(".total-card").insertBefore(panel,shell.querySelector(".display-thanks"));
+  root.style.display="none";
+  document.body.append(shell);
+ });
+ for(const file of ["react-app/src/ui/react-port-pos-customer-display.css","react-app/src/ui/quick-order-electronic-payment.css","public/react/parity/css/retail-customer-display.css","public/react/parity/css/retail-customer-display-responsive.css","public/react/parity/css/retail-customer-display-qr-consistency.css"]){
+  await page.addStyleTag({content:await readFile(file,"utf8")});
+ }
+ for(const [width,height] of [[1920,1080],[1920,820],[1649,928],[1649,741],[1440,768],[1366,768],[1280,720]]){
+  await page.setViewportSize({width,height});
+  const r=await page.evaluate(()=>{
+   const card=document.querySelector(".total-card"),qr=document.querySelector(".quick-electronic-stripe img"),countdown=document.querySelector(".quick-electronic-countdown"),thanks=document.querySelector(".display-thanks");
+   const bounds=card.getBoundingClientRect(),q=qr.getBoundingClientRect();
+   return {cardBottom:bounds.bottom,cardTop:bounds.top,qrTop:q.top,qrBottom:q.bottom,qrWidth:q.width,qrHeight:q.height,countdownBottom:countdown.getBoundingClientRect().bottom,thanksBottom:thanks.getBoundingClientRect().bottom,scroll:card.scrollHeight-card.clientHeight,viewport:innerHeight};
+  });
+  assert.ok(r.qrWidth>=175 && Math.abs(r.qrWidth-r.qrHeight)<1,JSON.stringify({width,height,...r}));
+  assert.ok(r.qrTop>=r.cardTop&&r.qrBottom<=r.cardBottom&&r.countdownBottom<=r.cardBottom&&r.thanksBottom<=r.cardBottom+1&&r.thanksBottom<=height,JSON.stringify({width,height,...r}));
+  console.log("fit",width,height,r.qrWidth,r.scroll);
  }
  assert.deepEqual(errors,[]);
  }finally{await browser?.close();await rm(dir,{recursive:true,force:true});}
