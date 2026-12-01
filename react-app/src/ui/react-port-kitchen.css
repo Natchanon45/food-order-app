@@ -207,3 +207,22 @@ body.kitchen-page .kitchen-item-locked-actions .kitchen-lock-label-full { displa
     min-height: 33px !important;
   }
 }
+
+/* Feedback for a server-confirmed kitchen action; never imply a completed
+   transition while the signed callable is still in flight. */
+body.kitchen-page .kitchen-status-action[aria-busy="true"] {
+  opacity: 1 !important;
+  cursor: progress !important;
+  transform: none !important;
+}
+body.kitchen-page .kitchen-status-action > .kitchen-action-spinner {
+  display: block;
+  width: 1.15em;
+  height: 1.15em;
+  flex: 0 0 1.15em;
+  animation: kitchen-action-spin .8s linear infinite;
+}
+@keyframes kitchen-action-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) {
+  body.kitchen-page .kitchen-status-action > .kitchen-action-spinner { animation: none; }
+}

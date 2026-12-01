@@ -108,7 +108,7 @@ test("P3.2 Kitchen canonical transaction protects original paid amount, never at
  const action=fn.slice(fn.indexOf("exports.kitchenApplyOrderAction=onCall"));
  assert.ok(action.startsWith("exports.kitchenApplyOrderAction=onCall"));
  for(const item of ["callerContext(request,KITCHEN_SIGNED_ROLES)",
-  "tx.get(ref)","tx.get(auditRef)","tx.get(menuRef)",
+  "tx.getAll(ref,auditRef,tenantRef,...(menuRef?[menuRef]:[]))",
   "KITCHEN_ORDER_REVISION_CHANGED","KITCHEN_ORDER_PAYMENT_OR_STATUS_CHANGED",
   "KITCHEN_MENU_INACTIVE","KITCHEN_EDIT_NOTE_REQUIRED",
   "KITCHEN_TENANT_NOT_ACTIVE",

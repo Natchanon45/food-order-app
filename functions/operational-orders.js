@@ -1080,10 +1080,9 @@ exports.kitchenApplyOrderAction=onCall({region:REGION,timeoutSeconds:45},async r
  const auditRef=tenantRef.collection("kitchenActionAudit").doc(operationId);
  const menuRef=action==="edit_item"?tenantRef.collection("menus").doc(requestedMenuId):null;
  return db.runTransaction(async tx=>{
-  const [snap,audit,menu,tenantSnap]=await Promise.all([
-   tx.get(ref),tx.get(auditRef),menuRef?tx.get(menuRef):Promise.resolve(null),
-   tx.get(tenantRef)
-  ]);
+  // A single batch read instead of separate Firestore RPCs. The same
+  // transaction still checks tenant, revision, audit and menu authorization.
+  const [snap,audit,tenantSnap,menu]=await tx.getAll(ref,auditRef,tenantRef,...(menuRef?[menuRef]:[]));
   if(!tenantSnap.exists)missing("KITCHEN_TENANT_NOT_FOUND");
   const tenant=tenantSnap.data()||{};
   if(tenant.active===false||tenant.operationalSuspended===true||

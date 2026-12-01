@@ -3,6 +3,7 @@ import "@/ui/react-port-order-header-compact.css";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Navigate } from "react-router-dom";
 import { useAuth } from "@/auth/AuthProvider";
+import { KitchenStatusButton, useKitchenPendingActions } from "@/components/KitchenPendingAction";
 import { CashierOrderNotifier } from "@/components/CashierOrderNotifier";
 import { DeliveryOrderHeading } from "@/components/DeliveryOrderHeading";
 import { TelegramOrderFocus } from "@/components/TelegramOrderFocus";
@@ -199,9 +200,12 @@ function LalamoveNotice({ order, t }) {
 }
 
 function KitchenOrderCard({
-  order, nested = false, t, formatTime, money, onEditItem, onCancelItem, onServeItem, onCancelOrder, onStatus,
+  order, nested = false, t, formatTime, money, onEditItem, onCancelItem, onServeItem, onCancelOrder, onStatus, pendingActions,
 }) {
   const locked = kitchenWorkLocked(order);
+  const pendingAction = pendingActions?.[order.id];
+  const busy = Boolean(pendingAction);
+  const statusActions = pendingAction?.kind === "status" ? [pendingAction.button] : nextActions(order, t);
   const overdue = ["pending", "accepted", "cooking"].includes(order?.status) && ageMinutes(order) >= 15;
   const statusText = isTakeaway(order) && order.status === "ready"
     ? t("kitchen.states.ready_to_serve")
@@ -215,7 +219,7 @@ function KitchenOrderCard({
     </div>
   );
   const Tag = nested ? "section" : "article";
-  return <Tag data-telegram-order-id={order.id} className={[
+  return <Tag data-telegram-order-id={order.id} aria-busy={busy || undefined} className={[
     "card", "order-card", nested ? "table-round-card" : "",
     isTakeaway(order) ? "takeaway-kitchen-card" : "",
     isWalkIn(order) ? "walkin-kitchen-card" : "",
@@ -238,14 +242,14 @@ function KitchenOrderCard({
           {item.kitchenAddOperationId ? <span className="badge warning" style={{marginLeft:6}}>{t("quick_order.deferred.new_items")}</span> : null}
           {item.note ? <><br /><small>{t("kitchen.order.item_note")} {item.note}</small></> : null}
           {item.cancelled ? <><br /><small>{t("kitchen.states.cancelled")}</small></>
-            : item.kitchenPreviouslyServed ? <div className="kitchen-item-actions"><span className="badge">{t("quick_order.deferred.already_served")}</span><button className="btn btn-sm" type="button" disabled={locked || isWalkIn(order)} data-edit-item={order.id} data-item-index={index} onClick={() => onEditItem(order, index)}><i className="bi bi-pencil-square app-icon" aria-hidden="true"></i><span>{t("kitchen.actions.edit")}</span></button><button className="btn btn-danger btn-sm" type="button" disabled={locked || (isWalkIn(order) && order.paymentStatus === "paid")} data-cancel-item={order.id} data-item-index={index} onClick={() => onCancelItem(order, index)}><i className="bi bi-trash3 app-icon" aria-hidden="true"></i><span>{t("admin.common.delete")}</span></button></div>
+            : item.kitchenPreviouslyServed ? <div className="kitchen-item-actions"><span className="badge">{t("quick_order.deferred.already_served")}</span><button className="btn btn-sm" type="button" disabled={busy || locked || isWalkIn(order)} data-edit-item={order.id} data-item-index={index} onClick={() => onEditItem(order, index)}><i className="bi bi-pencil-square app-icon" aria-hidden="true"></i><span>{t("kitchen.actions.edit")}</span></button><button className="btn btn-danger btn-sm" type="button" disabled={busy || locked || (isWalkIn(order) && order.paymentStatus === "paid")} data-cancel-item={order.id} data-item-index={index} onClick={() => onCancelItem(order, index)}><i className="bi bi-trash3 app-icon" aria-hidden="true"></i><span>{t("admin.common.delete")}</span></button></div>
             : supportsItemServe(order) && item.served === true
-              ? <div className="kitchen-item-actions"><span className="badge">{t("kitchen.actions.served")}</span><button className="btn btn-sm" type="button" disabled={locked || isWalkIn(order)} data-edit-item={order.id} data-item-index={index} onClick={() => onEditItem(order, index)}><i className="bi bi-pencil-square app-icon" aria-hidden="true"></i><span>{t("kitchen.actions.edit")}</span></button><button className="btn btn-danger btn-sm" type="button" disabled={locked || (isWalkIn(order) && order.paymentStatus === "paid")} data-cancel-item={order.id} data-item-index={index} onClick={() => onCancelItem(order, index)}><i className="bi bi-trash3 app-icon" aria-hidden="true"></i><span>{t("admin.common.delete")}</span></button></div>
+              ? <div className="kitchen-item-actions"><span className="badge">{t("kitchen.actions.served")}</span><button className="btn btn-sm" type="button" disabled={busy || locked || isWalkIn(order)} data-edit-item={order.id} data-item-index={index} onClick={() => onEditItem(order, index)}><i className="bi bi-pencil-square app-icon" aria-hidden="true"></i><span>{t("kitchen.actions.edit")}</span></button><button className="btn btn-danger btn-sm" type="button" disabled={busy || locked || (isWalkIn(order) && order.paymentStatus === "paid")} data-cancel-item={order.id} data-item-index={index} onClick={() => onCancelItem(order, index)}><i className="bi bi-trash3 app-icon" aria-hidden="true"></i><span>{t("admin.common.delete")}</span></button></div>
               : locked ? <div className="kitchen-item-actions kitchen-item-locked-actions"><span className="badge" title={lockedItemLabel(order, t)}><span className="kitchen-lock-label-full">{lockedItemLabel(order, t)}</span><span className="kitchen-lock-label-compact">{lalamoveDispatchActive(order) ? t("kitchen.lalamove.locked_compact") : lockedItemLabel(order, t)}</span></span></div>
                 : <div className="kitchen-item-actions">
-                    <button className="btn btn-sm" type="button" disabled={locked || isWalkIn(order)} data-edit-item={order.id} data-item-index={index} onClick={() => onEditItem(order, index)}><i className="bi bi-pencil-square app-icon" aria-hidden="true"></i><span>{t("kitchen.actions.edit")}</span></button>
-                    <button className="btn btn-danger btn-sm" type="button" disabled={locked || (isWalkIn(order) && order.paymentStatus === "paid")} data-cancel-item={order.id} data-item-index={index} onClick={() => onCancelItem(order, index)}><i className="bi bi-trash3 app-icon" aria-hidden="true"></i><span>{t("admin.common.delete")}</span></button>
-                    {canServeItem(order, item) ? <button className="btn btn-dark btn-sm kitchen-serve-item-action" type="button" data-serve-item={order.id} data-item-index={index} onClick={() => onServeItem(order, index)}><i className="bi bi-send-check app-icon" aria-hidden="true"></i><span>{t("kitchen.actions.serve_item")}</span></button> : null}
+                    <button className="btn btn-sm" type="button" disabled={busy || locked || isWalkIn(order)} data-edit-item={order.id} data-item-index={index} onClick={() => onEditItem(order, index)}><i className="bi bi-pencil-square app-icon" aria-hidden="true"></i><span>{t("kitchen.actions.edit")}</span></button>
+                    <button className="btn btn-danger btn-sm" type="button" disabled={busy || locked || (isWalkIn(order) && order.paymentStatus === "paid")} data-cancel-item={order.id} data-item-index={index} onClick={() => onCancelItem(order, index)}><i className="bi bi-trash3 app-icon" aria-hidden="true"></i><span>{t("admin.common.delete")}</span></button>
+                    {canServeItem(order, item) ? <button className="btn btn-dark btn-sm kitchen-serve-item-action" type="button" disabled={busy} data-serve-item={order.id} data-item-index={index} onClick={() => onServeItem(order, index)}><i className="bi bi-send-check app-icon" aria-hidden="true"></i><span>{t("kitchen.actions.serve_item")}</span></button> : null}
                   </div>}
         </li>
       ))}
@@ -264,12 +268,12 @@ function KitchenOrderCard({
     {order.note ? <p><strong>{t("kitchen.order.order_note")}</strong> {order.note}</p> : null}
     <div className="order-head" style={{ marginTop: 10 }}><strong>{t("kitchen.order.net_total")}</strong><strong className="price"><RevisedOrderNet order={order} current={order.totalAmount} money={money} /></strong></div>
     <div className="order-actions kitchen-order-actions kitchen-safe-order-actions" style={{ marginTop: 12 }}>
-      {!locked ? <button className="btn btn-danger kitchen-cancel-order-action" type="button" data-cancel-order={order.id} onClick={() => onCancelOrder(order)}><i className="bi bi-x-circle app-icon" aria-hidden="true"></i><span>{t("kitchen.actions.cancel_order")}</span></button> : null}
+      {!locked ? <button className="btn btn-danger kitchen-cancel-order-action" type="button" disabled={busy} data-cancel-order={order.id} onClick={() => onCancelOrder(order)}><i className="bi bi-x-circle app-icon" aria-hidden="true"></i><span>{t("kitchen.actions.cancel_order")}</span></button> : null}
       <div className="kitchen-primary-order-actions">
-      {nextActions(order, t).map(([status, label, cls, icon, actionClass]) => (
-        <button className={`btn ${cls} kitchen-status-action ${actionClass || ""}`} type="button" data-id={order.id} data-status={status} aria-label={label} key={status} onClick={() => onStatus(order, status)}>
-          <i className={`bi bi-${icon}`} aria-hidden="true"></i><span>{label}</span>
-        </button>
+      {statusActions.map(([status, label, cls, icon, actionClass]) => (
+        <KitchenStatusButton key={status} order={order} status={status} label={label} cls={cls} icon={icon}
+          actionClass={actionClass} pending={pendingAction?.kind === "status"} disabled={busy || locked}
+          loadingLabel={t("shared.loading")} onStatus={onStatus} />
       ))}
       </div>
     </div>
@@ -363,6 +367,7 @@ export function KitchenPage() {
   const [menus, setMenus] = useState([]);
   const [editor, setEditor] = useState(null);
   const [editorBusy, setEditorBusy] = useState(false);
+  const kitchenPending = useKitchenPendingActions();
   const allowedRole = ["owner", "admin", "kitchen"].includes(profile?.role);
   useLalamoveAutoRefresh(tenant?.id, orders, allowedRole);
 
@@ -483,13 +488,13 @@ export function KitchenPage() {
     if (!result?.item?.id || Number(result.item.kitchenRevision) < revision+1)
       throw new Error("KITCHEN_SERVER_CONFIRMATION_MISSING");
     kitchenOperationIds.current.delete(key);
-    setOrders(current=>current.map(row=>row.id===order.id
+    setOrders(current=>current.map(row=>row.id===order.id && Number(row.kitchenRevision || 0)<=Number(result.item.kitchenRevision)
       ?{...row,...result.item}:row));
     return result.item;
   };
 
   const cancelItem = async (order, itemIndex) => {
-    if(!order || kitchenWorkLocked(order))return;
+    if(!order || kitchenPending.isPending(order.id) || kitchenWorkLocked(order))return;
     if(order.orderType==="walkin" && order.paymentStatus==="paid"){
       showToast(t("quick_order.deferred.not_available"),"error");return;
     }
@@ -502,6 +507,7 @@ export function KitchenPage() {
         type:"warning",
       });
     if(!ok)return;
+    if (!kitchenPending.begin(order.id, {kind:"cancel_item"})) return;
     try{
       let updated;
       if(order.orderType==="walkin"){
@@ -520,17 +526,18 @@ export function KitchenPage() {
     }catch(error){
       console.error("KITCHEN_CANCEL_ITEM_FAILED",error?.code||error?.message);
       showToast(t("kitchen.toast.status_update_failed"),"error");
-    }
+    }finally{kitchenPending.end(order.id);}
   };
 
   const cancelOrder = async order => {
-    if(!order || kitchenWorkLocked(order))return;
+    if(!order || kitchenPending.isPending(order.id) || kitchenWorkLocked(order))return;
     const ok=await sweetConfirm(t("kitchen.confirm.cancel_order_message"),{
       title:t("kitchen.confirm.cancel_order_title"),
       confirmText:t("kitchen.confirm.ok"),cancelText:t("kitchen.confirm.cancel"),
       type:"warning",
     });
     if(!ok)return;
+    if (!kitchenPending.begin(order.id, {kind:"cancel_order"})) return;
     try{
       let updated;
       if(order.orderType==="walkin" && order.paymentStatus==="paid"){
@@ -554,11 +561,12 @@ export function KitchenPage() {
     }catch(error){
       console.error("KITCHEN_CANCEL_ORDER_FAILED",error?.code||error?.message);
       showToast(t("kitchen.toast.status_update_failed"),"error");
-    }
+    }finally{kitchenPending.end(order.id);}
   };
 
   const serveItem = async (order,index) => {
-    if(!canServeItem(order,order?.items?.[index])||kitchenWorkLocked(order))return;
+    if(!canServeItem(order,order?.items?.[index])||kitchenWorkLocked(order)||kitchenPending.isPending(order.id))return;
+    if (!kitchenPending.begin(order.id, {kind:"serve_item"})) return;
     try{
       let updated;
       if(order.orderType==="walkin"){
@@ -576,11 +584,13 @@ export function KitchenPage() {
     }catch(error){
       console.error("KITCHEN_SERVE_ITEM_FAILED",error?.code||error?.message);
       showToast(t("kitchen.toast.item_serve_failed"),"error");
-    }
+    }finally{kitchenPending.end(order.id);}
   };
 
   const changeStatus = async (order,status) => {
     if(!order?.id || kitchenWorkLocked(order))return;
+    const button = nextActions(order, t).find(action => action[0] === status);
+    if(!button || !kitchenPending.begin(order.id, {kind:"status", button})) return;
     try{
       let updated;
       if(order.orderType==="walkin"){
@@ -601,7 +611,7 @@ export function KitchenPage() {
     }catch(error){
       console.error("KITCHEN_STATUS_UPDATE_FAILED",error?.code||error?.message);
       showToast(t("kitchen.toast.status_update_failed"),"error");
-    }
+    }finally{kitchenPending.end(order.id);}
   };
 
   const saveEditor = async ({order,index,item,menuId,qty,note,activeMenus,maxQty}) => {
@@ -615,6 +625,7 @@ export function KitchenPage() {
     if((nextQty!==Number(item.qty)||selectedMenu.id!==item.menuId)&&!nextNote){
       showToast(t("kitchen.editor.note_required"),"error");return;
     }
+    if (!kitchenPending.begin(order.id, {kind:"edit_item"})) return;
     setEditorBusy(true);
     try{
       await runKitchenAction(order,"edit_item",{
@@ -625,7 +636,7 @@ export function KitchenPage() {
     }catch(error){
       console.error("KITCHEN_ITEM_UPDATE_FAILED",error?.code||error?.message);
       showToast(t("kitchen.toast.item_update_failed"),"error");
-    }finally{setEditorBusy(false);}
+    }finally{setEditorBusy(false);kitchenPending.end(order.id);}
   };
 
   if (authState.status === "loading" || tenantState.status === "loading" || !stylesReady || (allowedRole && loading)) {
@@ -639,7 +650,8 @@ export function KitchenPage() {
     t,
     formatTime,
     money,
-    onEditItem: (order, index) => { if (!kitchenWorkLocked(order) && !isWalkIn(order)
+    pendingActions: kitchenPending.pending,
+    onEditItem: (order, index) => { if (!kitchenPending.isPending(order.id) && !kitchenWorkLocked(order) && !isWalkIn(order)
       && order?.items?.[index]?.cancelled !== true) setEditor({ order, index }); },
     onCancelItem: cancelItem,
     onServeItem: serveItem,
