@@ -1,4 +1,3 @@
-import {AndroidAppDownloads} from "@/components/AndroidAppDownload";
 import { StripeConnectDeliveryAvailability } from "@/components/StripeConnectDeliveryAvailability";
 import { TelegramSettingsPanel } from "@/components/TelegramSettingsPanel";
 import { LKShopPairingPanel } from "@/components/LKShopPairingPanel";
@@ -2204,12 +2203,6 @@ export function AdminPage() {
             )}
 
           </form>
-
-          {["owner","admin"].includes(profile?.role) ? (
-            <AdminSettingsGroup id="storeAndroidDownloadsGroup" icon="android2" title="ดาวน์โหลดแอป Android" description="PG Connect และ PG Notify" status="Android" statusTone="ready">
-              <AndroidAppDownloads />
-            </AdminSettingsGroup>
-          ) : null}
 
           <PaymentCompanionPairingCard key={tenant?.id} isOwner={profile?.role === "owner"} canPair={["owner","admin"].includes(profile?.role)} SettingsGroup={AdminSettingsGroup} notify={showToast} initialLoad={preloadedCompanion} />
           {["owner","admin"].includes(profile?.role) ? (

@@ -13,11 +13,13 @@ for(const kind of ["connect","notify"])test(kind+" manifest matches published AP
  assert.equal(createHash("sha256").update(bytes).digest("hex"),m.sha256);
  for(const patch of [{path:"https://other.example/app.apk"},{path:"/downloads/../bad.apk"},{buildCode:m.buildCode+1},{sha256:"bad"},{sizeBytes:0}])assert.equal(valid(kind,{...m,...patch}),false);
 });
-test("admin and superadmin render shared downloads independently of pairing availability",()=>{
- for(const p of ["AdminPage","PlatformPage"]){
-  const s=readFileSync("react-app/src/pages/"+p+".jsx","utf8");
-  assert.match(s,/<AndroidAppDownloads\s*\/>/);
- }
+test("admin retains source card order and embedded downloads, superadmin unchanged",()=>{
+ const admin=readFileSync("react-app/src/pages/AdminPage.jsx","utf8");
+ assert.doesNotMatch(admin,/storeAndroidDownloadsGroup|AndroidAppDownloads/);
+ assert.match(admin,/<PaymentCompanionPairingCard/);
+ assert.match(admin,/<LKShopPairingPanel/);
+ const platform=readFileSync("react-app/src/pages/PlatformPage.jsx","utf8");
+ assert.match(platform,/<AndroidAppDownloads\s*\/>/);
  assert.match(readFileSync("react-app/src/components/LKShopPairingPanel.jsx","utf8"),/<AndroidAppDownload kind="notify"\/>/);
  assert.match(readFileSync("react-app/src/components/PaymentCompanionPairingCard.jsx","utf8"),/<AndroidAppDownload kind="connect"\/>/);
  assert.match(source,/cache:"no-store"/);
