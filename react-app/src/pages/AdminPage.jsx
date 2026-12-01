@@ -788,11 +788,12 @@ export function AdminPage() {
   const [walletTopupBusy, setWalletTopupBusy] = useState(false);
   const [walletSlipDragOver, setWalletSlipDragOver] = useState(false);
   const [walletDeleteBusy, setWalletDeleteBusy] = useState("");
+  const [stripeConnectReady,setStripeConnectReady]=useState(false);
   const [storeForm, setStoreForm] = useState({
     shopName: "", shopAddress: "", shopPhone: "", shopLogoUrl: "", shopHeroImageUrl: "", shopHeroFocusX: 50, shopHeroFocusY: 50, promptPayId: "", promptPayName: "",
     bankName: "", bankAccountNumber: "", bankAccountName: "",
     deliveryProvider: "self", deliveryMaxDistanceKm: 10,
-    deliveryPromptPayEnabled: true, deliveryCodEnabled: true, deliveryLalamoveCodOptIn: false,
+    deliveryPromptPayEnabled: true, deliveryCodEnabled: true, deliveryLalamoveCodOptIn: false, deliveryStripeEnabled:false,
   });
   const [location, setLocation] = useState(null);
   const [locationError, setLocationError] = useState("");
@@ -890,6 +891,7 @@ export function AdminPage() {
         deliveryMaxDistanceKm: Number(s.deliveryMaxDistanceKm ?? 10) >= 0 ? Number(s.deliveryMaxDistanceKm ?? 10) : 10,
         deliveryPromptPayEnabled: s.deliveryPromptPayEnabled !== false,
         deliveryCodEnabled: s.deliveryCodEnabled !== false,
+        deliveryStripeEnabled:s.deliveryStripeEnabled===true,
         deliveryLalamoveCodOptIn: s.deliveryLalamoveCodOptIn === true,
       });
       setLocation(normalizeLocation(s.storeLatitude, s.storeLongitude));
@@ -1273,7 +1275,8 @@ export function AdminPage() {
       ];
       const paymentMismatch = saved?.deliveryPromptPayEnabled !== payload.deliveryPromptPayEnabled
         || saved?.deliveryCodEnabled !== payload.deliveryCodEnabled
-        || saved?.deliveryLalamoveCodOptIn !== payload.deliveryLalamoveCodOptIn;
+        || saved?.deliveryLalamoveCodOptIn !== payload.deliveryLalamoveCodOptIn
+        || (saved?.deliveryStripeEnabled===true)!==payload.deliveryStripeEnabled;
       const textMismatch = textFields.some(field => String(saved?.[field] ?? "") !== String(payload[field] ?? ""));
       const numberMismatch = ["storeLatitude", "storeLongitude", "deliveryMaxDistanceKm", "shopHeroFocusX", "shopHeroFocusY"].some(field => {
         const expected = payload[field];
@@ -1809,9 +1812,10 @@ export function AdminPage() {
   const paymentMethodsUnsaved =
     storeForm.deliveryPromptPayEnabled !== (settings.deliveryPromptPayEnabled !== false)
     || storeForm.deliveryCodEnabled !== (settings.deliveryCodEnabled !== false)
-    || storeForm.deliveryLalamoveCodOptIn !== (settings.deliveryLalamoveCodOptIn === true);
+    || storeForm.deliveryLalamoveCodOptIn !== (settings.deliveryLalamoveCodOptIn === true)
+    || storeForm.deliveryStripeEnabled!==(settings.deliveryStripeEnabled===true);
   const paymentMethodCount = Number(promptPayReady && storeForm.deliveryPromptPayEnabled)
-    + Number(bankReady) + Number(storeForm.deliveryCodEnabled);
+    + Number(bankReady) + Number(storeForm.deliveryCodEnabled)+Number(storeForm.deliveryStripeEnabled);
   const promotionActiveCount = Number(promotion.freeShippingEnabled) + Number(promotion.discountRules?.enabled === true) + Number(promotion.freeGiftEnabled);
   const deliveryFeeTierCount = fees.filter(item => item.id !== "pickup").length;
   const deliveryStatusText = lalamoveSelected ? "Lalamove" : t("admin.store_workspace.self_delivery");
@@ -1988,14 +1992,14 @@ export function AdminPage() {
                 <section className="admin-payment-method-card">
                   <label className="admin-payment-method-head" htmlFor="deliveryStripeEnabled">
                     <input type="checkbox" id="deliveryStripeEnabled"
-                      checked={false} disabled readOnly />
+                      checked={storeForm.deliveryStripeEnabled} disabled={!storeForm.deliveryStripeEnabled&&!stripeConnectReady} onChange={e=>patchStore({deliveryStripeEnabled:e.target.checked})} />
                     <i className="bi bi-credit-card-2-front" aria-hidden="true"></i>
                     <strong>เปิดรับชำระเงินผ่าน Stripe</strong>
                   </label>
                   <div className="menu-category">ลูกค้าสามารถเลือก Stripe PromptPay หรือบัตรสำหรับ Delivery เมื่อบัญชี Stripe ของร้านพร้อมใช้งาน</div>
-                  <div className="menu-category" role="note" style={{ marginTop: 6, color: "#125f37" }}>
-                      <i className="bi bi-shield-lock" aria-hidden="true"></i> ยังไม่เปิดรับชำระ Delivery จนกว่าบัญชี Stripe และ Webhook จะพร้อมใช้งาน
-                    </div>
+                  {(!stripeConnectReady||storeForm.deliveryProvider!=="lalamove")&&<div className="menu-category" role="note" style={{ marginTop: 6, color: "#125f37" }}>
+                      <i className="bi bi-shield-lock" aria-hidden="true"></i> ยังไม่เปิดรับชำระ Delivery จนกว่าบัญชี Stripe และ Webhook จะพร้อมใช้งาน (Sandbox รองรับ Lalamove)
+                    </div>}
                 </section>
               </div>
               {paymentMethodsUnsaved ?
@@ -2017,7 +2021,7 @@ export function AdminPage() {
                   <div className="field"><DynamicField id="bankAccountName" label={t("admin.store.bank_account_name")} value={storeForm.bankAccountName} className="admin-store-dynamic-field"><input className="input" id="bankAccountName" value={storeForm.bankAccountName} onChange={e => patchStore({ bankAccountName: e.target.value })} /></DynamicField></div>
                 </section>
               </div>
-              <div style={{ marginTop: 14 }}><StripeConnectDeliveryCard isOwner={profile?.role==="owner"} /></div>
+              <div style={{ marginTop: 14 }}><StripeConnectDeliveryCard isOwner={profile?.role==="owner"} onReadinessChange={setStripeConnectReady} /></div>
             </AdminSettingsGroup>
 
             <AdminSettingsGroup

@@ -209,6 +209,7 @@ async function loadContext(request, { requireReady = true, allowStatusReaders = 
     throw new HttpsError("failed-precondition", "ORDER_NOT_LALAMOVE");
   }
   const account = await accountFor(tenantRef, String(order.lalamoveAccountMode || ""));
+  if(order.stripeEnvironment==="test"&&account.credentials?.environment!=="sandbox")throw new HttpsError("failed-precondition","STRIPE_SANDBOX_COURIER_REQUIRED");
   if (requireReady && !account.ready) {
     await appendFailure(tenantRef, order, "account", "LALAMOVE_ACCOUNT_NOT_READY");
     throw new HttpsError("failed-precondition", "LALAMOVE_ACCOUNT_NOT_READY");

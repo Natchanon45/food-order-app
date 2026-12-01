@@ -12,7 +12,7 @@ function App(){
    cart={[{id:"menu1",name:"Food item A",price:30,qty:2,note:"Less spicy"},
           {id:"menu2",name:"Food item B",price:50,qty:1,note:"No nuts"}]}
    subtotal={110} fee={30} total={140}
-   paymentMethod={method} onPaymentMethodChange={setMethod} paymentEnabled codEnabled={new URLSearchParams(location.search).has("cod")} usesLalamove routeReady storeReady qrReady={qrReady} qrStatus={qrReady?"ready":"error"} onRetryQr={()=>setQrReady(true)}
+   paymentMethod={method} onPaymentMethodChange={setMethod} paymentEnabled stripeEnabled={new URLSearchParams(location.search).has("stripe")} codEnabled={new URLSearchParams(location.search).has("cod")} usesLalamove routeReady storeReady qrReady={qrReady} qrStatus={qrReady?"ready":"error"} onRetryQr={()=>setQrReady(true)}
    money={n=>Number(n).toFixed(2)}
   />
  </I18nProvider>;

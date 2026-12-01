@@ -1,3 +1,4 @@
+import {getStripeAvailability,startStripeDeliveryCheckout,hasStripeCheckout} from "@/data/stripeConnectDeliveryCheckout";
 import { useEffect, useMemo, useRef, useState } from "react";
 import "@/ui/react-port-delivery.css";
 import "@/ui/react-port-delivery-account.css";
@@ -176,6 +177,7 @@ export function DeliveryPage() {
   const [freeGiftIds, setFreeGiftIds] = useState(new Set());
   const [orderNote, setOrderNote] = useState("");
   const [paymentMethod, setPaymentMethod] = useState("");
+  const [stripeAvailability,setStripeAvailability]=useState(false);
   const [slipFile, setSlipFile] = useState(null);
   const [slipPreview, setSlipPreview] = useState("");
   const [slipUploadPercentValue, setSlipUploadPercentValue] = useState(0);
@@ -399,7 +401,15 @@ export function DeliveryPage() {
   const usesLalamove = String(settings.deliveryProvider || "self").toLowerCase() === "lalamove";
   const promptPayEnabled = settings.deliveryPromptPayEnabled !== false;
   const codEnabled = settingsLiveReady && !settingsLiveError && settings.deliveryCodEnabled !== false && (!usesLalamove || settings.deliveryLalamoveCodOptIn === true);
-  const quotePaymentMethod = paymentMethod || "promptpay";
+  const stripePaymentAvailable=usesLalamove&&settingsLiveReady&&!settingsLiveError&&settings.deliveryStripeEnabled===true&&stripeAvailability;
+  useEffect(()=>{
+    let alive=true;setStripeAvailability(false);
+    if(!tenant?.id||!usesLalamove||settings.deliveryStripeEnabled!==true)return()=>{alive=false;};
+    const refresh=()=>getStripeAvailability(tenant.id).then(v=>{if(alive)setStripeAvailability(v.available);}).catch(()=>{if(alive)setStripeAvailability(false);});
+    void refresh();const timer=setInterval(refresh,15000);
+    return()=>{alive=false;clearInterval(timer);};
+  },[tenant?.id,usesLalamove,settings.deliveryStripeEnabled]);
+  const quotePaymentMethod = paymentMethod==="stripe_connect"?"promptpay":paymentMethod || "promptpay";
   const maxDistance = Number(settings.deliveryMaxDistanceKm) > 0 ? Number(settings.deliveryMaxDistanceKm) : null;
 
   const manualMode = !usesLalamove
@@ -745,13 +755,13 @@ export function DeliveryPage() {
   useEffect(() => {
     if (!settingsLiveReady) return;
     if ((paymentMethod === "promptpay" && promptPayEnabled)
-      || (paymentMethod === "cod" && codEnabled)) return;
+      || (paymentMethod === "cod" && codEnabled) || (paymentMethod==="stripe_connect"&&stripePaymentAvailable)) return;
     if (!paymentMethod) return;
     setPaymentMethod("");
     setPaymentLocked(false);
     setLockedTotal(null);
     clearSlip();
-  }, [settingsLiveReady, promptPayEnabled, codEnabled, paymentMethod]);
+  }, [settingsLiveReady, promptPayEnabled, codEnabled, stripePaymentAvailable,paymentMethod]);
 
   const validateRecipientDetails = (focusField = false) => {
     const missing = !recipientName.trim()
@@ -773,7 +783,7 @@ export function DeliveryPage() {
 
   const validateBase = () => {
     if (!((paymentMethod === "promptpay" && promptPayEnabled)
-      || (paymentMethod === "cod" && codEnabled))) {
+      || (paymentMethod === "cod" && codEnabled) || (paymentMethod==="stripe_connect"&&stripePaymentAvailable))) {
       showStorefrontToast(t("admin.delivery_settings.payment_method_unavailable"), "error");
       return false;
     }
@@ -837,7 +847,7 @@ export function DeliveryPage() {
   };
   useEffect(()=>{
     if(!checkoutReviewOpen||!tenant||!usesLalamove||!routeReady||!routeState.quote||
-       !["promptpay","cod"].includes(paymentMethod))return;
+       !["promptpay","cod","stripe_connect"].includes(paymentMethod))return;
     const expires=Date.parse(routeState.quote.expiresAt||"");
     const delay=Number.isFinite(expires)?Math.max(0,expires-Date.now()-90000):0;
     const timer=window.setTimeout(()=>{if(!submitBusyRef.current)prepareCheckoutQuote();},delay);
@@ -898,7 +908,11 @@ export function DeliveryPage() {
         : t("delivery.checkout.payment.slip_required_toast"), "error");
       return;
     }
-    const orderId = preparePublicOrderId(tenant, "delivery");
+    const orderId = preparePublicOrderId(tenant, paymentMethod==="stripe_connect"?"delivery-stripe":"delivery");
+    if(paymentMethod==="stripe_connect"&&hasStripeCheckout(tenant.id,orderId)){
+      navigate("/s/"+encodeURIComponent(tenant.slug||slug)+"/delivery/success?order="+encodeURIComponent(orderId),{replace:true});
+      return;
+    }
     let submittingToBackend = false;
     let handingOff = false;
     submitBusyRef.current=true;
@@ -909,7 +923,7 @@ export function DeliveryPage() {
       // server quote after the customer pays, without changing the amount
       // already shown in the PromptPay QR.
       let checkoutQuote = routeState.quote;
-      if (usesLalamove && ["promptpay","cod"].includes(paymentMethod)) {
+      if (usesLalamove && ["promptpay","cod","stripe_connect"].includes(paymentMethod)) {
         const key=JSON.stringify([routeKey,checkoutQuote?.quotationId,baseDeliveryFee]);
         const prepared=preparedQuoteRef.current?.key===key?await preparedQuoteRef.current.promise:null;
         // Revalidate freshness after awaiting, not when the review opened.
@@ -922,7 +936,7 @@ export function DeliveryPage() {
             slug: tenant.slug || slug,
             latitude: deliveryLocation.latitude,
             longitude: deliveryLocation.longitude,
-            paymentMethod,
+            paymentMethod:quotePaymentMethod,
             address: deliveryAddress.trim(),
           },
         });
@@ -1080,6 +1094,15 @@ export function DeliveryPage() {
       }
 
       submittingToBackend = true;
+      if(paymentMethod==="stripe_connect"){
+        const url=await startStripeDeliveryCheckout(tenant,payload);
+        // Only the returned test-hosted checkout is permitted. No canonical
+        // order, paid state, or notification is created by this redirect.
+        try{sessionStorage.removeItem("delivery_checkout_draft:"+(tenant.slug||slug));}catch{}
+        window.location.replace(url);
+        handingOff=true;
+        return;
+      }
       const created=await createPublicDeliveryOrder(tenant, payload, { menus, settings });
       if(paymentMethod === "promptpay"){
         if(!/^[a-f0-9]{64}$/.test(created?.paymentCorrectionCapability||""))
@@ -1512,11 +1535,11 @@ export function DeliveryPage() {
       discount={deliveryDiscountAmount} discountLabel={deliveryDiscountLabel}
       total={total}
       money={money} paymentMethod={paymentMethod}
-      paymentEnabled={promptPayEnabled} codEnabled={codEnabled} usesLalamove={usesLalamove}
+      paymentEnabled={promptPayEnabled} stripeEnabled={stripePaymentAvailable} codEnabled={codEnabled} usesLalamove={usesLalamove}
       routePending={routeState.pending} routeError={routeState.error} onRetryRoute={()=>setRouteRevision(value=>value+1)}
       paymentLocked={paymentLocked}
       onPaymentMethodChange={method => {
-        if (submitting || paymentLocked || !((method === "promptpay" && promptPayEnabled) || (method === "cod" && codEnabled))) return;
+        if (submitting || paymentLocked || !((method === "promptpay" && promptPayEnabled) || (method === "cod" && codEnabled) || (method==="stripe_connect"&&stripePaymentAvailable))) return;
         setPaymentMethod(method); setPaymentLocked(false); setLockedTotal(null); clearSlip();
       }}
       routeReady={routeReady && !routeState.pending} storeReady={storeAcceptingOrders}

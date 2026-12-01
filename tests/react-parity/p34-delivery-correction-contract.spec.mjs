@@ -114,7 +114,8 @@ test("P3.4 review dialog owns an explicit confirmation without letting the publi
  assert.match(review,/id="confirmCheckoutOrder"/);
  assert.match(review,/paymentMethod === "promptpay" && paymentEnabled && qrReady/);
  assert.match(review,/paymentMethod === "cod" && codEnabled/);
- assert.doesNotMatch(review,/stripe_connect|Stripe Sandbox/);
+ assert.match(review,/paymentMethod==="stripe_connect"&&stripeEnabled/);
+ assert.match(review,/available:stripeEnabled/);
  assert.match(cart,/readOnly = false/);
  assert.match(cart,/disabled=\{readOnly\}/);
 });

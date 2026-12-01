@@ -183,6 +183,10 @@ export function preparePublicOrderId(tenant, channel, identity = "") {
   return id;
 }
 
+export function clearPublicOrderIdIfMatches(tenant, channel, expected, identity = "") {
+  try { const key=pendingKey(tenant,channel,identity); if(sessionStorage.getItem(key)===expected)sessionStorage.removeItem(key); } catch {}
+}
+
 export function clearPublicOrderId(tenant, channel, identity = "") {
   try { sessionStorage.removeItem(pendingKey(tenant, channel, identity)); } catch {}
 }

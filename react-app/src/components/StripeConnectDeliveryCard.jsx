@@ -17,7 +17,7 @@ const statusDescriptions={
  rejected:"บัญชีนี้ยังไม่สามารถรับชำระ Delivery ผ่าน Stripe Connect ได้ โปรดตรวจสอบผลการพิจารณากับ Stripe",
  ready_for_sandbox:"สถานะบัญชีผ่านเงื่อนไขการทดสอบแล้ว แต่ยังไม่ใช่การอนุมัติรับเงินจริง (Live Mode)",
 };
-export function StripeConnectDeliveryCard({isOwner=false}){
+export function StripeConnectDeliveryCard({isOwner=false,onReadinessChange}){
  const [result,setResult]=useState(empty);
  const [version,setVersion]=useState(0);
  const [entityType,setEntityType]=useState("");
@@ -52,6 +52,7 @@ export function StripeConnectDeliveryCard({isOwner=false}){
   return()=>{alive=false;};
  },[version]);
  const data=result.data;
+ useEffect(()=>{onReadinessChange?.(result.status==="ready"&&data?.paymentEnabled===true&&data?.sc4ConnectedWebhookReady===true);},[result.status,data,onReadinessChange]);
  const promptpayDescriptions={
   not_requested:"ยังไม่ได้ร้องขอ",
   pending:"รอการเปิดความสามารถ",
@@ -212,7 +213,7 @@ export function StripeConnectDeliveryCard({isOwner=false}){
      Connect Webhook: {data.sc4ConnectedWebhookReady?"เปิดตัวรับเหตุการณ์แล้ว":"ยังไม่เปิด Listener แยก"}</span>
     <span><i className={"bi "+(data.sc3SandboxCheckoutReady?"bi-check-circle-fill":"bi-lock")} aria-hidden="true"/>
      ทดลอง Checkout: {data.sc3SandboxCheckoutReady?"พร้อมเฉพาะบิลทดสอบที่จัดเตรียม":"ยังปิดจนกว่าจะยืนยัน Webhook"}</span>
-    <span><i className="bi bi-lock" aria-hidden="true"/> Customer Delivery / Live: ยังไม่เปิด</span>
+    <span><i className="bi bi-lock" aria-hidden="true"/> Customer Delivery: {data.connectedCheckoutPublicEnabled?"พร้อมทดสอบ Sandbox":"ยังไม่เปิด"} / Live: ยังไม่เปิด</span>
    </div>
    <p>การที่ Card, PromptPay และ Payout เป็น Active ใน Sandbox ไม่ใช่การอนุมัติธุรกิจร้านอาหารสำหรับ Live และยังไม่ใช่การชำระเงินของออเดอร์</p>
   </div>}
@@ -222,7 +223,7 @@ export function StripeConnectDeliveryCard({isOwner=false}){
    <div><i className="bi bi-bank" aria-hidden="true"/><span><strong>3. Stripe จ่ายเงินให้ร้าน</strong><small>รอบจ่ายเงินจริงขึ้นกับ Stripe และธนาคารของร้าน</small></span></div>
   </div>
   <div className="stripe-connect-delivery-foot">
-   <div className="stripe-connect-delivery-foot-note"><i className="bi bi-info-circle" aria-hidden="true"/> ยังไม่เปิดรับเงินจากลูกค้าผ่าน Stripe Connect ส่วนค่า Platform และส่วนแบ่งรายวันยังเรียกเก็บผ่าน Invoice M7 ตามเดิม</div>
+   <div className="stripe-connect-delivery-foot-note"><i className="bi bi-info-circle" aria-hidden="true"/> {data?.connectedCheckoutPublicEnabled?"พร้อมทดสอบรับชำระผ่าน Stripe Connect Sandbox เท่านั้น":"ยังไม่เปิดรับเงินจากลูกค้าผ่าน Stripe Connect"} ส่วนค่า Platform และส่วนแบ่งรายวันยังเรียกเก็บผ่าน Invoice M7 ตามเดิม</div>
    <div className="stripe-connect-delivery-actions">
     <button type="button" onClick={refresh} className="stripe-connect-delivery-refresh"><i className="bi bi-arrow-clockwise" aria-hidden="true"/> ตรวจสถานะอีกครั้ง</button>
     {!canOnboard&&<button type="button" className="stripe-connect-delivery-start" disabled title="Stripe Connect Sandbox Onboarding ยังไม่เปิดใช้งานสำหรับร้านนี้"><i className="bi bi-lock" aria-hidden="true"/> เชื่อมต่อ Stripe</button>}

@@ -66,12 +66,12 @@ test("admin read-only, other tenant cannot mutate, no arbitrary tenant override"
  await assert.rejects(other.run({action:"status",tenantId}),/REQUEST_INVALID/);
  assert.equal(other.calls.length,0);
 });
-test("source UI calls new backend; no customer checkout activation yet",()=>{
+test("source UI opt-in remains gated by actual sandbox readiness",()=>{
  const admin=readFileSync("react-app/src/pages/AdminPage.jsx","utf8");
  assert.match(admin,/<StripeConnectDeliveryCard isOwner=/);
- assert.match(admin,/checked=\{false\} disabled readOnly/);
+ assert.match(admin,/checked=\{storeForm.deliveryStripeEnabled\} disabled=\{!storeForm.deliveryStripeEnabled&&!stripeConnectReady\}/);
  const rules=readFileSync("firestore.rules","utf8");
- assert.doesNotMatch(rules,/match \/stripeConnectDeliveryAccounts/);
+ assert.match(rules,/match \/stripeConnectDeliveryAccounts\/\{path=\*\*\} \{ allow read, write: if false; \}/);
  const client=readFileSync("react-app/src/data/stripeConnectDeliveryApi.js","utf8");
  assert.match(client,/getStripeConnectDeliveryAccount/);
  assert.doesNotMatch(client,/sk_test_|whsec_/);

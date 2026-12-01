@@ -20,7 +20,7 @@ export function deliverySuccessCustomerState(order, { sandboxBadge = false } = {
   const paymentPending = paymentStatus === "pending_verification";
   const confirmedQrPending = order?.paymentQrMode === "confirmed_order_5m" &&
     paymentPending && !admittedUnverified && (!order?.paymentSlipPath || cancelled);
-  const failedStripe = stripe && FAILED_PAYMENT.has(paymentStatus);
+  const failedStripe = stripe && (FAILED_PAYMENT.has(paymentStatus)||(cancelled&&!verifiedPaid));
   const pendingStripe = stripe && !verifiedPaid && !failedStripe;
   // A persisted order can be accepted without money (COD or supervised
   // kitchen admission). That is NOT a payment-success claim.

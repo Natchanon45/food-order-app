@@ -8,7 +8,7 @@ import "@/ui/delivery-checkout-review.css";
 export function DeliveryCheckoutReviewDialog({
   open, onClose, onConfirm, busy = false, cart = [], subtotal = 0, fee = 0,
   discount = 0, discountLabel = "", total = 0,
-  paymentMethod = "", paymentEnabled = false, codEnabled = false, usesLalamove = false, routePending = false, routeError = "", routeReady = false, storeReady = false,
+  paymentMethod = "", paymentEnabled = false, stripeEnabled=false,codEnabled = false, usesLalamove = false, routePending = false, routeError = "", routeReady = false, storeReady = false,
   uploadPending = false, paymentLocked = false, onPaymentMethodChange, money,
   qrReady = false, qrStatus = "loading", onRetryQr, onRetryRoute,
 }) {
@@ -33,10 +33,10 @@ export function DeliveryCheckoutReviewDialog({
           <i className="bi bi-pencil app-icon" aria-hidden="true" /> กลับไปแก้ไข
         </button>
         <button type="button" className="btn btn-primary" id="confirmCheckoutOrder"
-          disabled={lockedBusy || !cart.length || !((paymentMethod === "promptpay" && paymentEnabled && qrReady) || (paymentMethod === "cod" && codEnabled)) || !routeReady || !storeReady}
+          disabled={lockedBusy || !cart.length || !((paymentMethod === "promptpay" && paymentEnabled && qrReady) || (paymentMethod === "cod" && codEnabled) || (paymentMethod==="stripe_connect"&&stripeEnabled)) || !routeReady || !storeReady}
           onClick={onConfirm}>
           <i className={"bi bi-" + (busy ? "hourglass-split" : "check-lg") + " app-icon"} aria-hidden="true" />
-          {" "}{busy ? "กำลังบันทึก..." : "ยืนยันชำระเงิน"}
+          {" "}{busy ? "กำลังบันทึก..." : paymentMethod==="stripe_connect"?"สรุปคำสั่งซื้อและชำระเงิน":"ยืนยันชำระเงิน"}
         </button>
       </>}
     >
@@ -69,6 +69,7 @@ export function DeliveryCheckoutReviewDialog({
         <legend>วิธีชำระเงิน *</legend>
         {[
           {value:"promptpay", label:t("delivery.checkout.payment.promptpay_option"), icon:"qr-code", available:paymentEnabled},
+          {value:"stripe_connect",label:"Stripe PromptPay / บัตร (Sandbox)",icon:"credit-card",available:stripeEnabled},
           {value:"cod", label:"เก็บเงินปลายทาง (COD)", icon:"cash-stack", available:codEnabled},
         ].filter(method => method.available).map(method =>
           <label key={method.value} className={"delivery-payment-option" + (paymentMethod === method.value ? " is-selected" : "")}>
@@ -79,7 +80,7 @@ export function DeliveryCheckoutReviewDialog({
             <span>{method.label}</span>
           </label>
         )}
-        {!paymentEnabled && !codEnabled ? <p role="status">{t("admin.delivery_settings.payment_method_unavailable")}</p> : null}
+        {!paymentEnabled && !stripeEnabled && !codEnabled ? <p role="status">{t("admin.delivery_settings.payment_method_unavailable")}</p> : null}
         {usesLalamove && paymentMethod === "cod" ? <div role="note" className="delivery-cod-disclosure">
           ค่าบริการเก็บเงินปลายทาง Lalamove 30.00 บาท ชำระแยกกับพนักงานจัดส่ง ไม่รวมในบิลร้านค้า
           <div>ร้านค้าจะประสานการเก็บเงินและจัดส่งก่อนยืนยันการเรียกรถ</div>

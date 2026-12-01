@@ -1,3 +1,4 @@
+import {hasStripeCheckout,readStripeCheckout,clearStripeAttempt} from "@/data/stripeConnectDeliveryCheckout";
 import { CompanionConfirmedQr, startInitialCompanionQrRead } from "@/components/CompanionConfirmedQr";
 import { readDeliveryCheckout } from "@/utils/deliveryCheckoutHandoff.mjs";
 import { preloadThaiPaymentArtwork } from "@/components/ThaiPaymentQR";
@@ -133,6 +134,7 @@ export function DeliverySuccessPage() {
   const [tenant, setTenant] = useState(null);
   const [settings, setSettings] = useState({});
   const [order, setOrder] = useState(null);
+  const [stripeResumeUrl,setStripeResumeUrl]=useState("");
   const [errorText, setErrorText] = useState("");
   const [loading, setLoading] = useState(true);
   const [qrClockMs, setQrClockMs] = useState(() => Date.now());
@@ -153,6 +155,8 @@ export function DeliverySuccessPage() {
   useEffect(() => {
     let alive = true;
     let stop = null;
+    let stripeTimer=null;
+    let stripePolling=false;
 
     (async () => {
       setLoading(true);
@@ -177,11 +181,15 @@ export function DeliverySuccessPage() {
         }
         const settingsRead=getPublicStoreSettings(nextTenant);
         if(handoff)void settingsRead.catch(()=>{});
-        const [nextSettings, initial] = await Promise.all([
+        const [nextSettings, savedOrder] = await Promise.all([
           handoff?Promise.resolve(handoff.settings||{}):settingsRead,
           getPublicOrder(nextTenant, orderId),
         ]);
+        const privateStripe=!savedOrder&&hasStripeCheckout(nextTenant.id,orderId);
+        const stripeStatus=privateStripe?await readStripeCheckout(nextTenant.id,orderId):null;
+        const initial=savedOrder||stripeStatus?.order;
         if (!initial) throw new Error(t("delivery.success.errors.order_not_found"));
+        if(alive)setStripeResumeUrl(stripeStatus?.checkoutUrl||"");
         if(initial?.paymentQrMode==="confirmed_order_5m"&&initial.paymentStatus==="pending_verification"&&
            initial.status==="pending"&&!initial.paymentSlipPath&&!initial.companionKitchenRelease){
           if(initialQrReadRef.current?.tenantId!==nextTenant.id||initialQrReadRef.current?.orderId!==orderId)
@@ -194,9 +202,22 @@ export function DeliverySuccessPage() {
         setSettings(nextSettings || {});
         if(handoff)void settingsRead.then(latest=>{if(alive)setSettings(latest||{});}).catch(()=>{});
         setOrder(initial);
+        if(initial.paymentMethod==="stripe_connect"&&(initial.paymentStatus==="paid"||initial.status==="cancelled"))clearStripeAttempt(nextTenant,orderId);
         stop = watchPublicOrder(nextTenant, orderId, next => {
-          if (alive && next) setOrder(next);
+          if (alive && next){setOrder(next);setStripeResumeUrl("");if(next.paymentMethod==="stripe_connect"&&next.paymentStatus==="paid")clearStripeAttempt(nextTenant,orderId);if(stripeTimer)clearInterval(stripeTimer);}
         });
+        if(privateStripe){
+          stripeTimer=setInterval(async()=>{
+            if(!alive||stripePolling)return;
+            stripePolling=true;
+            try{
+              const fresh=await readStripeCheckout(nextTenant.id,orderId);
+              if(!alive)return;
+              if(fresh?.paid){const paid=await getPublicOrder(nextTenant,orderId);if(alive&&paid){setOrder(paid);setStripeResumeUrl("");clearStripeAttempt(nextTenant,orderId);clearInterval(stripeTimer);}}
+              else if(fresh?.order){setOrder(current=>current?.paymentStatus==="paid"?current:fresh.order);setStripeResumeUrl(fresh.checkoutUrl||"");if(fresh.order.status==="cancelled"){clearStripeAttempt(nextTenant,orderId);clearInterval(stripeTimer);}}
+            }catch{}finally{stripePolling=false;}
+          },5000);
+        }
 
         try {
           sessionStorage.removeItem("delivery_checkout_draft:" + slug);
@@ -212,6 +233,7 @@ export function DeliverySuccessPage() {
     return () => {
       alive = false;
       stop?.();
+      if(stripeTimer)clearInterval(stripeTimer);
     };
   }, [slug, orderId, t, checkoutTenantId, checkoutQrMode]);
 
@@ -544,6 +566,7 @@ export function DeliverySuccessPage() {
             <p>{successView.stripeFailed ?
               "รายการนี้ยังไม่ยืนยันการชำระเงิน หากมีการตัดเงินจริงกรุณาติดต่อร้านก่อนชำระซ้ำ" :
               "คำสั่งซื้อยังไม่ยืนยันชำระเงิน กรุณาตรวจสอบสถานะผ่านหน้าติดตามคำสั่งซื้อ"}</p>
+            {successView.stripePending&&stripeResumeUrl&&<a className="btn btn-primary" href={stripeResumeUrl}>กลับไปชำระเงินผ่าน Stripe</a>}
             <div className="customer-payment-badges" aria-label="ช่องทางการชำระเงิน">
               <span className="customer-payment-badge" data-payment-method="stripe">Stripe</span>
               {successView.showSandboxBadge && <span

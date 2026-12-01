@@ -16,17 +16,18 @@ function configured(env=process.env){
  return env.GCLOUD_PROJECT==="chat-45754"&&!env.FIRESTORE_EMULATOR_HOST&&env.FUNCTIONS_EMULATOR!=="true"&&id.test(env.PENGUIN_STRIPE_CONNECT_SANDBOX_TENANT_ID||"");
 }
 function testKey(key){return typeof key==="string"&&/^sk_test_[A-Za-z0-9_]{8,240}$/.test(key);}
-function state(row={},enabled=false){
+function state(row={},enabled=false,listener=false){
  const connected=row.environment==="test"&&acct.test(row.accountId||"");
+ const ready=enabled&&listener&&require("./stripe-connect-delivery-settlement").accountReady(row);
  return {source:"tenant_stripe_connect_accounts",flow:"direct_charges",environment:"sandbox",
-  merchantOwnsFunds:true,platformCollectsDeliveryProceeds:false,livePaymentsEnabled:false,paymentEnabled:false,
-  accountStatus:connected?"pending_verification":"not_connected",connectedAccountMasked:connected?"acct_••••"+row.accountId.slice(-4):"",
+  merchantOwnsFunds:true,platformCollectsDeliveryProceeds:false,livePaymentsEnabled:false,paymentEnabled:ready,
+  accountStatus:ready?"ready_for_sandbox":connected?"pending_verification":"not_connected",connectedAccountMasked:connected?"acct_••••"+row.accountId.slice(-4):"",
   chargesEnabled:connected&&row.chargesEnabled===true,payoutsEnabled:connected&&row.payoutsEnabled===true,
   promptpayStatus:connected&&["not_requested","active","pending","inactive","unavailable"].includes(row.promptpayStatus)?row.promptpayStatus:"unavailable",
   lastCheckedUTC:connected&&typeof row.lastCheckedUTC==="string"?row.lastCheckedUTC:"",
   requirementsClear:false,providerReview:"pending",providerReviewRequired:true,
-  onboardingEnabled:enabled,statusSyncEnabled:enabled&&connected,sc3SandboxCheckoutReady:false,sc4ConnectedWebhookReady:false,
-  connectedCheckoutPublicEnabled:false,currency:"THB",country:"TH",connectAPI:"accounts_v2"};
+  onboardingEnabled:enabled,statusSyncEnabled:enabled&&connected,sc3SandboxCheckoutReady:ready,sc4ConnectedWebhookReady:enabled&&listener,
+  connectedCheckoutPublicEnabled:ready,currency:"THB",country:"TH",connectAPI:"accounts_v2"};
 }
 function validateAccount(a,expected=""){
  if(a?.object!=="v2.core.account"||a.livemode!==false||!acct.test(a.id||"")||(expected&&a.id!==expected)||
@@ -88,7 +89,8 @@ async function handle(request,{db=getFirestore(),key,provider=stripe,env=process
  const scope=await authorize(db,request,action!=="status");
  const enabled=configured(env)&&env.PENGUIN_STRIPE_CONNECT_SANDBOX_TENANT_ID===scope.tenantId&&testKey(key);
  const {ref}=scope;
- if(action==="status")return state((await ref.get()).data(),enabled);
+ const listener=enabled&&env.PENGUIN_STRIPE_CONNECT_DELIVERY_ENABLED==="1"&&require("./stripe-connect-delivery-settlement").listenerReady((await db.collection("stripeConnectDeliveryControl").doc("sandbox").get()).data(),scope.tenantId);
+ if(action==="status")return state((await ref.get()).data(),enabled,listener);
  if(!enabled)fail("failed-precondition","CONNECT_SANDBOX_ONBOARDING_DISABLED");
  if(action==="onboarding"){
   if(data.acknowledgeSandbox!==true||!["individual","company"].includes(data.entityType))fail("invalid-argument","CONNECT_SANDBOX_CONSENT_REQUIRED");
@@ -140,7 +142,7 @@ async function handle(request,{db=getFirestore(),key,provider=stripe,env=process
   if(row?.environment!=="test"||row.accountId!==confirmed.accountId)fail("failed-precondition","CONNECT_PROVIDER_ACCOUNT_REQUIRES_REVIEW");
   tx.set(ref,confirmed,{merge:true});
  });
- return state(confirmed,enabled);
+ return state(confirmed,enabled,listener);
 }
 exports.getStripeConnectDeliveryAccount=onCall({region:"asia-southeast1",cpu:"gcf_gen1",memory:"256MiB",timeoutSeconds:60,maxInstances:1,secrets:[stripeKey]},request=>handle(request,{key:stripeKey.value()}));
-exports._test={state,validateAccount,hostedLink,accountBody,accountPath,testKey,configured,handle};
+exports._test={state,validateAccount,hostedLink,accountBody,accountPath,testKey,configured,handle,stripe};
