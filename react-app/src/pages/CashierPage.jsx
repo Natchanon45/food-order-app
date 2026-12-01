@@ -572,7 +572,7 @@ function CashierBillPreviewModal({ preview, slipUrls, t, money, formatTime, onCl
         <header className="cashier-bill-preview-head">
           <div>
             <h2 id="cashierBillPreviewTitle"><i className="bi bi-receipt app-icon" aria-hidden="true"></i><span>{t("cashier.bill_preview.title")}</span></h2>
-            <p>{t("cashier.bill_preview.order_code")}: {String(first.queueNo || first.id || "-")}</p>
+            <p>{t("cashier_documents.receipt.bill_number")}: {first.billNo || "-"}</p>
           </div>
           <button className="cashier-bill-preview-close" type="button" ref={closeRef} onClick={onClose} aria-label={t("cashier.bill_preview.close")}>
             <i className="bi bi-x-lg app-icon" aria-hidden="true"></i>
@@ -588,7 +588,7 @@ function CashierBillPreviewModal({ preview, slipUrls, t, money, formatTime, onCl
             <div className="cashier-bill-preview-customer">
               <strong>Delivery: {first.recipientName || t("cashier.delivery.recipient_fallback")}</strong>
               <p><strong>{t("cashier.delivery.phone")}</strong> {first.recipientPhone || "-"}</p>
-              <p><strong>{t("cashier.delivery.address")}</strong> {first.deliveryAddress || "-"}</p>
+              <p><strong>{t("cashier.delivery.address")}</strong> {first.deliveryAddress || "-"}{first.paymentCorrectionCODRequestStatus === "awaiting_bank_reconciliation" ? " • ลูกค้าขอเปลี่ยนเป็น COD — รอตรวจสอบยอดธนาคารเดิม ยังไม่เปลี่ยนเป็นเก็บเงินปลายทาง" : ""}</p>
             </div>
           ) : first.orderType === "takeaway" ? (
             <div className="cashier-bill-preview-customer"><strong>Take Away</strong><p>{first.customerName || "-"} · {first.customerPhone || "-"}</p></div>
@@ -600,10 +600,10 @@ function CashierBillPreviewModal({ preview, slipUrls, t, money, formatTime, onCl
           <div className="cashier-bill-preview-order-list">
             {rows.map(order => (
               <section className="cashier-bill-preview-round" key={order.id}>
-                {rows.length > 1 ? <h3>{t("cashier.table.round", { round: order.roundNumber || 1 })}</h3> : null}
+                {rows.length > 1 ? <h3>{t("cashier.table.round", { round: order.roundNumber || 1 })} · {t("cashier_documents.receipt.bill_number")} {order.billNo || "-"}</h3> : null}
                 <ItemRows order={order} t={t} money={money} />
                 <OrderNote order={order} t={t} />
-                {rows.length > 1 ? <div className="cashier-bill-preview-round-total"><span>{t("cashier.table.round_total")}</span><strong>{money(order.totalAmount)} {t("cashier.common.baht")}</strong></div> : null}
+                {rows.length > 1 ? <div className="cashier-bill-preview-round-total"><span>{t("cashier.table.round_total")}</span><strong><RevisedOrderNet order={order} current={order.totalAmount} money={money} unit={t("cashier.common.baht")} /></strong></div> : null}
               </section>
             ))}
           </div>
@@ -611,24 +611,50 @@ function CashierBillPreviewModal({ preview, slipUrls, t, money, formatTime, onCl
             <div className="cashier-bill-preview-totals">
               <div><span>{t("cashier.bill_preview.subtotal")}</span><strong>{money(first.subtotalAmount ?? Math.max(0, Number(first.totalAmount || 0) - Number(first.deliveryFee || 0)))} {t("cashier.common.baht")}</strong></div>
               <div><span>{t("cashier.bill_preview.delivery_fee")}</span><strong>{money(first.deliveryFee || 0)} {t("cashier.common.baht")}</strong></div>
+              <div className="delivery-before-discount-total"><span>ยอดรวมก่อนส่วนลด</span><strong data-cashier-preview-before-discount-total>{money(deliveryReceiptTotals(first).beforeDiscount)} {t("cashier.common.baht")}</strong></div>
+              {Number(first.deliveryPromotionDiscount || 0)>0 ? <div className="delivery-promotion-discount-row"><span>ส่วนลดค่าจัดส่งตามยอดอาหาร</span><strong>−{money(first.deliveryPromotionDiscount)} {t("cashier.common.baht")}</strong></div> : null}
             </div>
           ) : null}
-          <div className="cashier-bill-preview-grand-total"><strong>{first.orderType === "delivery" || first.orderType === "takeaway" || isWalkIn(first) ? t("cashier.bill_preview.net_total") : t("cashier.table.total")}</strong><strong>{money(total)} {t("cashier.common.baht")}</strong></div>
+          <div className="cashier-bill-preview-grand-total"><strong>{first.orderType === "delivery" || first.orderType === "takeaway" || isWalkIn(first) ? t("cashier.bill_preview.net_total") : t("cashier.table.total")}</strong><strong><RevisedOrderNet orders={rows} current={total} money={money} unit={t("cashier.common.baht")} /></strong></div>
           {first.orderType === "delivery" && (previewSlipUrl || first.paymentSlipPath) ? (
-            <div className="cashier-bill-preview-slip">
-              <h3><i className="bi bi-file-earmark-image app-icon" aria-hidden="true"></i><span>{t("cashier.bill_preview.slip")}</span></h3>
+            <div className="cashier-bill-preview-slip" data-cashier-slip-evidence
+              style={{display:"grid",gap:14,padding:"16px 14px",marginTop:18,
+                border:"1px solid #e0e9e3",borderRadius:14,background:"#fbfdfc"}}>
+              <h3 style={{margin:0,display:"flex",alignItems:"center",gap:9}}>
+                <i className="bi bi-file-earmark-image app-icon" aria-hidden="true"></i>
+                <span>{t("cashier.bill_preview.slip")}</span>
+              </h3>
               {slipReview ? (
                 <div data-cashier-slip-review-reason role="status" style={{
-                  margin: "8px 0 12px", padding: "10px 12px", borderRadius: 11,
+                  margin: 0, padding: "12px 14px", borderRadius: 12,
                   border: "1px solid #e9d5a2", background: "#fff9eb",
                   color: "#5d420d", lineHeight: 1.45, overflowWrap: "anywhere",
                 }}>
-                  <strong>{t("cashier.payment.slip_manual_pending")}</strong>
-                  <p style={{ margin: "5px 0" }}>{slipReview.text}</p>
+                  <strong style={{display:"block",fontSize:".92rem"}}>{slipReview.text}</strong>
+                  {slipReview.rejected
+                    ? <p style={{margin:"6px 0 0",fontSize:".83rem"}}>{t("cashier.payment.slip_rejected_no_manual")}</p>
+                    : <p style={{margin:"6px 0 0",fontSize:".83rem"}}>
+                        ตรวจสอบรายการเงินเข้าและหลักฐานที่ลูกค้าแนบก่อนยืนยันรับชำระ
+                      </p>}
+                  {slipReview.code ? (
+                    <small style={{ display: "block", opacity: .8 }}>ระบบตรวจสลิป {slipReview.code}</small>
+                  ) : null}
                 </div>
               ) : null}
+              {previewSlipUrl ? <a data-cashier-open-slip className="btn btn-outline-secondary"
+                style={{justifySelf:"start",display:"inline-flex",gap:8,alignItems:"center",
+                  borderRadius:10,margin:"2px 0 4px",padding:"10px 14px"}}
+                href={previewSlipUrl} target="_blank" rel="noopener noreferrer">
+                <i className="bi bi-box-arrow-up-right app-icon" aria-hidden="true" /> เปิดสลิปที่ลูกค้าแนบ
+              </a> : null}
               {previewSlipUrl
-                ? <img src={previewSlipUrl} loading="lazy" alt={t("cashier.bill_preview.slip")} />
+                ? <div className="cashier-bill-preview-slip-image" data-cashier-slip-image
+                    style={{display:"flex",justifyContent:"center",alignItems:"flex-start",
+                      background:"#f1f5f2",borderRadius:12,padding:12,marginTop:2,overflow:"hidden"}}>
+                    <img src={previewSlipUrl} loading="lazy" alt={t("cashier.bill_preview.slip")}
+                      style={{display:"block",width:"auto",maxWidth:"100%",height:"auto",
+                        maxHeight:"min(64vh,650px)",objectFit:"contain",borderRadius:9}} />
+                  </div>
                 : <p className="menu-category">{t("cashier.payment.loading_slip")}</p>}
             </div>
           ) : null}
@@ -1447,7 +1473,8 @@ export function CashierPage() {
     moveTable: openMoveTable,
     viewBill: (orders, slipUrl = "") => {
       billPreviewTriggerRef.current = document.activeElement;
-      setBillPreview({ orders, slipUrl });
+      const withBillNo = order => ({ ...order, billNo: order.billNo || order.billId || String(order.id || "").trim().slice(0, 12).toUpperCase() });
+      setBillPreview({ orders: Array.isArray(orders) ? orders.map(withBillNo) : withBillNo(orders), slipUrl });
     },
   };
   const closeBillPreview = useCallback(() => {

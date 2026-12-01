@@ -46,7 +46,9 @@ test("Bill preview title, close, and breakdown are available in all five languag
 
 test("Delivery, takeaway and walk-in preview use net total; table bills retain table total", () => {
   assert.match(page, /first\\.orderType === "delivery" \\|\\| first\\.orderType === "takeaway" \\|\\| isWalkIn\\(first\\) \\? t\\("cashier\\.bill_preview\\.net_total"\\) : t\\("cashier\\.table\\.total"\\)/);
-  assert.equal(dict.th.cashier.bill_preview.net_total, "ยอดรวมสุทธิ");
+  assert.equal(dict.th.cashier.bill_preview.net_total, "ยอดสุทธิ");
+  assert.equal(dict.th.cashier.bill_preview.slip, "หลักฐานการชำระเงิน");
+  assert.equal(dict.th.cashier.bill_preview.close, "ปิด");
   assert.ok(dict.th.cashier.table.total.includes("โต๊ะ"));
 });
 
@@ -76,4 +78,17 @@ test("Cashier Delivery card shows Kitchen matching food and delivery fee breakdo
     assert.ok(dict[locale].cashier.bill_preview.subtotal, locale);
     assert.ok(dict[locale].cashier.bill_preview.delivery_fee, locale);
   }
+});
+
+
+test("Source bill preview shows the original slip evidence and issued bill number", () => {
+  const modal = page.slice(page.indexOf("function CashierBillPreviewModal("), page.indexOf("\nfunction ", page.indexOf("function CashierBillPreviewModal(")+1));
+  assert.ok(modal.includes('t("cashier_documents.receipt.bill_number")'));
+  assert.ok(modal.includes('first.billNo || "-"'));
+  assert.ok(modal.includes("data-cashier-slip-evidence"));
+  assert.ok(modal.includes("data-cashier-open-slip"));
+  assert.ok(modal.includes("data-cashier-slip-image"));
+  assert.ok(modal.includes("ตรวจสอบรายการเงินเข้าและหลักฐานที่ลูกค้าแนบก่อนยืนยันรับชำระ"));
+  assert.ok(!modal.includes('t("cashier.payment.slip_manual_pending")'));
+  assert.ok(modal.includes("deliveryReceiptTotals(first).beforeDiscount"));
 });

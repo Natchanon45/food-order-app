@@ -1,17 +1,12 @@
 import { createContext, useCallback, useContext, useMemo, useState } from "react";
 import parityTranslations from "./parity-translations.json";
+import { cashierSourceFallback } from "./cashierSourceFallbacks.mjs";
 
 const Ctx = createContext(null);
 const KEY = "food_order_locale";
 const SUPPORTED = ["th", "en", "my", "lo", "km"];
 const INTL = { th: "th-TH", en: "en-US", my: "my-MM", lo: "lo-LA", km: "km-KH" };
 const MANUAL_DATE_LOCALES = new Set(["my", "lo", "km"]);
-// These staff payment keys are used by the current source JSX, but were
-// missing from the older imported dictionaries.
-const STAFF_PAYMENT_FALLBACK = {
-  th: {"cashier.payment.header_pending_verification":"รอตรวจสอบการชำระ","cashier.payment.slip_pending_system":"รอระบบตรวจสอบสลิป"},
-  en: {"cashier.payment.header_pending_verification":"Payment under review","cashier.payment.slip_pending_system":"Waiting for slip verification"},
-};
 
 const normalize = value => {
   const next = String(value || "").trim().toLowerCase().split("-")[0];
@@ -178,7 +173,7 @@ export function I18nProvider({ children }) {
     const value =
       nested(parityTranslations?.[locale], key) ??
       nested(parityTranslations?.th, key) ??
-      STAFF_PAYMENT_FALLBACK[locale]?.[key] ?? STAFF_PAYMENT_FALLBACK.th[key] ??
+      cashierSourceFallback(locale,key) ??
       key;
     return interpolate(normalizeVisibleBranding(value), replacements);
   }, [locale]);

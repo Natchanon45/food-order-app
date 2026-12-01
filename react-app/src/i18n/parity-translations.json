@@ -1146,12 +1146,12 @@
       "bill_preview": {
         "view": "ดูบิล",
         "title": "รายละเอียดบิล",
-        "order_code": "เลขที่บิล",
-        "close": "ปิดหน้าต่าง",
-        "slip": "สลิปการชำระเงิน",
+        "order_code": "เลขคิว",
+        "close": "ปิด",
+        "slip": "หลักฐานการชำระเงิน",
         "subtotal": "ค่าอาหาร",
         "delivery_fee": "ค่าจัดส่ง",
-        "net_total": "ยอดรวมสุทธิ"
+        "net_total": "ยอดสุทธิ"
       },
       "meta": {
         "title": "หน้าแคชเชียร์"
@@ -1234,14 +1234,18 @@
         "unpaid": "ยังไม่ชำระ",
         "receive": "รับชำระ",
         "slip_manual_release": "ยืนยันสลิปและส่งเข้าครัว",
-        "slip_manual_pending": "รอ Super Admin ตรวจหลักฐานสลิปก่อนส่งเข้าครัว",
+        "slip_manual_pending": "รอแคชเชียร์ตรวจสอบสลิป",
         "slip_manual_superadmin": "ต้องให้ Super Admin ตรวจกรณีระบบตรวจสลิปขัดข้องทางเทคนิค แคชเชียร์ไม่สามารถรับรองการโอนเงินแทนได้",
         "slip_auto_pending": "Slip2Go ตรวจสลิปแล้ว กำลังยืนยันยอด",
         "view_slip": "ดูสลิป",
         "loading_slip": "กำลังโหลดสลิป...",
         "confirm_message": "ตรวจสอบสลิปหรือรับเงินเรียบร้อยแล้วใช่หรือไม่?",
         "confirm_title": "ยืนยันการชำระเงิน",
-        "slip_manual_approved": "ยืนยันสลิปและส่งออเดอร์เข้าครัวแล้ว"
+        "slip_manual_approved": "ยืนยันสลิปและส่งออเดอร์เข้าครัวแล้ว",
+        "header_pending_verification": "รอตรวจสอบการชำระ",
+        "slip_pending_system": "รอตรวจสอบสลิปจากระบบ ยังไม่ยืนยันชำระเงิน",
+        "slip_rejected_no_manual": "ระบบปฏิเสธสลิปนี้ ห้ามแคชเชียร์ยืนยันชำระเงินแทน กรุณาตรวจสอบยอดและให้ลูกค้าชำระด้วยสลิปใหม่",
+        "slip_provider_required": "สลิป Delivery ต้องตรวจผ่านระบบก่อน ไม่สามารถยืนยันเป็นชำระแล้วด้วยแคชเชียร์"
       },
       "actions": {
         "cancel_all": "ยกเลิกทุกรายการ",
@@ -7849,7 +7853,7 @@
       "bill_preview": {
         "view": "View bill",
         "title": "Bill details",
-        "order_code": "Bill number",
+        "order_code": "Queue number",
         "close": "Close",
         "slip": "Payment slip",
         "subtotal": "Food subtotal",
@@ -7937,14 +7941,18 @@
         "unpaid": "Unpaid",
         "receive": "Receive payment",
         "slip_manual_release": "Verify slip and send to kitchen",
-        "slip_manual_pending": "Awaiting Super Admin payment proof review",
+        "slip_manual_pending": "Waiting for cashier slip review",
         "slip_manual_superadmin": "Only Super Admin may verify proof after a technical service outage. The cashier cannot confirm this bank transfer.",
         "slip_auto_pending": "Slip2Go verified; finalizing payment",
         "view_slip": "View slip",
         "loading_slip": "Loading slip...",
         "confirm_message": "Have you verified the payment slip or received the payment?",
         "confirm_title": "Confirm payment",
-        "slip_manual_approved": "Slip approved and order released to kitchen"
+        "slip_manual_approved": "Slip approved and order released to kitchen",
+        "header_pending_verification": "Payment under review",
+        "slip_pending_system": "Waiting for system slip verification; payment is not confirmed",
+        "slip_rejected_no_manual": "The system rejected this slip. Cashiers cannot override it. Check the amount and request a new valid payment slip.",
+        "slip_provider_required": "Delivery slips must pass system verification. Cashiers cannot mark them paid manually."
       },
       "actions": {
         "cancel_all": "Cancel all items",
@@ -14275,14 +14283,14 @@
     },
     "cashier": {
       "bill_preview": {
-        "view": "ဘေလ်ကြည့်ရန်",
-        "title": "ဘေလ်အသေးစိတ်",
-        "order_code": "ဘေလ်နံပါတ်",
-        "close": "ပိတ်မည်",
-        "slip": "ငွေလွှဲပြေစာ",
-        "subtotal": "အစားအသောက်စုစုပေါင်း",
-        "delivery_fee": "ပို့ဆောင်ခ",
-        "net_total": "စုစုပေါင်း အသားတင်"
+        "view": "ดูบิล",
+        "title": "รายละเอียดบิล",
+        "order_code": "เลขคิว",
+        "close": "ปิด",
+        "slip": "หลักฐานการชำระเงิน",
+        "subtotal": "ค่าอาหาร",
+        "delivery_fee": "ค่าจัดส่ง",
+        "net_total": "ยอดสุทธิ"
       },
       "meta": {
         "title": "ငွေရှင်းကောင်တာ"
@@ -14365,14 +14373,18 @@
         "unpaid": "မချေရသေး",
         "receive": "ငွေလက်ခံမည်",
         "slip_manual_release": "စလစ်စစ်ဆေးပြီး မီးဖိုချောင်သို့ပို့မည်",
-        "slip_manual_pending": "Awaiting Super Admin payment proof review",
+        "slip_manual_pending": "ငွေကိုင်မှ စလစ်စစ်ဆေးရန် စောင့်ဆိုင်းနေသည်",
         "slip_manual_superadmin": "Only Super Admin may verify proof after a technical service outage. The cashier cannot confirm this bank transfer.",
         "slip_auto_pending": "Slip2Go စစ်ဆေးပြီး ငွေပေးချေမှုအတည်ပြုနေသည်",
         "view_slip": "စလစ်ကြည့်မည်",
         "loading_slip": "စလစ်ဖွင့်နေသည်...",
         "confirm_message": "ငွေလွှဲစလစ်ကို စစ်ဆေးပြီးပြီ သို့မဟုတ် ငွေလက်ခံပြီးပြီလား?",
         "confirm_title": "ငွေပေးချေမှု အတည်ပြု",
-        "slip_manual_approved": "စလစ်ကို အတည်ပြုပြီး အော်ဒါကို မီးဖိုခန်းသို့ ပို့ပြီးပါပြီ"
+        "slip_manual_approved": "စလစ်ကို အတည်ပြုပြီး အော်ဒါကို မီးဖိုခန်းသို့ ပို့ပြီးပါပြီ",
+        "header_pending_verification": "ငွေပေးချေမှု စစ်ဆေးဆဲ",
+        "slip_pending_system": "စနစ်မှ စလစ်စစ်ဆေးမှုကို စောင့်ဆိုင်းနေသည်။ ငွေပေးချေမှု မအတည်ပြုရသေးပါ။",
+        "slip_rejected_no_manual": "စနစ်က ဤစလစ်ကို ပယ်ချထားသည်။ ငွေကိုင်မှ အစားထိုးအတည်ပြု၍ မရပါ။ ငွေပမာဏကို စစ်ဆေးပြီး စလစ်အသစ်တောင်းပါ။",
+        "slip_provider_required": "Delivery စလစ်ကို စနစ်မှ စစ်ဆေးအတည်ပြုရမည်။ ငွေကိုင်မှ ကိုယ်တိုင် အတည်ပြု၍ မရပါ။"
       },
       "actions": {
         "cancel_all": "မီနူးအားလုံး ပယ်ဖျက်",
@@ -20703,14 +20715,14 @@
     },
     "cashier": {
       "bill_preview": {
-        "view": "ເບິ່ງບິນ",
-        "title": "ລາຍລະອຽດບິນ",
-        "order_code": "ເລກບິນ",
-        "close": "ປິດ",
-        "slip": "ສະລິບຊຳລະເງິນ",
-        "subtotal": "ຄ່າອາຫານ",
-        "delivery_fee": "ຄ່າຈັດສົ່ງ",
-        "net_total": "ຍອດລວມສຸດທິ"
+        "view": "ดูบิล",
+        "title": "รายละเอียดบิล",
+        "order_code": "เลขคิว",
+        "close": "ปิด",
+        "slip": "หลักฐานการชำระเงิน",
+        "subtotal": "ค่าอาหาร",
+        "delivery_fee": "ค่าจัดส่ง",
+        "net_total": "ยอดสุทธิ"
       },
       "meta": {
         "title": "ແຄດເຊຍ"
@@ -20793,14 +20805,18 @@
         "unpaid": "ຍັງບໍ່ຊຳລະ",
         "receive": "ຮັບຊຳລະ",
         "slip_manual_release": "ຢືນຢັນສະລິບແລະສົ່ງເຂົ້າຄົວ",
-        "slip_manual_pending": "Awaiting Super Admin payment proof review",
+        "slip_manual_pending": "ລໍຖ້າແຄຊເຊຍກວດສະລິບ",
         "slip_manual_superadmin": "Only Super Admin may verify proof after a technical service outage. The cashier cannot confirm this bank transfer.",
         "slip_auto_pending": "Slip2Go ກວດແລ້ວ ກຳລັງຢືນຢັນຍອດ",
         "view_slip": "ເບິ່ງສະລິບ",
         "loading_slip": "ກຳລັງໂຫຼດສະລິບ...",
         "confirm_message": "ໄດ້ກວດສະລິບ ຫຼື ຮັບເງິນແລ້ວບໍ?",
         "confirm_title": "ຢືນຢັນການຊຳລະ",
-        "slip_manual_approved": "ຢືນຢັນສະລິບ ແລະ ສົ່ງອໍເດີເຂົ້າຄົວແລ້ວ"
+        "slip_manual_approved": "ຢືນຢັນສະລິບ ແລະ ສົ່ງອໍເດີເຂົ້າຄົວແລ້ວ",
+        "header_pending_verification": "ລໍຖ້າກວດສອບການຊຳລະ",
+        "slip_pending_system": "ລໍຖ້າລະບົບກວດສະລິບ ຍັງບໍ່ຢືນຢັນການຊຳລະ",
+        "slip_rejected_no_manual": "ລະບົບປະຕິເສດສະລິບນີ້ ແຄຊເຊຍບໍ່ສາມາດຢືນຢັນແທນໄດ້ ກະລຸນາກວດຍອດແລະຂໍສະລິບໃໝ່",
+        "slip_provider_required": "ສະລິບ Delivery ຕ້ອງຜ່ານລະບົບກວດສອບ ແຄຊເຊຍບໍ່ສາມາດຢືນຢັນເອງ"
       },
       "actions": {
         "cancel_all": "ຍົກເລີກທຸກລາຍການ",
@@ -27131,14 +27147,14 @@
     },
     "cashier": {
       "bill_preview": {
-        "view": "មើលវិក្កយបត្រ",
-        "title": "ព័ត៌មានលម្អិតវិក្កយបត្រ",
-        "order_code": "លេខវិក្កយបត្រ",
-        "close": "បិទ",
-        "slip": "បង្កាន់ដៃបង់ប្រាក់",
-        "subtotal": "ថ្លៃអាហារសរុប",
-        "delivery_fee": "ថ្លៃដឹកជញ្ជូន",
-        "net_total": "សរុបសុទ្ធ"
+        "view": "ดูบิล",
+        "title": "รายละเอียดบิล",
+        "order_code": "เลขคิว",
+        "close": "ปิด",
+        "slip": "หลักฐานการชำระเงิน",
+        "subtotal": "ค่าอาหาร",
+        "delivery_fee": "ค่าจัดส่ง",
+        "net_total": "ยอดสุทธิ"
       },
       "meta": {
         "title": "អ្នកគិតលុយ"
@@ -27221,14 +27237,18 @@
         "unpaid": "មិនទាន់បង់",
         "receive": "ទទួលការទូទាត់",
         "slip_manual_release": "ពិនិត្យស្លិប និងផ្ញើទៅផ្ទះបាយ",
-        "slip_manual_pending": "Awaiting Super Admin payment proof review",
+        "slip_manual_pending": "រង់ចាំអ្នកគិតលុយពិនិត្យស្លិប",
         "slip_manual_superadmin": "Only Super Admin may verify proof after a technical service outage. The cashier cannot confirm this bank transfer.",
         "slip_auto_pending": "Slip2Go បានពិនិត្យ កំពុងបញ្ជាក់ការទូទាត់",
         "view_slip": "មើលស្លិប",
         "loading_slip": "កំពុងផ្ទុកស្លិប...",
         "confirm_message": "បានពិនិត្យស្លិប ឬទទួលប្រាក់រួចហើយទេ?",
         "confirm_title": "បញ្ជាក់ការទូទាត់",
-        "slip_manual_approved": "បានអនុម័តស្លីប និងបញ្ជូនការកម្មង់ទៅផ្ទះបាយ"
+        "slip_manual_approved": "បានអនុម័តស្លីប និងបញ្ជូនការកម្មង់ទៅផ្ទះបាយ",
+        "header_pending_verification": "រង់ចាំផ្ទៀងផ្ទាត់ការទូទាត់",
+        "slip_pending_system": "កំពុងរង់ចាំប្រព័ន្ធផ្ទៀងផ្ទាត់ស្លីប មិនទាន់បញ្ជាក់ការទូទាត់ទេ",
+        "slip_rejected_no_manual": "ប្រព័ន្ធបានបដិសេធស្លីបនេះ អ្នកគិតលុយមិនអាចអនុម័តជំនួសបានទេ។ សូមពិនិត្យចំនួនប្រាក់ និងស្នើស្លីបថ្មី។",
+        "slip_provider_required": "ស្លីប Delivery ត្រូវឆ្លងកាត់ការផ្ទៀងផ្ទាត់របស់ប្រព័ន្ធ មិនអាចអនុម័តដោយអ្នកគិតលុយបានទេ។"
       },
       "actions": {
         "cancel_all": "បោះបង់មុខម្ហូបទាំងអស់",
