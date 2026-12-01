@@ -36,7 +36,8 @@ body.delivery-success-page #customerRetrySlipPanel .customer-retry-slip-label { 
 body.delivery-success-page #customerRetrySlipPanel .payment-slip-dropzone { width:100%; box-sizing:border-box; }
 body.delivery-success-page #customerRetrySlipPanel .payment-slip-meta { min-width:0; overflow-wrap:anywhere; }
 body.delivery-success-page #customerRetrySlipPanel .customer-retry-file-name { min-width:0; flex:1; text-align:left; overflow-wrap:anywhere; }
-body.delivery-success-page #customerRetrySlipPanel #customerRetrySlipRemove { position:absolute; z-index:7; right:8px; top:34px; background:white; color:#274634; border:1px solid #b3c6b9; border-radius:50%; width:34px; height:34px; padding:0; display:grid; place-items:center; }
+body.delivery-success-page #customerRetrySlipPanel #customerRetrySlipRemove { position:absolute; z-index:7; right:8px; top:34px; background:white; color:#274634; border:1px solid #b3c6b9; border-radius:50%; width:34px; height:34px; min-width:34px; min-height:34px; box-sizing:border-box; margin:0; padding:0; display:grid; place-items:center; line-height:1; gap:0; }
+body.delivery-success-page #customerRetrySlipPanel #customerRetrySlipRemove > svg.app-icon { display:block; position:absolute; top:50%; left:50%; width:16px; height:16px; margin:0; padding:0; transform:translate(-50%,-50%); pointer-events:none; }
 /* Exact supplied color / stripe timing, applied ONLY inside the receipt
    re-upload card. The existing page layout and checkout UI are untouched. */
 body.delivery-success-page #customerRetrySlipPanel .customer-retry-upload-progress { margin-top:14px; }

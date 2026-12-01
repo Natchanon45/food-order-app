@@ -184,7 +184,7 @@ export function CompanionConfirmedQr({tenant,order,orderId,t,onReviewStateChange
               <div className="payment-slip-meta"><span className="customer-retry-file-name">{file.name}</span><span>{(file.size/1024/1024).toFixed(2)} MB</span></div></div>}
         </div>
         {file&&phase==="finished"&&!attempted&&<button id="customerRetrySlipRemove" type="button" className="btn btn-sm payment-slip-remove-icon"
-          aria-label="ลบภาพสลิปที่เลือก" onClick={clearFile}><i className="bi bi-x-lg app-icon" aria-hidden="true"/></button>}
+          aria-label="ลบภาพสลิปที่เลือก" onClick={clearFile}><svg className="app-icon" aria-hidden="true" viewBox="0 0 16 16" fill="none"><path d="M3 3l10 10M13 3L3 13" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round"/></svg></button>}
       </div>
       {file&&<div className="customer-retry-upload-progress" id="customerRetryUploadProgress">
         <div className="customer-retry-upload-track" role="progressbar" aria-label="ความคืบหน้าอัปโหลดสลิป" aria-valuemin={0} aria-valuemax={100} aria-valuenow={progress}>
