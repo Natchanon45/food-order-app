@@ -1998,7 +1998,7 @@ export function AdminPage() {
                   </label>
                   <div className="menu-category">ลูกค้าสามารถเลือก Stripe PromptPay หรือบัตรสำหรับ Delivery เมื่อบัญชี Stripe ของร้านพร้อมใช้งาน</div>
                   {(!stripeConnectReady||storeForm.deliveryProvider!=="lalamove")&&<div className="menu-category" role="note" style={{ marginTop: 6, color: "#125f37" }}>
-                      <i className="bi bi-shield-lock" aria-hidden="true"></i> ยังไม่เปิดรับชำระ Delivery จนกว่าบัญชี Stripe และ Webhook จะพร้อมใช้งาน (Sandbox รองรับ Lalamove)
+                      <i className="bi bi-shield-lock" aria-hidden="true"></i> {!stripeConnectReady?"ยังไม่เปิดรับชำระ Delivery จนกว่าบัญชี Stripe และ Webhook จะพร้อมใช้งาน":"Stripe Sandbox รองรับ Delivery ผ่าน Lalamove เท่านั้น"}
                     </div>}
                 </section>
               </div>
@@ -2021,7 +2021,7 @@ export function AdminPage() {
                   <div className="field"><DynamicField id="bankAccountName" label={t("admin.store.bank_account_name")} value={storeForm.bankAccountName} className="admin-store-dynamic-field"><input className="input" id="bankAccountName" value={storeForm.bankAccountName} onChange={e => patchStore({ bankAccountName: e.target.value })} /></DynamicField></div>
                 </section>
               </div>
-              <div style={{ marginTop: 14 }}><StripeConnectDeliveryCard isOwner={profile?.role==="owner"} onReadinessChange={setStripeConnectReady} /></div>
+              <div style={{ marginTop: 14 }}><StripeConnectDeliveryCard isOwner={profile?.role==="owner"} onReadinessChange={setStripeConnectReady} merchantEnabled={settings.deliveryStripeEnabled===true} deliveryProvider={settings.deliveryProvider} /></div>
             </AdminSettingsGroup>
 
             <AdminSettingsGroup

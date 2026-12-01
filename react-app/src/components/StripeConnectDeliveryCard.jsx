@@ -1,3 +1,4 @@
+import {validStripeSandboxStatus} from "@/utils/stripeConnectSandboxStatus";
 import {useCallback,useEffect,useState} from "react";
 import {stripeConnectDeliveryApi as api} from "@/data/stripeConnectDeliveryApi";
 import {sweetConfirm} from "./sweetDialog";
@@ -17,7 +18,7 @@ const statusDescriptions={
  rejected:"บัญชีนี้ยังไม่สามารถรับชำระ Delivery ผ่าน Stripe Connect ได้ โปรดตรวจสอบผลการพิจารณากับ Stripe",
  ready_for_sandbox:"สถานะบัญชีผ่านเงื่อนไขการทดสอบแล้ว แต่ยังไม่ใช่การอนุมัติรับเงินจริง (Live Mode)",
 };
-export function StripeConnectDeliveryCard({isOwner=false,onReadinessChange}){
+export function StripeConnectDeliveryCard({isOwner=false,onReadinessChange,merchantEnabled=false,deliveryProvider=""}){
  const [result,setResult]=useState(empty);
  const [version,setVersion]=useState(0);
  const [entityType,setEntityType]=useState("");
@@ -36,12 +37,7 @@ export function StripeConnectDeliveryCard({isOwner=false,onReadinessChange}){
   setResult({status:"loading",data:null});
   api.get("api/tenant/stripe-connect/delivery/status").then(({data})=>{
    if(!alive)return;
-   if(data?.source!=="tenant_stripe_connect_accounts"||data?.flow!=="direct_charges"||
-      data?.merchantOwnsFunds!==true||data?.platformCollectsDeliveryProceeds!==false||
-      data?.environment!=="sandbox"||data?.livePaymentsEnabled!==false||
-      typeof data?.paymentEnabled!=="boolean"||
-      !Object.hasOwn(statusLabels,data?.accountStatus)||
-      (data?.paymentEnabled===true&&data?.accountStatus!=="ready_for_sandbox"))
+   if(!validStripeSandboxStatus(data))
       throw Error("STRIPE_CONNECT_STATUS_INVALID");
    setResult({status:"ready",data});
   }).catch(error=>{
@@ -112,8 +108,7 @@ export function StripeConnectDeliveryCard({isOwner=false,onReadinessChange}){
    const {data:requested}=await api.post("api/tenant/stripe-connect/delivery/promptpay/request",{
     acknowledgeSandbox:true,
    });
-   if(requested?.environment!=="sandbox"||requested?.paymentEnabled!==false||
-      requested?.livePaymentsEnabled!==false)throw Error("INVALID_PROMPTPAY_RESPONSE");
+   if(!validStripeSandboxStatus(requested))throw Error("INVALID_PROMPTPAY_RESPONSE");
    setNotice("ส่งคำขอ PromptPay Sandbox แล้ว กรุณากดตรวจสอบบัญชีจาก Stripe เพื่อติดตามความพร้อม");
    refresh();
   }catch(err){
@@ -129,12 +124,13 @@ export function StripeConnectDeliveryCard({isOwner=false,onReadinessChange}){
   setBusy(true);setError("");setNotice("");
   try{
    const {data:verified}=await api.post("api/tenant/stripe-connect/delivery/sync",{});
-   if(verified?.livePaymentsEnabled!==false||verified?.paymentEnabled!==false)
+   if(!validStripeSandboxStatus(verified))
     throw Error("INVALID_STRIPE_VERIFY_RESULT");
+   setResult({status:"ready",data:verified});
    setNotice("อ่านข้อมูลบัญชีจาก Stripe Sandbox แล้ว การกลับจาก Stripe ยังไม่ถือว่าได้รับอนุมัติ Live Payments");
-   refresh();
   }catch{
    setError("ยังไม่สามารถยืนยันข้อมูลบัญชีจาก Stripe Sandbox ได้ กรุณาตรวจสอบบัญชีและลองใหม่");
+   refresh();
   }finally{setBusy(false);}
  };
  return <section className="stripe-connect-delivery" aria-label="เชื่อมต่อ Stripe เพื่อรับชำระเงิน Delivery">
@@ -212,8 +208,8 @@ export function StripeConnectDeliveryCard({isOwner=false,onReadinessChange}){
     <span><i className={"bi "+(data.sc4ConnectedWebhookReady?"bi-check-circle-fill":"bi-lock")} aria-hidden="true"/>
      Connect Webhook: {data.sc4ConnectedWebhookReady?"เปิดตัวรับเหตุการณ์แล้ว":"ยังไม่เปิด Listener แยก"}</span>
     <span><i className={"bi "+(data.sc3SandboxCheckoutReady?"bi-check-circle-fill":"bi-lock")} aria-hidden="true"/>
-     ทดลอง Checkout: {data.sc3SandboxCheckoutReady?"พร้อมเฉพาะบิลทดสอบที่จัดเตรียม":"ยังปิดจนกว่าจะยืนยัน Webhook"}</span>
-    <span><i className="bi bi-lock" aria-hidden="true"/> Customer Delivery: {data.connectedCheckoutPublicEnabled?"พร้อมทดสอบ Sandbox":"ยังไม่เปิด"} / Live: ยังไม่เปิด</span>
+     ทดลอง Checkout: {data.sc3SandboxCheckoutReady?"พร้อมทดสอบ Sandbox":"ยังปิดจนกว่าจะยืนยัน Webhook"}</span>
+    <span><i className={"bi "+(data.connectedCheckoutPublicEnabled&&merchantEnabled&&deliveryProvider==="lalamove"?"bi-check-circle-fill":"bi-lock")} aria-hidden="true"/> Customer Delivery: {!data.connectedCheckoutPublicEnabled?"ยังไม่เปิด":!merchantEnabled?"ยังไม่เปิดรับชำระที่ร้าน":deliveryProvider!=="lalamove"?"ต้องใช้ Lalamove":"เปิดตั้งค่า Sandbox แล้ว"} / Live: ยังไม่เปิด</span>
    </div>
    <p>การที่ Card, PromptPay และ Payout เป็น Active ใน Sandbox ไม่ใช่การอนุมัติธุรกิจร้านอาหารสำหรับ Live และยังไม่ใช่การชำระเงินของออเดอร์</p>
   </div>}
