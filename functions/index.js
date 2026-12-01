@@ -452,6 +452,7 @@ const companionQR = require("./payment-companion-qr");
 exports.getPublicCompanionQrAvailability = companionQR.getPublicCompanionQrAvailability;
 exports.getPublicCompanionQrState = companionQR.getPublicCompanionQrState;
 exports.rejectCashierLateSlip = require("./cashier-late-slip-rejection").rejectCashierLateSlip;
+exports.approveCashierLateSlip = require("./cashier-late-slip-rejection").approveCashierLateSlip;
 exports.submitPublicCompanionLateSlip = companionQR.submitPublicCompanionLateSlip;
 const deliveryCorrection = require("./public-delivery-correction");
 exports.getPublicDeliveryCorrectionState = deliveryCorrection.getPublicDeliveryCorrectionState;

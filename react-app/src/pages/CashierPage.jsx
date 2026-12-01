@@ -389,11 +389,15 @@ function DeliveryCard({ order, t, money, formatTime, slipUrl, busy, busyKey, act
       {Number(order.deliveryPromotionDiscount || 0)>0 ? <div className="receipt-row delivery-promotion-discount-row"><span>ส่วนลดค่าจัดส่ง</span><strong>−{money(order.deliveryPromotionDiscount)} {t("cashier.common.baht")}</strong></div> : null}
     </div>
     <div className="order-head" style={{ marginTop: 10 }}><strong>{t("cashier.delivery.net_total")}</strong><strong className="price"><RevisedOrderNet order={order} current={order.totalAmount} money={money} unit={t("cashier.common.baht")} /></strong></div>
-    {actions.canRejectLateSlip(order) && <div className="order-actions cashier-bank-reject-actions" style={{marginTop:10}}>
-      <button className="btn btn-danger" type="button" disabled={busy} data-reject-late-slip={order.id}
-        onClick={()=>actions.rejectLateSlip(order)}><i className="bi bi-x-circle app-icon" aria-hidden="true"/><span>ไม่อนุมัติการชำระเงิน</span></button>
-      <small className="menu-category">ยกเลิกออเดอร์เท่านั้น ไม่ได้ยืนยันว่ามีการคืนเงิน</small>
-    </div>}
+    {actions.canRejectLateSlip(order) && <section className="cashier-bank-review-card cashier-bank-transfer-review" role="alert">
+      <strong className="cashier-bank-review-title"><i className="bi bi-exclamation-triangle" aria-hidden="true" /> ยอดโอนไม่ตรงเงื่อนไขอัตโนมัติ</strong>
+      <p>ตรวจสลิปและยอดเงินเข้าบัญชีจริง รวมถึงวันเวลาและบัญชีผู้รับ ก่อนยืนยันหรือยกเลิกคำสั่งซื้อ</p>
+      <div className="cashier-bank-review-actions">
+        <button className="btn btn-primary" type="button" disabled={busy} data-bank-cashier-approve={order.id} onClick={()=>actions.approveLateSlip(order)}><i className="bi bi-check-circle app-icon" aria-hidden="true"/><span>ยืนยันรับเงิน · ส่งครัว</span></button>
+        <button className="btn btn-danger" type="button" disabled={busy} data-reject-late-slip={order.id}
+          onClick={()=>actions.rejectLateSlip(order)}><i className="bi bi-x-circle app-icon" aria-hidden="true"/><span>ไม่อนุมัติ · ยกเลิกออเดอร์</span></button>
+      </div>
+    </section>}
     {order.paymentStatus === "pending_verification" && order.paymentMethod === "promptpay" && <CompanionCashierReview key={order.id} orderId={order.id} notificationFirst={order.bankTransferReviewFlow==="notification_first"} notify={showToast} />}
     {order.companionKitchenRelease?.status==="admitted_unverified"&&order.paymentStatus!=="paid"&&
       <div className="card" role="status" style={{marginTop:10,padding:"10px 12px",background:"#fff8e9",border:"1px solid #efd9a8",boxShadow:"none"}}>
@@ -406,7 +410,7 @@ function DeliveryCard({ order, t, money, formatTime, slipUrl, busy, busyKey, act
       <button className="btn btn-warning cashier-view-bill-action" type="button" aria-label={t("cashier.bill_preview.view")} onClick={() => actions.viewBill(order, slipUrl)}><i className="bi bi-eye app-icon" aria-hidden="true"></i><span>{t("cashier.bill_preview.view")}</span></button>
       {order.paymentStatus !== "paid" && order.paymentMethod === "promptpay"
         ? <span className="badge warning" role="status" data-delivery-superadmin-review={order.id}>
-            {order.bankTransferReviewFlow==="notification_first"?"รอตรวจสอบรายการแจ้งเงินเข้า":t("cashier.payment.slip_manual_superadmin")}
+            {actions.canRejectLateSlip(order)?"รอแคชเชียร์ตรวจรับเงินจริง":order.bankTransferReviewFlow==="notification_first"?"รอตรวจสอบรายการแจ้งเงินเข้า":t("cashier.payment.slip_manual_superadmin")}
           </span>
         : order.paymentStatus !== "paid" && !isLalamoveCod(order) && order.slipCheckStatus !== "matched"
           ? <button className="btn btn-primary cashier-payment-action" type="button"
@@ -1064,6 +1068,24 @@ export function CashierPage() {
     !order.bankTransferReviewFlow && !order.companionKitchenRelease && !order.kitchenReleasedAt &&
     !order.paidAt && !order.lalamoveOrderId && !order.lalamoveDispatchReservation?.id &&
     order.lalamoveWalletDebitPending!==true && !["placing","confirmation_unknown","placed"].includes(String(order.lalamoveDispatchAttemptState||order.lalamoveDispatchStatus||"").toLowerCase());
+  const approveLateSlip = async order => {
+    if(busyKey||!canRejectLateSlip(order))return;
+    const yes=await sweetConfirm(
+      "เลขที่บิล "+(order.billNo||"-")+"\nยอดคำสั่งซื้อ "+Number(order.totalAmount||0).toFixed(2)+
+      " บาท\n\nคุณตรวจบัญชีธนาคารที่ร้านรับเงินจริงแล้ว และยืนยันว่ายอดโอนตรงกับบิล รวมทั้งสลิปต้นฉบับไม่ซ้ำ ใช่หรือไม่?\n\nการอนุมัติจะส่งคำสั่งซื้อให้ครัวทันที",
+      {title:"ตรวจบัญชีรับเงินก่อนอนุมัติ",confirmText:"ยืนยันรับเงินจริงและส่งครัว",cancelText:"กลับไปตรวจสอบ",cancelIcon:"arrow-left",variant:"cashier-bank-reconcile",type:"warning"});
+    if(!yes)return;
+    setBusyKey("approve-late-slip:"+order.id);
+    try{
+      const {data}=await httpsCallable(functions,"approveCashierLateSlip")({orderId:order.id,bankReceiptConfirmed:true});
+      if(data?.id!==order.id||data.paymentStatus!=="paid"||data.bankReceiptConfirmed!==true)throw Error("CASHIER_APPROVE_UNCONFIRMED");
+      setOrders(current=>current.map(row=>row.id===order.id?{...row,paymentStatus:"paid",paymentReviewRequired:false,slipCheckStatus:"manual_approved",cashierManualBankReceiptAttested:true}:row));
+      showToast("แคชเชียร์ตรวจเงินเข้าและอนุมัติแล้ว • ส่งคำสั่งซื้อเข้าครัว");
+    }catch(error){
+      console.error("CASHIER_LATE_SLIP_APPROVE_FAILED",error?.code||"UNKNOWN");
+      showToast("ยังไม่สามารถยืนยันการอนุมัติได้ กรุณาตรวจสอบข้อมูลล่าสุด","error");
+    }finally{setBusyKey("");}
+  };
   const rejectLateSlip = async order => {
     if(busyKey||!canRejectLateSlip(order))return;
     const reason=await sweetPrompt("ระบุเหตุผลที่ไม่อนุมัติการชำระเงิน ออเดอร์จะถูกยกเลิกและยังต้องตรวจสอบยอดเงินจริง หากลูกค้าโอนเงินมาแล้วต้องดำเนินการแยกต่างหาก","",{
@@ -1410,6 +1432,7 @@ export function CashierPage() {
     pickupDone,
     cancelOrder,
     canRejectLateSlip,
+    approveLateSlip,
     rejectLateSlip,
     assignWalkIn: assignTable,
     quote: quoteLalamove,

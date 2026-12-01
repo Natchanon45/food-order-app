@@ -19,6 +19,7 @@ const kinds={
  original_slip:"Delivery รับสลิปต้นฉบับหลัง QR • รอตรวจรับเงินจริง",
  uat_kitchen:"BankAlert UAT • ส่งเข้าครัวเบื้องต้นแล้ว แต่ยังไม่ยืนยันเงินเข้า และยังห้ามเรียก Lalamove",
  paid:"Delivery ระบบบันทึกสถานะชำระแล้ว • ตรวจสอบรายการในระบบ",
+ cashier_rejected:"Delivery แคชเชียร์ไม่อนุมัติ • ยกเลิกออเดอร์ ไม่ส่งเข้าครัว ยังไม่ยืนยันคืนเงิน",
  wallet_topup:"เติมเครดิต Lalamove",
  revenue_share:"ส่วนแบ่ง Delivery",
  hybrid_platform_fee:"ค่าสมาชิกและค่าบริการแพลตฟอร์ม",
@@ -48,12 +49,13 @@ function orderEvent(tenantId,orderId,before,after){
    Boolean(after.paymentSlipPath)&&
    (fresh||before?.paymentReviewRequired!==true);
  const cod=fresh&&after.paymentMethod==="cod"&&after.paymentStatus==="unpaid";
- const kind=paid?"paid":uat?"uat_kitchen":originalSlip?"original_slip":manual?"pending_slip":cod?"cod_created":null;
+ const rejected=after.status==="cancelled"&&before?.status!=="cancelled"&&after.cancellationSource==="cashier"&&after.slipCheckStatus==="cashier_rejected"&&after.financialReviewRequired===true;
+ const kind=paid?"paid":rejected?"cashier_rejected":uat?"uat_kitchen":originalSlip?"original_slip":manual?"pending_slip":cod?"cod_created":null;
  if(!kind)return null;
  const amountSatang=satang(after.totalAmount);
  if(!amountSatang)return null;
  const purposes=kind==="original_slip"||kind==="pending_slip"
-   ?["admin_store","cashier_delivery"]:channels.PURPOSES;
+   ?["admin_store","cashier_delivery"]:kind==="cashier_rejected"?["admin_store"]:channels.PURPOSES;
  const bill=typeof after.billNo==="string"&&/^B[0-9]{6}-(?:[0-9]{5,10}|L[0-9A-F]{12})$/.test(after.billNo)?after.billNo:orderId;
  return {kind,tenantId,orderId,amountSatang,bill,purposes};
 }

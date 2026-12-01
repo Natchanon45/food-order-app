@@ -1,11 +1,12 @@
 "use strict";
-// Rejection only: a submitted image is NOT evidence that money arrived or was
-// refunded. The immutable original-upload audit/claim must bind the same order.
+// Signed cashier decision: an uploaded image is not proof of funds. Approval
+// requires an explicit actual-bank-receipt attestation and original evidence.
 const {onCall,HttpsError}=require("./managed-email-callable");
 const {getFirestore,FieldValue}=require("firebase-admin/firestore");
 const {getStorage}=require("firebase-admin/storage");
 const {createHash}=require("node:crypto");
-const {ID,SHA,configuredTenant}=require("./payment-companion-qr-policy");
+const {ID,SHA,configuredTenant,storeQrRevision,payee}=require("./payment-companion-qr-policy");
+const {receiverRevision}=require("./payment-companion-receiver");
 const {hasCourierReservation,moneyCents}=require("./cashier-safe-order-policy");
 const fail=(code,message)=>{throw new HttpsError(code,message);};
 function input(data){
@@ -56,16 +57,28 @@ async function readOriginal(path,tenantId,orderId){
   return createHash("sha256").update(bytes).digest("hex");
  }catch{fail("failed-precondition","CASHIER_REJECT_ORIGINAL_UNCONFIRMED");}
 }
-async function reject(db,request,{readHash=readOriginal,allowedTenant=configuredTenant()}={}){
+function approvalInput(data){
+ if(!data||Object.keys(data).sort().join(",")!=="bankReceiptConfirmed,orderId"||data.bankReceiptConfirmed!==true||typeof data.orderId!=="string"||!ID.test(data.orderId))
+  fail("invalid-argument","CASHIER_APPROVE_BANK_ATTESTATION_REQUIRED");
+ return {orderId:data.orderId,reason:"cashier_verified_actual_bank_receipt"};
+}
+function publicReceiverMatches(order,store){
+ try{return Boolean(storeQrRevision(store)&&storeQrRevision(store)===order?.paymentQrReceiverRevision&&payee(store.data())===order.promptPayQRRecipientId);}catch{return false;}
+}
+async function decide(db,request,{readHash=readOriginal,allowedTenant=configuredTenant()}={},approve=false){
  if(!request.auth?.uid)fail("unauthenticated","AUTH_REQUIRED");
- const {orderId,reason}=input(request.data),uid=request.auth.uid;
+ const {orderId,reason}=approve?approvalInput(request.data):input(request.data),uid=request.auth.uid;
  const profileRef=db.collection("users").doc(uid);
  const tenantId=actor((await profileRef.get()).data(),request);
- if(allowedTenant!==tenantId)fail("failed-precondition","CASHIER_REJECT_PILOT_DISABLED");
  const tenant=db.collection("tenants").doc(tenantId),ref=tenant.collection("orders").doc(orderId);
  const original=tenant.collection("paymentCompanionLateSlipAudit").doc(orderId);
  const decision=tenant.collection("cashierLateSlipRejectionAudit").doc(orderId);
+ const storeRef=tenant.collection("settings").doc("store");
  const initial=(await ref.get()).data(),prior=(await decision.get()).data();
+ // Public confirmed-order QR now exists outside the old pilot. Keep legacy
+ // orders gated, but allow current server-issued public QR orders.
+ if(allowedTenant!==tenantId&&!publicReceiverMatches(initial,await storeRef.get()))
+  fail("failed-precondition","CASHIER_REJECT_PILOT_DISABLED");
  // A retry does not need to re-download a retained slip. The transaction
  // validates the prior audit and current order before returning success.
  let hash;
@@ -75,9 +88,9 @@ async function reject(db,request,{readHash=readOriginal,allowedTenant=configured
   if(!SHA.test(hash||""))fail("failed-precondition","CASHIER_REJECT_ORIGINAL_UNCONFIRMED");
  }
  return db.runTransaction(async tx=>{
-  const [p,t,o,a,d,provider]=await Promise.all([
+  const [p,t,o,a,d,provider,store]=await Promise.all([
    tx.get(profileRef),tx.get(tenant),tx.get(ref),tx.get(original),tx.get(decision),
-   tx.get(tenant.collection("deliverySlipChecks").doc(orderId))
+   tx.get(tenant.collection("deliverySlipChecks").doc(orderId)),tx.get(storeRef)
   ]);
   const profile=p.data(),shop=t.data(),order=o.data(),audit=a.data(),previous=d.data();
   if(actor(profile,request)!==tenantId||shop?.active!==true||
@@ -85,7 +98,14 @@ async function reject(db,request,{readHash=readOriginal,allowedTenant=configured
     shop.operationalSuspended===true||shop.revenueShareSuspended===true||
     ["expired","suspended"].includes(shop.subscriptionStatus)||shop.status==="suspended")
    fail("permission-denied","CASHIER_REJECT_PERMISSION_REQUIRED");
+  if(allowedTenant!==tenantId&&!publicReceiverMatches(order,store))
+   fail("failed-precondition","CASHIER_REJECT_PILOT_DISABLED");
   if(previous){
+   if(approve){
+    if(previous.tenantId!==tenantId||previous.orderId!==orderId||previous.status!=="approve"||order?.paymentStatus!=="paid"||order.cashierManualBankReceiptAttested!==true)
+     fail("failed-precondition","CASHIER_APPROVE_CONFLICT");
+    return {id:orderId,paymentStatus:"paid",bankReceiptConfirmed:true,alreadyApproved:true};
+   }
    if(previous.tenantId!==tenantId||previous.orderId!==orderId||previous.status!=="reject"||
       order?.status!=="cancelled"||order.paymentStatus!=="pending_verification"||
       order.financialReviewRequired!==true||order.cancellationSource!=="cashier")
@@ -103,6 +123,14 @@ async function reject(db,request,{readHash=readOriginal,allowedTenant=configured
   if(merchantClaim.exists||financeClaim.exists)fail("failed-precondition","CASHIER_REJECT_ORIGINAL_ALREADY_CLAIMED");
   checkEvidence(audit,claim.data(),tenantId,orderId,order.paymentSlipPath,hash);
   const now=new Date().toISOString();
+  if(approve){
+   const receiverMatches=publicReceiverMatches(order,store)|| (allowedTenant===tenantId&&receiverRevision(store)===order.paymentQrReceiverRevision);
+   if(!receiverMatches)fail("failed-precondition","CASHIER_APPROVE_RECEIVER_CHANGED");
+   const bankManualReview={status:"approve",reviewedBy:uid,reviewedAtUTC:now,reason,bankReceiptConfirmed:true,slipSHA256:hash,source:"cashier_signed_manual_bank_review"};
+   tx.create(decision,{tenantId,orderId,status:"approve",reviewedByUid:uid,reviewedByRole:profile.role,reviewedAtUTC:now,reason,slipSha256:hash,amountSatang:moneyCents(order.totalAmount),source:"cashier_signed_manual_bank_review",bankReceiptConfirmed:true,paymentVerified:false,refundRecorded:false,kitchenReleased:true});
+   tx.update(ref,{paymentStatus:"paid",slipCheckStatus:"manual_approved",paymentReviewRequired:false,cashierManualBankReceiptAttested:true,bankManualReview,paidAt:FieldValue.serverTimestamp(),paymentReceivedAt:FieldValue.serverTimestamp(),kitchenReleasedAt:FieldValue.serverTimestamp(),updatedAt:FieldValue.serverTimestamp()});
+   return {id:orderId,paymentStatus:"paid",bankReceiptConfirmed:true,alreadyApproved:false};
+  }
   tx.create(decision,{tenantId,orderId,status:"reject",reviewedByUid:uid,reviewedByRole:profile.role,
     reviewedAtUTC:now,reason,slipSha256:hash,amountSatang:moneyCents(order.totalAmount),
     source:"cashier_signed_manual_bank_review",bankReceiptConfirmed:false,paymentVerified:false,
@@ -113,6 +141,9 @@ async function reject(db,request,{readHash=readOriginal,allowedTenant=configured
   return {id:orderId,status:"cancelled",paymentStatus:"pending_verification",financialReviewRequired:true,alreadyRejected:false};
  });
 }
+const reject=(db,request,options)=>decide(db,request,options,false);
+const approve=(db,request,options)=>decide(db,request,options,true);
+exports.approveCashierLateSlip=onCall({region:"asia-southeast1",timeoutSeconds:45},request=>approve(getFirestore(),request));
 exports.rejectCashierLateSlip=onCall({region:"asia-southeast1",timeoutSeconds:45},
  request=>reject(getFirestore(),request));
-exports.__test={input,eligible,checkEvidence,reject};
+exports.__test={input,approvalInput,publicReceiverMatches,eligible,checkEvidence,reject,approve};

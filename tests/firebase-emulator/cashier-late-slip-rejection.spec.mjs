@@ -12,7 +12,8 @@ const require=createRequire(new URL("../../functions/package.json",import.meta.u
 const {initializeApp,deleteApp}=require("firebase-admin/app");
 const {getFirestore}=require("firebase-admin/firestore");
 const {getAuth}=require("firebase-admin/auth");
-const {reject,input,eligible}=require("./cashier-late-slip-rejection").__test;
+const {reject,approve,input,eligible}=require("./cashier-late-slip-rejection").__test;
+const {storeQrRevision}=require("./payment-companion-qr-policy");
 const id=randomUUID().slice(0,12),tenantId="late-slip-"+id,uid="cashier-"+id;
 const app=initializeApp({projectId:project},"late-slip-"+id),db=getFirestore(app);
 const tenant=db.collection("tenants").doc(tenantId);
@@ -80,6 +81,30 @@ test("signed cashier rejection is atomic, one audit, never paid/refunded, retry 
  await assert.rejects(reject(db,request(b.orderId,uid,{tenantId}),options),/INPUT_INVALID/);
  await assert.rejects(reject(db,request(b.orderId,uid,{reason:"no"}),options),/REASON_REQUIRED/);
  assert.equal((await b.ref.get()).data().status,"pending");
+ // Public QR approval works without the legacy pilot flag. Only an explicit
+ // signed bank receipt attestation can transition the original bill to paid.
+ const store=tenant.collection("settings").doc("store");
+ await store.set({promptPayId:"0812345678",promptPayName:"Fixture",deliveryPromptPayEnabled:true});
+ const rev=storeQrRevision(await store.get());
+ const c=await fixture("approve",{paymentQrReceiverRevision:rev,promptPayQRRecipientId:"0812345678"});
+ const approval={auth:{uid,token:{email_verified:true}},data:{orderId:c.orderId,bankReceiptConfirmed:true}};
+ const publicOptions={...options,allowedTenant:""};
+ await assert.rejects(approve(db,{...approval,data:{...approval.data,bankReceiptConfirmed:false}},publicOptions),/ATTESTATION_REQUIRED/);
+ await db.collection("financeSlipClaims").doc("file_"+c.hash).set({channel:"wallet_topup"});
+ await assert.rejects(approve(db,approval,publicOptions),/ALREADY_CLAIMED/);
+ await db.collection("financeSlipClaims").doc("file_"+c.hash).delete();
+ const approved=await Promise.all([approve(db,approval,publicOptions),approve(db,approval,publicOptions)]);
+ assert.equal(approved.filter(r=>r.alreadyApproved===false).length,1);
+ assert.equal(approved.filter(r=>r.alreadyApproved===true).length,1);
+ const paid=(await c.ref.get()).data();
+ assert.equal(paid.paymentStatus,"paid");assert.equal(paid.slipCheckStatus,"manual_approved");
+ assert.equal(paid.cashierManualBankReceiptAttested,true);assert.equal(paid.paymentReviewRequired,false);
+ assert.ok(paid.kitchenReleasedAt);assert.equal(paid.totalAmount,c.order.totalAmount);
+ await assert.rejects(reject(db,request(c.orderId),publicOptions),/CONFLICT/);
+ const d=await fixture("changed-receiver",{paymentQrReceiverRevision:rev,promptPayQRRecipientId:"0812345678"});
+ await store.update({promptPayId:"0898765432"});
+ await assert.rejects(approve(db,{...approval,data:{...approval.data,orderId:d.orderId}},publicOptions),/PILOT_DISABLED|RECEIVER_CHANGED/);
+ assert.equal((await d.ref.get()).data().paymentStatus,"pending_verification");
  // Real signed Firebase Rules: no browser may forge rejection state or audit,
  // or delete the preserved order. Ordinary non-QR status writes are unchanged.
  const password="OnlyDemo123456!",email=uid+"@example.test";

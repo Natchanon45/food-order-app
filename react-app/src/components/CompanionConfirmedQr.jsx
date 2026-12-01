@@ -108,7 +108,7 @@ export function CompanionConfirmedQr({tenant,order,orderId,onReviewStateChange,o
   try{
    const result=await submitLateSlip({tenantId,orderId,capability,slipPath:stagedPath.current});
    if(result?.data?.ok!==true||result?.data?.paymentVerified!==false||result?.data?.kitchenReleased!==false||result?.data?.status!=="pending_manual_review")throw Error("COMPANION_SLIP_REVIEW_UNCONFIRMED");
-   setFeedback("รับสลิปต้นฉบับเพื่อรอตรวจสอบแล้ว ยังไม่ถือว่าชำระเงินสำเร็จ");
+   setFeedback("แนบสลิปแล้ว รอแคชเชียร์ตรวจสอบยอดเงินจริง กรุณาอย่าโอนเงินซ้ำ");
    onToast("ส่งสลิปเพื่อตรวจสอบเรียบร้อยแล้ว");
    setSubmitted(true);setServer(null);setFile(null);setPhase("idle");setProgress(0);
    try{sessionStorage.removeItem(capKey(tenantId,orderId));}catch{}
@@ -154,6 +154,7 @@ export function CompanionConfirmedQr({tenant,order,orderId,onReviewStateChange,o
  </section>}
  {availableFallback&&<section className="card delivery-payment-review-card" id="customerOriginalSlipUpload">
     <h3 style={{margin:"0 0 12px"}}>แนบสลิปการชำระเงิน</h3>
+     <p>ระบบตรวจไม่พบธุรกรรมการโอนเงินของออเดอร์ของท่าน กรุณาแนบสลิปต้นฉบับด้านล่างแล้วกดตรวจสอบอีกครั้ง</p>
     {capability?<div id="customerRetrySlipPanel">
       <div className="payment-slip-wrap customer-retry-slip-wrap">
         <label htmlFor="customerRetrySlipFile" className="customer-retry-slip-label">แนบสลิปต้นฉบับของการโอนครั้งนี้ (ไม่ต้องชำระซ้ำ) *</label>
