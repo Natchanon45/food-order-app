@@ -1,4 +1,4 @@
-import {clearPublicOrderIdIfMatches} from "@/data/publicStorefrontData";
+import {clearPublicOrderIdIfMatches,preparePublicOrderId} from "@/data/publicStorefrontData";
 import {httpsCallable} from "firebase/functions";
 import {functions} from "@/firebase/client";
 const callable=(name,timeout=25000)=>httpsCallable(functions,name,{timeout});
@@ -14,7 +14,7 @@ export async function getStripeAvailability(tenantId){
  return {ready:data?.environment==="sandbox"&&data.livePaymentsEnabled===false&&data.ready===true,
   available:data?.environment==="sandbox"&&data.livePaymentsEnabled===false&&data.available===true};
 }
-export async function startStripeDeliveryCheckout(tenant,order){
+export async function startStripeDeliveryCheckout(tenant,order,retried=false){
  // No public payment status or amount is trusted. Preserve the original
  // order ID if the provider response is ambiguous.
  // Fail before initiating a provider session if browser storage is unavailable.
@@ -23,6 +23,14 @@ export async function startStripeDeliveryCheckout(tenant,order){
  let data;
  try{({data}=await checkout({tenantId:tenant.id,slug:tenant.slug,orderId:order.id,order}));}
  catch(error){
+  if(error?.code==="functions/failed-precondition"&&error?.message==="CONNECT_PREVIOUS_CHECKOUT_CLOSED"){
+   clearPublicOrderIdIfMatches(tenant,"delivery-stripe",order.id);
+   // Only one retry, after the backend independently proved no old session.
+   if(!retried){
+    const id=preparePublicOrderId(tenant,"delivery-stripe");
+    if(id!==order.id)return startStripeDeliveryCheckout(tenant,{...order,id},true);
+   }
+  }
   if(error?.code==="functions/failed-precondition"&&error?.message==="CONNECT_CHECKOUT_REJECTED")clearPublicOrderIdIfMatches(tenant,"delivery-stripe",order.id);
   throw error;
  }

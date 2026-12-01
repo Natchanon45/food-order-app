@@ -100,6 +100,7 @@ function freeShippingConfig(settings = {}) {
 function deliveryErrorMessage(error, t, settings) {
   const detail = String(error?.details?.providerError || error?.serverResponse?.providerError || error?.message || error?.code || "");
   if(detail.includes("CONNECT_CHECKOUT_REQUIRES_REVIEW"))return "ยังไม่สามารถยืนยันสถานะ Stripe Checkout ได้ กรุณาตรวจสอบรายการเดิมก่อนชำระใหม่";
+  if(detail.includes("CONNECT_PREVIOUS_CHECKOUT_CLOSED"))return "ตรวจสอบรายการเดิมแล้ว ไม่พบการชำระเงิน กรุณาลองอีกครั้ง";
   if(detail.includes("CONNECT_CHECKOUT_REJECTED"))return "Stripe ไม่สามารถสร้างรายการชำระเงินได้ กรุณาลองอีกครั้ง";
   if (detail.includes("DELIVERY_STORE_CLOSED") || detail.includes("DELIVERY_STORE_STATUS_UNAVAILABLE")) {
     return t("delivery.opening_hours.order_unavailable");

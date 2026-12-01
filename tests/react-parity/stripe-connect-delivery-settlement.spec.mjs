@@ -106,3 +106,28 @@ test("provider diagnostics contain only safe tokens; ambiguous errors remain hel
  assert.equal(C.providerFailure(status,{error:{type,code}}).definitiveReject,false);
  assert.equal(C.providerFailure(400,{error:{param:"secret with spaces"}}).diagnostic.param,null);
 });
+
+test("abandoned test checkout releases only after creation window and exhaustive read-only provider proof",async()=>{
+ const now=Date.now(),old={...d,state:"reserved",sessionId:undefined,reconciliationRequired:true,reservedAtMs:now-11*60000};
+ assert.equal(C.canCheckAbandoned(old,now),true);
+ for(const patch of [{environment:"live"},{reconciliationRequired:false},{sessionId:d.sessionId},{reservedAtMs:now-60000},{state:"paid"}])assert.equal(C.canCheckAbandoned({...old,...patch},now),false);
+ const empty={object:"list",data:[],has_more:false};
+ assert.equal(await C.noProviderSession(old,async()=>empty,"test"),true);
+ assert.equal(await C.noProviderSession(old,async()=>({...empty,data:[s]}),"test"),false);
+ assert.equal(await C.noProviderSession(old,async()=>({...empty,data:[{...s,livemode:true}]}),"test"),false);
+ assert.equal(await C.noProviderSession(old,async()=>({...empty,has_more:true}),"test"),false);
+ const other={...s,id:"cs_test_other12345",metadata:{},client_reference_id:"different"};
+ let pages=0;
+ assert.equal(await C.noProviderSession(old,async(path)=>{pages++;if(pages===1)return {...empty,has_more:true,data:[other]};assert.match(path,/starting_after=/);return {...empty,data:[s]};},"test"),false);
+ assert.equal(pages,2);
+});
+test("old draft is closed transactionally only if no canonical order exists",async()=>{
+ const now=Date.now(),old={...d,state:"reserved",sessionId:undefined,reconciliationRequired:true,reservedAtMs:now-11*60000};
+ let row=old,writes=0,canonical=false;
+ const snap=()=>[{data:()=>row},{exists:canonical}];
+ const db={collection(n){return {doc(){return n==="tenants"?{collection:()=>({doc:()=>({kind:"order"})})}:{kind:"draft"};}};},getAll:async()=>snap(),runTransaction(fn){return fn({getAll:async()=>snap(),update(ref,v){assert.equal(ref.kind,"draft");writes++;row={...row,...v};}})}};
+ const args={tenantId:old.tenantId,orderId:old.orderId,accountId:old.accountId,key:"test",now,call:async()=>({object:"list",data:[],has_more:false})};
+ assert.equal(await C.previousAttemptClosed(db,args),true);assert.equal(row.state,"failed");assert.equal(row.noSessionConfirmed,true);assert.equal(writes,1);
+ assert.equal(await C.previousAttemptClosed(db,args),true);assert.equal(writes,1);
+ canonical=true;assert.equal(await C.previousAttemptClosed(db,args),false);
+});

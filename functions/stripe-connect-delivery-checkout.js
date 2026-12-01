@@ -61,6 +61,47 @@ async function customerStatus(request,{db=getFirestore(),env=process.env}={}){
   stripeEnvironment:"test",status:terminal?"cancelled":"pending",paymentStatus:terminal?"unpaid":"pending_verification",totalAmount:d.amountSatang/100},
   paid:d.state==="paid",checkoutUrl:d.state==="checkout_open"&&!d.reconciliationRequired&&Date.now()<d.capabilityExpiresMs?P.checkoutUrl(d.checkoutUrl):""};
 }
+// An ambiguous reservation may be released only after the original create
+// window has closed and the connected TEST account has been checked. The
+// original request used a fixed expiry at reservation +35m; Stripe requires
+// >=30m at creation. Ten minutes includes a five-minute safety margin.
+function canCheckAbandoned(d,now=Date.now()){
+ return d?.environment==="test"&&d.state==="reserved"&&!d.sessionId&&d.reconciliationRequired===true&&
+  Number.isSafeInteger(d.reservedAtMs)&&now-d.reservedAtMs>=10*60000&&
+  /^[a-f0-9]{64}$/.test(d.paymentId||"")&&/^acct_[A-Za-z0-9]{8,240}$/.test(d.accountId||"");
+}
+async function noProviderSession(d,call,key){
+ let cursor="";
+ // Every page must be successfully read; a match, malformed response,
+ // uncertain mode, or pagination limit keeps the original attempt locked.
+ for(let page=0;page<3;page++){
+  const q=new URLSearchParams({limit:"100","created[gte]":String(Math.floor(d.reservedAtMs/1000)-120)});
+  if(cursor)q.set("starting_after",cursor);
+  const r=await call("/v1/checkout/sessions?"+q.toString(),{key,account:d.accountId});
+  if(r?.object!=="list"||!Array.isArray(r.data)||typeof r.has_more!=="boolean"||
+    r.data.some(s=>s?.livemode!==false||!/^cs_test_[A-Za-z0-9_]{8,240}$/.test(s.id||"")))return false;
+  if(r.data.some(s=>s.client_reference_id===d.paymentId||s.metadata?.paymentId===d.paymentId||s.metadata?.orderId===d.orderId))return false;
+  if(!r.has_more)return true;
+  const last=r.data.at(-1)?.id;
+  if(!last||last===cursor)return false;
+  cursor=last;
+ }
+ return false;
+}
+async function previousAttemptClosed(db,{tenantId,orderId,accountId,key,call,now=Date.now()}){
+ const ref=db.collection("stripeConnectDeliveryDrafts").doc(tenantId+"_"+orderId);
+ const canonical=db.collection("tenants").doc(tenantId).collection("orders").doc(orderId);
+ const [snap,order]=await db.getAll(ref,canonical),d=snap.data();
+ if(!d||order.exists||d.tenantId!==tenantId||d.orderId!==orderId||d.accountId!==accountId||d.environment!=="test")return false;
+ if(d.state==="failed"&&!d.reconciliationRequired&&!d.sessionId&&(d.providerRejected===true||d.noSessionConfirmed===true))return true;
+ if(!canCheckAbandoned(d,now)||!await noProviderSession(d,call,key))return false;
+ return db.runTransaction(async tx=>{
+  const [fresh,actual]=await tx.getAll(ref,canonical),x=fresh.data();
+  if(actual.exists||!canCheckAbandoned(x,now)||x.paymentId!==d.paymentId||x.accountId!==d.accountId||x.reservedAtMs!==d.reservedAtMs)return false;
+  tx.update(ref,{state:"failed",noSessionConfirmed:true,reconciliationRequired:false,providerReconciledAt:FieldValue.serverTimestamp()});
+  return true;
+ });
+}
 async function checkout(request,{db=getFirestore(),key,hook,env=process.env,call=provider}={}){
  if(!envReady(env,key,hook))fail("failed-precondition","CONNECT_DELIVERY_SANDBOX_DISABLED");
  const {tenantId,orderId,slug,order}=request.data||{};
@@ -81,7 +122,11 @@ async function checkout(request,{db=getFirestore(),key,hook,env=process.env,call
  catch(error){
   if(error instanceof HttpsError)throw error;
   const reason=String(error?.message||"");
-  if(reason==="CONNECT_ATTEMPT_ALREADY_RESERVED")fail("failed-precondition","CONNECT_CHECKOUT_REQUIRES_REVIEW");
+  if(reason==="CONNECT_ATTEMPT_ALREADY_RESERVED"){
+   let closed=false;
+   try{closed=await previousAttemptClosed(db,{tenantId,orderId,accountId:current.accountId,key,call});}catch{}
+   fail("failed-precondition",closed?"CONNECT_PREVIOUS_CHECKOUT_CLOSED":"CONNECT_CHECKOUT_REQUIRES_REVIEW");
+  }
   if(/^(CONNECT|QR|DELIVERY_NOTIFICATION)_[A-Z0-9_]{1,80}$/.test(reason))fail("failed-precondition",reason);
   throw error;
  }
@@ -150,4 +195,4 @@ exports.createStripeConnectDeliveryCheckout=onCall(options,request=>checkout(req
 exports.stripeConnectDeliveryWebhook=onRequest(options,(req,res)=>webhook(req,res,{key:keySecret.value(),hook:hookSecret.value()}));
 exports.getStripeConnectDeliveryAvailability=onCall(options,request=>availability(request,{key:keySecret.value(),hook:hookSecret.value()}));
 exports.getStripeConnectDeliveryCustomerStatus=onCall({region:"asia-southeast1",cpu:"gcf_gen1",memory:"256MiB",timeoutSeconds:25,maxInstances:2},request=>customerStatus(request));
-exports._test={checkout,webhook,envReady,availability,customerStatus,providerFailure};
+exports._test={checkout,webhook,envReady,availability,customerStatus,providerFailure,canCheckAbandoned,noProviderSession,previousAttemptClosed};
