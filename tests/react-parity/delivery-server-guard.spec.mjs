@@ -33,7 +33,7 @@ function matchedProof() {
     checkedAtMillis:Date.now()-1000,
   };
 }
-function fakeFirestore({ hours = {}, businessType = "both", tenantExists = true, storeExists = true, orderExists = false, proof = matchedProof(), quote = null } = {}) {
+function fakeFirestore({ hours = {}, businessType = "both", active = true, tenantExists = true, storeExists = true, orderExists = false, proof = matchedProof(), quote = null } = {}) {
   const state = { writes: [], reads: [], docs: {}, beforeCommit: null };
   const tenant = { path: "tenants/" + tenantId };
   const make = (path) => ({ path, collection(name) { return { doc(id) { return make(path + "/" + name + "/" + id); } }; } });
@@ -50,9 +50,10 @@ function fakeFirestore({ hours = {}, businessType = "both", tenantExists = true,
           if(ref.path.endsWith("/menus/menu-id1"))return {exists:true,data:()=>({name:"Food",price:100})};
           if(ref.path.endsWith("/orders/" + orderId))return { exists: orderExists };
           if(ref.path.endsWith("/deliverySlipChecks/" + orderId))return {exists:Boolean(proof),data:()=>proof};
-          if(ref.path === tenant.path)return { exists: tenantExists, data: () => ({ businessType }) };
+          if(ref.path === tenant.path)return { exists: tenantExists, data: () => ({ businessType, active }) };
           throw Error("UNEXPECTED_READ " + ref.path);
         },
+        async getAll(...refs) {state.batchReads=(state.batchReads||0)+1;return Promise.all(refs.map(ref=>this.get(ref)));},
         set(ref,data) {state.counter=data;},
         create(ref, data) { state.writes.push({ ref, data }); },
       };
@@ -101,6 +102,7 @@ test("open store creates only server-controlled delivery metadata", async () => 
   assert.ok(!JSON.stringify(state.writes[0].data).includes(result.paymentCorrectionCapability),
     "Plain 256-bit customer correction token must never be placed in public order GET");
   assert.match(state.reads.at(-1),/orderBillCounters\/\d{6}$/);
+  assert.equal(state.batchReads,1);
   assert.deepEqual(state.reads, [
     "tenants/" + tenantId,
     "tenants/" + tenantId + "/settings/store",
@@ -251,3 +253,27 @@ test("browser checkout uses protected callable; backend is exported without affe
   assert.equal(saved.totalAmount,135);
   assert.match(saved.billNo,/^B\d{6}-00001$/);
  });
+
+test("confirmed QR batches repeated menu ids, checks current price and allocates exactly one sequential bill",async()=>{
+ const order={...payload().order,paymentQrMode:"confirmed_order_5m",paymentSlipPath:"",slipCheckStatus:"",
+   subtotalAmount:200,totalAmount:235,items:[payload().order.items[0],{...payload().order.items[0],note:"different note"}]};
+ const settings={promptPayId:"0991112223",promptPayName:"Synthetic fixture",deliveryProvider:"self"};
+ const {db,state}=fakeFirestore({hours:settings});
+ const result=await backend.createDeliveryOrderWithGuard(db,tenantId,orderId,order);
+ assert.equal(state.batchReads,1);
+ assert.equal(state.reads.filter(p=>p.endsWith("/menus/menu-id1")).length,1);
+ assert.equal(state.reads.filter(p=>p.includes("/orderBillCounters/")).length,1);
+ assert.equal(state.reads.some(p=>p.includes("paymentCompanionTenants")),false);
+ assert.match(result.billNo,/^B[0-9]{6}-00001$/);
+ assert.equal(state.writes.length,1);
+ const saved=state.writes[0].data;
+ assert.equal(saved.paymentStatus,"pending_verification");
+ assert.equal(saved.status,"pending");
+ assert.equal(Date.parse(saved.paymentQrExpiresAtUTC)-Date.parse(saved.paymentQrStartedAtUTC),300000);
+ for(const changed of [{...order,items:[{...order.items[0],price:50},order.items[1]]},{...order,totalAmount:234}]){
+  const attempt=fakeFirestore({hours:settings});
+  await assert.rejects(backend.createDeliveryOrderWithGuard(attempt.db,tenantId,orderId,changed));
+  assert.equal(attempt.state.writes.length,0);
+  assert.equal(attempt.state.counter,undefined);
+ }
+});

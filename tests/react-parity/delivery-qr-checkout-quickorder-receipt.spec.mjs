@@ -60,8 +60,9 @@ test("SVG QR is decoded, rasterized into a white-backed real image/png Blob", as
 test("Delivery success replaces checkout history and clears locked/cart state only after order commit", () => {
   const save = delivery.indexOf("await createPublicDeliveryOrder(tenant, payload");
   const clear = delivery.indexOf("setCart([]);", save);
-  const replace = delivery.indexOf('location.replace("/s/"', clear);
+  const replace = delivery.indexOf('navigate("/s/"', clear);
   assert.ok(save > 0 && clear > save && replace > clear);
+  assert.match(delivery.slice(replace),/replace:true,state:/);
   assert.match(delivery.slice(save, replace), /setPaymentLocked\(false\)/);
   assert.match(delivery.slice(save, replace), /setLockedTotal\(null\)/);
   assert.doesNotMatch(delivery, /location\.assign\("\/s\/"/);

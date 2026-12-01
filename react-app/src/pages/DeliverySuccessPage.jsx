@@ -7,7 +7,7 @@ import { sweetAlert } from "@/components/sweetDialog";
 import "@/ui/react-port-delivery-success.css";
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { PageReadyOverlay } from "@/components/PageReadyOverlay";
-import { Link, useParams } from "react-router-dom";
+import { Link, useLocation, useParams } from "react-router-dom";
 import { getPublicOrder, getPublicStoreSettings, resolvePublicTenant, watchPublicOrder } from "@/data/publicStorefrontData";
 import { PublicStorefrontFooter, PublicStorefrontHeader, showStorefrontToast } from "@/components/PublicStorefront";
 import { useI18n } from "@/i18n/I18nProvider";
@@ -108,6 +108,8 @@ async function receiptBlob(node) {
 
 export function DeliverySuccessPage() {
   const { slug = "" } = useParams();
+  const {search, state: navigationState}=useLocation();
+  const checkoutTenantId=navigationState?.checkoutTenantId;
   const { t, formatNumber } = useI18n();
   const stylesReady = useParityPage({
     title: t("delivery.success.meta_title"),
@@ -123,7 +125,7 @@ export function DeliverySuccessPage() {
     ],
   });
 
-  const params = useMemo(() => new URLSearchParams(location.search), []);
+  const params = useMemo(() => new URLSearchParams(search), [search]);
   const orderId = String(params.get("order") || "").trim();
   const [tenant, setTenant] = useState(null);
   const [settings, setSettings] = useState({});
@@ -160,8 +162,12 @@ export function DeliverySuccessPage() {
         if (!slug) throw new Error(t("delivery.checkout.errors.tenant_not_ready"));
         if (!orderId) throw new Error(t("delivery.success.errors.missing_order_number"));
 
+        const hinted = typeof checkoutTenantId==="string"&&/^[A-Za-z0-9_-]{4,128}$/.test(checkoutTenantId)
+          ? Promise.all([getPublicStoreSettings({id:checkoutTenantId}),getPublicOrder({id:checkoutTenantId},orderId)]).catch(()=>null)
+          : null;
         const nextTenant = await resolvePublicTenant(slug);
-        const [nextSettings, initial] = await Promise.all([
+        const prefetched=nextTenant.id===checkoutTenantId&&hinted?await hinted:null;
+        const [nextSettings, initial] = prefetched?.[1]?prefetched:await Promise.all([
           getPublicStoreSettings(nextTenant),
           getPublicOrder(nextTenant, orderId),
         ]);
@@ -190,7 +196,7 @@ export function DeliverySuccessPage() {
       alive = false;
       stop?.();
     };
-  }, [slug, orderId, t]);
+  }, [slug, orderId, t, checkoutTenantId]);
 
   useEffect(() => {
     if (order?.paymentQrMode !== "confirmed_order_5m" ||

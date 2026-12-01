@@ -6,7 +6,7 @@ import { showAppToast } from "@/ui/toast-top-layer";
 import { createPortal } from "react-dom";
 import { PageReadyOverlay } from "@/components/PageReadyOverlay";
 import { DeliveryCheckoutReviewDialog } from "@/components/DeliveryCheckoutReviewDialog";
-import { useParams } from "react-router-dom";
+import { useNavigate, useParams } from "react-router-dom";
 import { httpsCallable } from "firebase/functions";
 import { sweetConfirm } from "@/components/sweetDialog";
 import { DeliveryLocationPicker } from "@/components/DeliveryLocationPicker";
@@ -33,7 +33,7 @@ import { qrDataUrl } from "@/utils/localQr";
 import { ThaiPaymentQR } from "@/components/ThaiPaymentQR";
 import { svgQrPngBlob } from "@/utils/downloadQrPng";
 import { validDeliveryLocation as normalizeLocation, matchGpsSavedAddress, validatedGpsFix } from "@/utils/deliveryLocationPolicy";
-import { refreshLalamoveCheckoutQuote } from "@/utils/lalamoveCheckoutQuote";
+import { lalamoveQuoteNeedsRefresh, refreshLalamoveCheckoutQuote } from "@/utils/lalamoveCheckoutQuote";
 import { routeRequestKey, currentDeliveryRouteState, quoteFailureDetail } from "@/utils/deliveryRouteState.mjs";
 import { getDeliveryOpeningStatus } from "@/utils/deliveryOpeningHours";
 import {
@@ -122,6 +122,7 @@ function prettyDate(value = "") {
 
 export function DeliveryPage() {
   const { slug = "" } = useParams();
+  const navigate = useNavigate();
   const { t, locale, formatNumber } = useI18n();
   const stylesReady = useParityPage({
     title: t("delivery.checkout.meta_title"),
@@ -186,6 +187,8 @@ export function DeliveryPage() {
   const [notificationAvailability,setNotificationAvailability]=useState(null);
   const [lockedTotal, setLockedTotal] = useState(null);
   const [submitting, setSubmitting] = useState(false);
+  const submitBusyRef = useRef(false);
+  const preparedQuoteRef = useRef(null);
   const [checkoutReviewOpen, setCheckoutReviewOpen] = useState(false);
   const [promptPayPng, setPromptPayPng] = useState({ source: "", url: "" });
 
@@ -819,18 +822,43 @@ export function DeliveryPage() {
     paymentMethod==="promptpay"&&!paymentLocked&&!confirmedQrFlow&&!manualMode&&
     !giftConfig.enabled&&freeGiftIds.size===0;
   const createBeforeSlip=confirmedQrFlow||notificationFirstFlow;
+  // Refresh an aging quote while the customer reviews the order. Never
+  // change the quoted fee silently or reuse another address/payment method.
+  const prepareCheckoutQuote = () => {
+    const quote=routeState.quote;
+    const key=JSON.stringify([routeKey,quote?.quotationId,baseDeliveryFee]);
+    if(preparedQuoteRef.current?.key===key) return preparedQuoteRef.current;
+    const request={slug:tenant.slug||slug,latitude:deliveryLocation.latitude,
+      longitude:deliveryLocation.longitude,paymentMethod:quotePaymentMethod,address:deliveryAddress.trim()};
+    const entry={key,promise:refreshLalamoveCheckoutQuote({quote,lockedFee:baseDeliveryFee,requestQuote:quotePublicLalamoveDelivery,request})};
+    preparedQuoteRef.current=entry;
+    return entry;
+  };
+  useEffect(()=>{
+    if(!checkoutReviewOpen||!tenant||!usesLalamove||!routeReady||!routeState.quote||
+       !["promptpay","cod"].includes(paymentMethod))return;
+    const expires=Date.parse(routeState.quote.expiresAt||"");
+    const delay=Number.isFinite(expires)?Math.max(0,expires-Date.now()-90000):0;
+    const timer=window.setTimeout(()=>{if(!submitBusyRef.current)prepareCheckoutQuote();},delay);
+    return ()=>window.clearTimeout(timer);
+  },[checkoutReviewOpen,routeKey,routeReady,routeState.quote,baseDeliveryFee,paymentMethod]);
+
   const submit = async () => {
-    if (!tenant || submitting) return;
+    if (!tenant || submitting || submitBusyRef.current) return;
     if (!validateBase()) return;
     if (paymentMethod==="promptpay" && !confirmedQrFlow) {
       showStorefrontToast("ยังไม่สามารถยืนยันการเปิด QR ชำระเงินของร้านได้ กรุณาลองตรวจสอบอีกครั้ง", "error");
       return;
     }
-    // Server-side read before payment lock, and again before upload/verify.
-    try { await checkDeliveryStoreIsOpen(tenant); }
-    catch (error) {
-      showStorefrontToast(t("delivery.opening_hours.order_unavailable"), "error");
-      return;
+    // Confirmed-QR and COD orders are checked authoritatively in the
+    // creation transaction. Only the legacy pre-payment rail needs a
+    // separate server check before locking or verifying a slip.
+    if(paymentMethod==="promptpay" && !createBeforeSlip){
+      try { await checkDeliveryStoreIsOpen(tenant); }
+      catch (error) {
+        showStorefrontToast(t("delivery.opening_hours.order_unavailable"), "error");
+        return;
+      }
     }
     if (notificationFirstFlow) {
       const confirmed=await sweetConfirm(
@@ -871,15 +899,19 @@ export function DeliveryPage() {
     }
     const orderId = preparePublicOrderId(tenant, "delivery");
     let submittingToBackend = false;
+    submitBusyRef.current=true;
     setSubmitting(true);
     try {
-      await checkDeliveryStoreIsOpen(tenant);
       // Lalamove quotations last five minutes. Refresh the authoritative
       // server quote after the customer pays, without changing the amount
       // already shown in the PromptPay QR.
       let checkoutQuote = routeState.quote;
       if (usesLalamove && ["promptpay","cod"].includes(paymentMethod)) {
-        const latest = await refreshLalamoveCheckoutQuote({
+        const key=JSON.stringify([routeKey,checkoutQuote?.quotationId,baseDeliveryFee]);
+        const prepared=preparedQuoteRef.current?.key===key?await preparedQuoteRef.current.promise:null;
+        // Revalidate freshness after awaiting, not when the review opened.
+        const latest=prepared?.refreshed && !lalamoveQuoteNeedsRefresh(prepared.quote)
+          ? prepared : await refreshLalamoveCheckoutQuote({
           quote: checkoutQuote,
           lockedFee: baseDeliveryFee,
           requestQuote: quotePublicLalamoveDelivery,
@@ -1070,14 +1102,14 @@ export function DeliveryPage() {
       setPaymentLocked(false);
       setLockedTotal(null);
       clearSlip();
-      location.replace("/s/" + encodeURIComponent(tenant.slug || slug) + "/delivery/success?order=" + encodeURIComponent(orderId));
+      navigate("/s/" + encodeURIComponent(tenant.slug || slug) + "/delivery/success?order=" + encodeURIComponent(orderId), {replace:true,state:{checkoutTenantId:tenant.id}});
     } catch (error) {
       console.error("DELIVERY_REACT_SUBMIT_FAILED", error);
       const isSlipFunctionError = !submittingToBackend && String(error?.code || "").includes("functions/");
       showStorefrontToast(isSlipFunctionError
         ? t("delivery.checkout.payment.slip_service_error")
         : deliveryErrorMessage(error, t, settings), "error");
-    } finally { setSubmitting(false); }
+    } finally { submitBusyRef.current=false; setSubmitting(false); }
   };
 
   const distanceStatus = (() => {
@@ -1107,7 +1139,7 @@ export function DeliveryPage() {
     });
   };
 
-  if (!stylesReady || loading || (tenant && !customerProfileInitialized && !loadError)
+  if (submitting || !stylesReady || loading || (tenant && !customerProfileInitialized && !loadError)
     || (tenant && !settingsLiveReady && !loadError)) return <PageReadyOverlay />;
   const shopName = String(settings.orderDeliveryShopName || settings.shopName || tenant?.name || t("shared.store.fallback_name") || "PENGUIN").trim();
   const locked = paymentMethod === "promptpay" && paymentLocked && !createBeforeSlip;

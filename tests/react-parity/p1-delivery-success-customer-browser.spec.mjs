@@ -15,7 +15,7 @@ test("Delivery Success uses newest Source top-action/green-card layout, Firebase
    '<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head><body><div id="root"></div><script type="module" src="./fixture.jsx"></script></body></html>');
   await writeFile(resolve(dir,"router.jsx"),`import React from "react";
    export const Link=({to,children,...props})=><a href={to} {...props}>{children}</a>;
-   export const useParams=()=>({slug:"demo-kitchen"});`);
+   export const useParams=()=>({slug:"demo-kitchen"});export const useLocation=()=>({search:location.search,state:null});`);
   const locale=JSON.parse(await readFile("react-app/src/i18n/parity-translations.json","utf8")).th;
   await writeFile(resolve(dir,"i18n.js"),`const texts=${JSON.stringify(locale)};
   const t=(key,values={})=>key.split(".").reduce((obj,k)=>obj?.[k],texts) || key;

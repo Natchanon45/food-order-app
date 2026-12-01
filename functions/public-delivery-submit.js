@@ -126,16 +126,29 @@ async function createDeliveryOrderWithGuard(db, tenantId, id, order) {
   return db.runTransaction(async transaction => {
     // Every transaction attempt re-reads store hours; a concurrent admin close
     // causes Firestore to retry and refuse the pending create.
-    const extra=wantsQr?[
-      order.deliveryProvider==="lalamove"
-        ? transaction.get(tenantRef.collection("deliveryCheckoutQuotes").doc(String(order.lalamoveQuotationId||"")))
-        : Promise.resolve(null),
-      transaction.get(getFirestore().collection("paymentCompanionTenants").doc(tenantId)),
-      ...order.items.map(item=>transaction.get(tenantRef.collection("menus").doc(String(item.menuId||"")))),
-    ]:[];
-    const [tenantSnap, settingsSnap, existingOrder,...details] = await Promise.all([
-      transaction.get(tenantRef), transaction.get(settingsRef), transaction.get(orderRef),...extra,
+    const cod = order.paymentMethod === "cod";
+    const requiresCatalog = wantsQr || wantsNotification || cod;
+    const needsQuote = requiresCatalog && order.deliveryProvider === "lalamove";
+    const needsProof = !cod && !wantsQr && !wantsNotification;
+    if(cod && needsQuote && !qr.ID.test(String(order.lalamoveQuotationId||"")))
+      throw new HttpsError("failed-precondition","LALAMOVE_COD_UNAVAILABLE");
+    // Batch independent reads in the same transaction. Preserve item order
+    // even when multiple rows reference the same menu.
+    const refs = [tenantRef, settingsRef, orderRef];
+    const quoteIndex = needsQuote ? refs.push(tenantRef.collection("deliveryCheckoutQuotes").doc(String(order.lalamoveQuotationId||"invalid")))-1 : -1;
+    const proofIndex = needsProof ? refs.push(tenantRef.collection("deliverySlipChecks").doc(id))-1 : -1;
+    const menuIndices = new Map();
+    if(requiresCatalog) for(const item of order.items){
+      const menuId=String(item.menuId||"");
+      if(!menuIndices.has(menuId)) menuIndices.set(menuId,refs.push(tenantRef.collection("menus").doc(menuId))-1);
+    }
+    const [snapshots, allocation] = await Promise.all([
+      transaction.getAll(...refs),
+      prepareRestaurantBillNumber(transaction,tenantRef),
     ]);
+    const [tenantSnap, settingsSnap, existingOrder] = snapshots;
+    const batchQuote=quoteIndex>=0?snapshots[quoteIndex]:null;
+    const menuDocs=requiresCatalog?order.items.map(item=>snapshots[menuIndices.get(String(item.menuId||""))]):[];
     if (!tenantSnap.exists || !settingsSnap.exists) {
       throw new HttpsError("not-found", "DELIVERY_STORE_STATUS_UNAVAILABLE");
     }
@@ -150,7 +163,6 @@ async function createDeliveryOrderWithGuard(db, tenantId, id, order) {
       throw new HttpsError("permission-denied", "DELIVERY_BUSINESS_DISABLED");
     }
     const store = settingsSnap.data() || {};
-    const cod = order.paymentMethod === "cod";
     if(cod && (store.deliveryCodEnabled === false ||
       String(store.deliveryProvider || "self") !== order.deliveryProvider ||
       (order.deliveryProvider === "lalamove" && store.deliveryLalamoveCodOptIn !== true))) {
@@ -169,7 +181,7 @@ async function createDeliveryOrderWithGuard(db, tenantId, id, order) {
     if(wantsQr){
       if(tenantSnap.data()?.active!==true)
         throw new HttpsError("failed-precondition","DELIVERY_QR_PILOT_DISABLED");
-      const [quote,,...menuDocs]=details;
+      const quote=batchQuote;
       const now=Date.now();
       try{
         const payeeId=qr.payee(store);
@@ -191,22 +203,20 @@ async function createDeliveryOrderWithGuard(db, tenantId, id, order) {
     if(wantsNotification){
       try{
         if(tenantData.active!==true)throw Error("DELIVERY_NOTIFICATION_DISABLED");
-        const menus=await Promise.all(order.items.map(item=>transaction.get(tenantRef.collection("menus").doc(item.menuId))));
-        const evidence=await transaction.get(order.deliveryProvider==="lalamove"
-          ?tenantRef.collection("deliveryCheckoutQuotes").doc(String(order.lalamoveQuotationId||"invalid"))
-          :db.collection("deliveryRouteCache").doc(notification.routeKey(tenantId,store,order)));
+        const menus=menuDocs;
+        const evidence=order.deliveryProvider==="lalamove"?batchQuote:await transaction.get(db.collection("deliveryRouteCache").doc(notification.routeKey(tenantId,store,order)));
         authoritativeNotification=notification.canonical(tenantId,settingsSnap,order,menus,evidence);
       }catch(err){throw new HttpsError("failed-precondition",String(err.message||"DELIVERY_NOTIFICATION_UNCONFIRMED"));}
     }
     let authoritativeCod=null;
     if(cod){
       try {
-        const menus=await Promise.all(order.items.map(item=>transaction.get(tenantRef.collection("menus").doc(String(item.menuId||"")))));
+        const menus=menuDocs;
         const now=Date.now();
         let quote=null,baseFee=0,zone;
         if(order.deliveryProvider==="lalamove"){
           if(!qr.ID.test(String(order.lalamoveQuotationId||"")))throw Error("LALAMOVE_COD_UNAVAILABLE");
-          quote=await transaction.get(tenantRef.collection("deliveryCheckoutQuotes").doc(order.lalamoveQuotationId));
+          quote=batchQuote;
           const q=quote.data()||{};
           if(!quote.exists||!Array.isArray(q.specialRequests)||!q.specialRequests.includes("CASH_ON_DELIVERY"))throw Error("LALAMOVE_COD_UNAVAILABLE");
           const distance=Number(q.distanceKm);
@@ -238,7 +248,7 @@ async function createDeliveryOrderWithGuard(db, tenantId, id, order) {
     }
     let authorizedStatus = "";
     if (!cod && !authoritativeQr && !authoritativeNotification) {
-      const proofSnap = await transaction.get(tenantRef.collection("deliverySlipChecks").doc(id));
+      const proofSnap = snapshots[proofIndex];
       authorizedStatus = authorizedSlipStatus(tenantId, id, order, proofSnap.data());
       if (!proofSnap.exists || !authorizedStatus)
         throw new HttpsError("failed-precondition", "DELIVERY_SLIP_PROOF_NOT_CONFIRMED");
@@ -256,7 +266,6 @@ async function createDeliveryOrderWithGuard(db, tenantId, id, order) {
     delete safeOrder.slipCheckStatus;
     delete safeOrder.paymentReviewRequired;
     delete safeOrder.paymentSlipUrl;
-    const allocation=await prepareRestaurantBillNumber(transaction,tenantRef);
     const billNo=allocation.commit();
     transaction.create(orderRef, {
       ...(authoritativeNotification?{

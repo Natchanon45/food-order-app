@@ -127,19 +127,20 @@ export async function checkDeliveryStoreIsOpen(tenant) {
   return true;
 }
 
-export async function listPublicMenus(tenant) {
+export async function listPublicMenus(tenant, settingsPromise = null) {
   const [menuSnapshot, settings] = await Promise.all([
     getDocs(tenantCollection(tenant, "menus")),
-    getPublicStoreSettings(tenant),
+    settingsPromise || getPublicStoreSettings(tenant),
   ]);
   const rows = menuSnapshot.docs.map(item => normalizeMenu({ id: item.id, ...item.data() }));
   return sortMenus(rows, settings.categoryOrder || []);
 }
 
 export async function loadPublicStorefront(tenant) {
+  const settingsPromise=getPublicStoreSettings(tenant);
   const [menus, settings] = await Promise.all([
-    listPublicMenus(tenant),
-    getPublicStoreSettings(tenant),
+    listPublicMenus(tenant,settingsPromise),
+    settingsPromise,
   ]);
   return { menus, settings };
 }

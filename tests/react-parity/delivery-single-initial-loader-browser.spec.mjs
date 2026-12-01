@@ -15,7 +15,7 @@ test("Delivery success keeps the single central loader until authoritative QR an
    '<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head><body><div id="root"></div><script type="module" src="./fixture.jsx"></script></body></html>');
   await writeFile(resolve(dir,"router.jsx"),`import React from "react";
    export const Link=({to,children,...props})=><a href={to} {...props}>{children}</a>;
-   export const useParams=()=>({slug:"demo-kitchen"});`);
+   export const useParams=()=>({slug:"demo-kitchen"});export const useLocation=()=>({search:location.search,state:null});`);
   await writeFile(resolve(dir,"hook.js"),`import{useEffect}from"react";
    export const useParityPage=({bodyClass})=>{useEffect(()=>{document.body.className=bodyClass},[bodyClass]);return true;};`);
   await writeFile(resolve(dir,"components.jsx"),`import React,{useEffect} from"react";

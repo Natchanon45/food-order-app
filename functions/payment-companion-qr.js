@@ -30,10 +30,10 @@ exports.getPublicCompanionQrState=onCall(options,async request=>{
  const {tenantId,orderId}=request.data||{};
  if(!cleanId(tenantId)||!cleanId(orderId))throw err("invalid-argument","QR_REFERENCE_INVALID");
  const db=getFirestore(),tenant=db.collection("tenants").doc(tenantId);
- const [order,store,link]=await Promise.all([tenant.collection("orders").doc(orderId).get(),tenant.collection("settings").doc("store").get(),db.collection("paymentCompanionTenants").doc(tenantId).get()]);
+ const [order,store]=await db.getAll(tenant.collection("orders").doc(orderId),tenant.collection("settings").doc("store"));
  if(!order.exists||order.data()?.tenantId!==tenantId||order.data()?.paymentQrMode!=="confirmed_order_5m")return {mode:"none",active:false,canUploadSlip:false};
  const now=Date.now(),row=order.data();
- const snapshot=qr.publicQrSnapshot(row,store,link.data()?.receiver,tenantId,now);
+ const snapshot=qr.publicQrSnapshot(row,store,null,tenantId,now);
  if(snapshot.active){
   // The read-only hint follows the current PG Connect store, not the legacy
   // receiver collection. A read failure must not alter payment authorization.
