@@ -291,7 +291,7 @@ async function createDeliveryOrderWithGuard(db, tenantId, id, order) {
 }
 
 exports.submitPublicDeliveryOrder = onCall(
-  { region: REGION, timeoutSeconds: 35, memory: "256MiB", maxInstances: 3 },
+  { region: REGION, timeoutSeconds: 35, memory: "256MiB", cpu: "gcf_gen1", concurrency: 1, maxInstances: 3 },
   async request => {
     const { tenantId, id, order } = validateSubmission(request.data);
     return createDeliveryOrderWithGuard(getFirestore(), tenantId, id, order);

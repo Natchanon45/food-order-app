@@ -10,7 +10,7 @@ export function DeliveryCheckoutReviewDialog({
   discount = 0, discountLabel = "", total = 0,
   paymentMethod = "", paymentEnabled = false, codEnabled = false, usesLalamove = false, routePending = false, routeError = "", routeReady = false, storeReady = false,
   uploadPending = false, paymentLocked = false, onPaymentMethodChange, money,
-  qrReady = false, qrStatus = "loading", onRetryQr,
+  qrReady = false, qrStatus = "loading", onRetryQr, onRetryRoute,
 }) {
   const { t } = useI18n();
   if (!open) return null;
@@ -52,15 +52,19 @@ export function DeliveryCheckoutReviewDialog({
       </section>
       <section className="delivery-review-summary" aria-label="สรุปยอดชำระ">
         <div><span>ค่าอาหาร</span><strong>{money(subtotal)} บาท</strong></div>
-        <div><span>ค่าจัดส่ง</span><strong>{money(fee)} บาท</strong></div>
-        {discount > 0 ? <div>
+        <div><span>ค่าจัดส่ง</span><strong>{routeReady ? money(fee)+" บาท" : "—"}</strong></div>
+        {routeReady && discount > 0 ? <div>
           <span>{discountLabel || "ส่วนลด"}</span>
           <strong>−{money(discount)} บาท</strong>
         </div> : null}
         <div className="delivery-review-total">
-          <span>ยอดรวมพร้อมค่าส่ง</span><strong>{money(total)} บาท</strong>
+          <span>ยอดรวมพร้อมค่าส่ง</span><strong>{routeReady ? money(total)+" บาท" : "—"}</strong>
         </div>
       </section>
+      {routePending || routeError ? <div className="delivery-review-summary" role={routeError?"alert":"status"}>
+        <span>{routePending ? t(usesLalamove?"delivery.checkout.distance.lalamove_loading":"delivery.checkout.distance.calculating") : t(usesLalamove?(routeError.includes("LALAMOVE_COD_UNAVAILABLE")?"delivery.checkout.distance.lalamove_cod_unavailable":routeError.includes("ERR_OUT_OF_SERVICE_AREA")?"delivery.checkout.distance.lalamove_out_of_service_area":"delivery.checkout.distance.lalamove_unavailable"):"delivery.checkout.distance.route_failed")}</span>
+        {routeError && !paymentLocked && <button type="button" className="btn btn-sm" disabled={lockedBusy} onClick={onRetryRoute}><i className="bi bi-arrow-clockwise app-icon" aria-hidden="true"/> {t("kitchen.loading.retry")}</button>}
+      </div> : null}
       <fieldset className="delivery-review-payment" id="reviewPaymentMethod" data-payment-method={paymentMethod}>
         <legend>วิธีชำระเงิน *</legend>
         {[
@@ -79,7 +83,7 @@ export function DeliveryCheckoutReviewDialog({
         {usesLalamove && paymentMethod === "cod" ? <div role="note" className="delivery-cod-disclosure">
           ค่าบริการเก็บเงินปลายทาง Lalamove 30.00 บาท ชำระแยกกับพนักงานจัดส่ง ไม่รวมในบิลร้านค้า
           <div>ร้านค้าจะประสานการเก็บเงินและจัดส่งก่อนยืนยันการเรียกรถ</div>
-          <div>ยอดรวมที่ต้องชำระเมื่อรับสินค้า <strong>{money(total + 30)} บาท</strong></div>
+          <div>ยอดรวมที่ต้องชำระเมื่อรับสินค้า <strong>{routeReady ? money(total + 30)+" บาท" : "—"}</strong></div>
           {routePending ? <div>กำลังตรวจสอบบริการ COD และค่าส่ง...</div> : routeError ? <div role="alert">ยังไม่สามารถยืนยันบริการ COD ได้ กรุณาเลือกวิธีชำระเงินอื่น</div> : null}
         </div> : null}
       </fieldset>

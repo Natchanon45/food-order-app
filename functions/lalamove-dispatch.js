@@ -755,7 +755,7 @@ async function quoteAction(request) {
   return { item: dispatchState({ ...order, ...patch }) };
 }
 
-exports.quotePublicLalamoveDelivery = onCall({ region: REGION, timeoutSeconds: 30 }, async request => {
+exports.quotePublicLalamoveDelivery = onCall({ region: REGION, timeoutSeconds: 30, memory: "256MiB", cpu: "gcf_gen1", concurrency: 1, maxInstances: 5 }, async request => {
   try {
     return await publicLalamoveQuotation(request);
   } catch (error) {

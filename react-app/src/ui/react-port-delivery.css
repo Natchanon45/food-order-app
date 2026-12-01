@@ -298,3 +298,14 @@ body.delivery-page .delivery-contact-grid + #addressBook {
   body.delivery-page main.container { padding-inline: 3px !important; }
   body.delivery-page .cart-bar { width: calc(100% - 6px) !important; }
 }
+
+body.delivery-page #deliveryDistanceStatus.is-error {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+body.delivery-page #deliveryDistanceStatus.is-error > span {
+  flex: 1 1 180px;
+}

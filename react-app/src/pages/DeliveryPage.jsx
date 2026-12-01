@@ -34,6 +34,7 @@ import { ThaiPaymentQR } from "@/components/ThaiPaymentQR";
 import { svgQrPngBlob } from "@/utils/downloadQrPng";
 import { validDeliveryLocation as normalizeLocation, matchGpsSavedAddress, validatedGpsFix } from "@/utils/deliveryLocationPolicy";
 import { refreshLalamoveCheckoutQuote } from "@/utils/lalamoveCheckoutQuote";
+import { routeRequestKey, currentDeliveryRouteState, quoteFailureDetail } from "@/utils/deliveryRouteState.mjs";
 import { getDeliveryOpeningStatus } from "@/utils/deliveryOpeningHours";
 import {
   isSupportedRetrySlip, slipUploadPercent, slipUploadAnimatedPercent,
@@ -101,6 +102,7 @@ function deliveryErrorMessage(error, t, settings) {
   }
   if (detail.includes("ERR_OUT_OF_SERVICE_AREA")) return t("delivery.checkout.distance.lalamove_out_of_service_area");
   if (detail.includes("LALAMOVE_COD_UNAVAILABLE")) return t("delivery.checkout.distance.lalamove_cod_unavailable");
+  if (detail.includes("LALAMOVE_QUOTATION_FAILED") || detail.includes("LALAMOVE_QUOTATION_INVALID") || detail === "LALAMOVE") return t("delivery.checkout.distance.lalamove_unavailable");
   if (detail.includes("DELIVERY_FREE_GIFT_LIMIT_EXCEEDED")) {
     return t("delivery.checkout.promotion.gift_limit", { max: normalizeDeliveryFreeGift(settings).maxSelectableItems });
   }
@@ -166,7 +168,8 @@ export function DeliveryPage() {
   const [initialGps, setInitialGps] = useState({ status: "pending", point: null, accuracy: null });
   const [addressAuthRevision, setAddressAuthRevision] = useState(0);
   const gpsRequestedForAddressContextRef = useRef("");
-  const [routeState, setRouteState] = useState({ pending: false, route: null, quote: null, error: "" });
+  const [rawRouteState, setRouteState] = useState({ pending: false, route: null, quote: null, error: "" });
+  const [routeRevision, setRouteRevision] = useState(0);
   const [manualZoneId, setManualZoneId] = useState("");
   const [freeGiftIds, setFreeGiftIds] = useState(new Set());
   const [orderNote, setOrderNote] = useState("");
@@ -395,13 +398,16 @@ export function DeliveryPage() {
   const quotePaymentMethod = paymentMethod || "promptpay";
   const maxDistance = Number(settings.deliveryMaxDistanceKm) > 0 ? Number(settings.deliveryMaxDistanceKm) : null;
 
+  const manualMode = !usesLalamove
+    && (!Number.isFinite(Number(settings.storeLatitude)) || !Number.isFinite(Number(settings.storeLongitude)));
+  const routeKey = routeRequestKey({tenantId:tenant?.id, latitude:deliveryLocation?.latitude, longitude:deliveryLocation?.longitude,
+    provider:usesLalamove?"lalamove":"self", paymentMethod:quotePaymentMethod, address:deliveryAddress, manualMode, revision:routeRevision});
+  const routeState = currentDeliveryRouteState(rawRouteState,routeKey,Boolean(tenant && deliveryLocation && !manualMode));
   const routeZone = routeState.route?.zone || null;
   const lalamoveZone = routeState.quote ? {
     id: "lalamove", label: "Lalamove", fee: Math.max(0, Number(routeState.quote.fee || 0) || 0),
     maxDistanceKm: maxDistance,
   } : null;
-  const manualMode = !usesLalamove
-    && (!Number.isFinite(Number(settings.storeLatitude)) || !Number.isFinite(Number(settings.storeLongitude)));
   const manualZone = zones.find(zone => zone.id === manualZoneId) || zones[0] || null;
   const selectedZone = usesLalamove ? lalamoveZone : routeZone || (manualMode ? manualZone : null);
 
@@ -430,17 +436,13 @@ export function DeliveryPage() {
   }, [giftMenus.map(menu => menu.id).join("|"), giftConfig.maxSelectableItems]);
 
   useEffect(() => {
-    if (!tenant || !deliveryLocation) {
-      setRouteState({ pending: false, route: null, quote: null, error: "" });
-      return undefined;
-    }
-    if (manualMode) {
-      setRouteState({ pending: false, route: null, quote: null, error: "" });
+    if (!tenant || !deliveryLocation || manualMode) {
+      setRouteState({ key: routeKey, pending: false, route: null, quote: null, error: "" });
       return undefined;
     }
     let alive = true;
     const timer = window.setTimeout(async () => {
-      setRouteState(current => ({ ...current, pending: true, error: "" }));
+      setRouteState({ key: routeKey, pending: true, route: null, quote: null, error: "" });
       try {
         if (usesLalamove) {
           const response = await quotePublicLalamoveDelivery({
@@ -452,9 +454,9 @@ export function DeliveryPage() {
           });
           if (!alive) return;
           const quote = response.data?.item || null;
-          if (!quote?.quotationId || !Number.isFinite(Number(quote.fee))) throw new Error("LALAMOVE_QUOTATION_INVALID");
+          if (!quote?.quotationId || quote.fee == null || !Number.isFinite(Number(quote.fee)) || Number(quote.fee) < 0) throw new Error("LALAMOVE_QUOTATION_INVALID");
           if (quotePaymentMethod === "cod" && !quote.specialRequests?.includes("CASH_ON_DELIVERY")) throw new Error("LALAMOVE_COD_UNAVAILABLE");
-          setRouteState({ pending: false, route: null, quote, error: "" });
+          setRouteState({ key: routeKey, pending: false, route: null, quote, error: "" });
         } else {
           const response = await computeDeliveryRoute({
             slug: tenant.slug || slug,
@@ -464,15 +466,15 @@ export function DeliveryPage() {
           if (!alive) return;
           const route = response.data || null;
           if (!route || !Number.isFinite(Number(route.distanceKm))) throw new Error("GOOGLE_ROUTE_INVALID");
-          setRouteState({ pending: false, route, quote: null, error: "" });
+          setRouteState({ key: routeKey, pending: false, route, quote: null, error: "" });
         }
       } catch (error) {
         console.warn("DELIVERY_REACT_ROUTE_FAILED", error);
-        if (alive) setRouteState({ pending: false, route: null, quote: null, error: String(error?.details?.providerError || error?.code || error?.message || "") });
+        if (alive) setRouteState({ key: routeKey, pending: false, route: null, quote: null, error: usesLalamove ? quoteFailureDetail(error) : String(error?.message || error?.code || "GOOGLE_ROUTE_FAILED") });
       }
     }, 350);
     return () => { alive = false; window.clearTimeout(timer); };
-  }, [tenant?.id, deliveryLocation?.latitude, deliveryLocation?.longitude, quotePaymentMethod, deliveryAddress, usesLalamove, manualMode]);
+  }, [routeKey]);
 
   const routeDistance = Number(routeState.quote?.distanceKm ?? routeState.route?.distanceKm);
   const routeReady = manualMode
@@ -480,6 +482,8 @@ export function DeliveryPage() {
     : usesLalamove
       ? Boolean(routeState.quote && Number.isFinite(routeDistance) && (!maxDistance || routeDistance <= maxDistance))
       : Boolean(routeState.route?.inRange === true && selectedZone);
+
+  const feeConfirmed = Boolean(selectedZone && routeReady && !routeState.pending && !routeState.error);
 
   const promptPayQr = useMemo(() => {
     if (paymentMethod !== "promptpay" || total <= 0) return { src: "", error: "" };
@@ -1333,7 +1337,7 @@ export function DeliveryPage() {
               {tenant && selectedAddressId && deliveryLocation ? <DeliveryLocationPicker
                 slug={tenant.slug || slug} value={deliveryLocation} t={t} language={locale}
                 disabled showCurrentLocation={false} /> : null}
-              {distanceStatus ? <div id="deliveryDistanceStatus" className={"delivery-distance-status" + (routeReady ? " is-ready" : routeState.error || (routeState.route && !routeState.route.inRange) ? " is-error" : "")}>{distanceStatus}</div> : null}
+              {distanceStatus ? <div id="deliveryDistanceStatus" className={"delivery-distance-status" + (routeReady ? " is-ready" : routeState.error || (routeState.route && !routeState.route.inRange) ? " is-error" : "")}><span>{distanceStatus}</span>{routeState.error && !routeState.pending && !locked && !submitting ? <button type="button" className="btn btn-sm" onClick={() => setRouteRevision(value => value+1)}><i className="bi bi-arrow-clockwise app-icon" aria-hidden="true"/><span>{t("kitchen.loading.retry")}</span></button> : null}</div> : null}
 
               <div className="field" style={{ marginTop: 12 }}>
                 <label>{t("delivery.checkout.address.delivery_zone")} *</label>
@@ -1363,9 +1367,9 @@ export function DeliveryPage() {
 
               <div className="card delivery-checkout-price-summary" style={{ marginTop: 12, boxShadow: "none", background: "#f8fbf9" }}>
                 <div className="receipt-row"><span>{t("delivery.checkout.summary.food_subtotal")}</span><strong><span id="deliverySubtotal">{money(subtotal)}</span> {t("delivery.checkout.units.baht")}</strong></div>
-                <div className="receipt-row"><span>{t("delivery.checkout.summary.delivery_fee")}</span><strong><span id="deliveryFeeDisplay">{money(deliveryFee)}</span> {t("delivery.checkout.units.baht")}</strong></div>
-                <div className="receipt-row delivery-before-discount-total" id="deliveryBeforeDiscountTotalRow"><span>ยอดรวมก่อนส่วนลด</span><strong><span id="deliveryBeforeDiscountTotal">{money(Math.round((subtotal + deliveryFee) * 100) / 100)}</span> {t("delivery.checkout.units.baht")}</strong></div>
-                {deliveryDiscountAmount > 0 ? <div className="receipt-row delivery-promotion-discount-row" id="deliveryPromotionDiscountRow">
+                <div className="receipt-row"><span>{t("delivery.checkout.summary.delivery_fee")}</span><strong><span id="deliveryFeeDisplay">{feeConfirmed ? money(deliveryFee) : "—"}</span>{feeConfirmed ? " "+t("delivery.checkout.units.baht") : ""}</strong></div>
+                <div className="receipt-row delivery-before-discount-total" id="deliveryBeforeDiscountTotalRow"><span>ยอดรวมก่อนส่วนลด</span><strong><span id="deliveryBeforeDiscountTotal">{feeConfirmed ? money(Math.round((subtotal + deliveryFee) * 100) / 100) : "—"}</span>{feeConfirmed ? " "+t("delivery.checkout.units.baht") : ""}</strong></div>
+                {feeConfirmed && deliveryDiscountAmount > 0 ? <div className="receipt-row delivery-promotion-discount-row" id="deliveryPromotionDiscountRow">
                   <span className="delivery-discount-label"><span className="delivery-discount-label-full">{deliveryDiscountLabel}</span><span className="delivery-discount-label-compact">{deliveryDiscountCompactLabel}</span></span><strong>−{money(deliveryDiscountAmount)} {t("delivery.checkout.units.baht")}</strong>
                 </div> : null}
                 {freeShipping.enabled && subtotal > 0 ? <div id="deliveryFreeShippingStatus" className={"delivery-free-shipping-status" + (!freeShippingApplied ? " is-progress" : "")}>{freeShippingApplied ? t("delivery.checkout.promotion.free_shipping_applied", { minimum: money(freeShipping.minimumSubtotal) }) : t("delivery.checkout.promotion.free_shipping_progress", { remaining: money(Math.max(0, freeShipping.minimumSubtotal - subtotal)) })}</div> : null}
@@ -1469,11 +1473,10 @@ export function DeliveryPage() {
       total={total}
       money={money} paymentMethod={paymentMethod}
       paymentEnabled={promptPayEnabled} codEnabled={codEnabled} usesLalamove={usesLalamove}
-      routePending={routeState.pending} routeError={routeState.error}
+      routePending={routeState.pending} routeError={routeState.error} onRetryRoute={()=>setRouteRevision(value=>value+1)}
       paymentLocked={paymentLocked}
       onPaymentMethodChange={method => {
         if (submitting || paymentLocked || !((method === "promptpay" && promptPayEnabled) || (method === "cod" && codEnabled))) return;
-        if (usesLalamove && (method === "cod") !== (paymentMethod === "cod")) setRouteState(current => ({...current,pending:true}));
         setPaymentMethod(method); setPaymentLocked(false); setLockedTotal(null); clearSlip();
       }}
       routeReady={routeReady && !routeState.pending} storeReady={storeAcceptingOrders}
@@ -1482,9 +1485,9 @@ export function DeliveryPage() {
       onRetryQr={()=>setCompanionQrRevision(v=>v+1)}
     />
     <div className="cart-bar">
-      <div><small>{t("delivery.checkout.summary.total_with_delivery")}</small><div style={{ fontSize: 20, fontWeight: 800 }}><span id="cartTotal">{money(total)}</span> {t("delivery.checkout.units.baht")}</div></div>
+      <div><small>{t("delivery.checkout.summary.total_with_delivery")}</small><div style={{ fontSize: 20, fontWeight: 800 }}><span id="cartTotal">{feeConfirmed ? money(total) : "—"}</span>{feeConfirmed ? " "+t("delivery.checkout.units.baht") : ""}</div></div>
       <button className="btn btn-primary" id="submitOrder" type="button" disabled={!tenant || !cart.length || submitting || !storeAcceptingOrders ||
-        slipUploadPhase === "uploading" || !selectedAddressId || !deliveryLocation ||
+        slipUploadPhase === "uploading" || !selectedAddressId || !deliveryLocation || !feeConfirmed ||
         Boolean(addressEditor)} onClick={() => {
           if (submitting || !tenant || !validateRecipientDetails(true)) return;
           if (!paymentLocked) setPaymentMethod("");
