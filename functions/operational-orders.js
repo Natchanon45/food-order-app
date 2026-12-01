@@ -907,7 +907,7 @@ exports.cancelReviewedPaidWalkIn = onCall({ region: REGION, timeoutSeconds: 30 }
 const cashierPolicy=require("./cashier-safe-order-policy");
 const CASHIER_ACTION_ROLES=new Set(["owner","admin","manager","cashier"]);
 
-exports.cashierRecordCashReceipt=onCall({region:REGION,timeoutSeconds:45},async request=>{
+exports.cashierRecordCashReceipt=onCall({region:REGION,timeoutSeconds:45,memory:"256MiB",cpu:"gcf_gen1",maxInstances:2},async request=>{
  const {db,tenantId,uid}=await callerContext(request,CASHIER_ACTION_ROLES);
  const ids=Array.isArray(request.data?.orderIds)?request.data.orderIds:[];
  const orderIds=ids.map(id=>String(id||"").trim());
@@ -937,11 +937,11 @@ exports.cashierRecordCashReceipt=onCall({region:REGION,timeoutSeconds:45},async 
    return {items:orders,alreadyRecorded:true,confirmed:true,total:recorded.total};
   }
   const types=orders.map(row=>String(row.orderType||"").toLowerCase());
-  if(kind==="order"&&(orders.length!==1||types[0]!=="takeaway"))
+  if(kind==="order"&&(orders.length!==1||!(types[0]==="takeaway"||cashierPolicy.isSelfDeliveryCodCash(orders[0]))))
    conflict("CASHIER_SINGLE_CASH_TAKEAWAY_REQUIRED");
   if(kind==="table"&&!types.every(type=>type==="table"))
    conflict("CASHIER_CASH_TABLE_REQUIRED");
-  if(orders.some(row=>!cashierPolicy.isCashOnly(row)))
+  if(orders.some(row=>!cashierPolicy.isCashOnly(row)&&!cashierPolicy.isSelfDeliveryCodCash(row)))
    conflict("CASHIER_CASH_PAYMENT_METHOD_NOT_ELIGIBLE");
   if(orders.some(row=>row.paymentStatus!=="unpaid"&&row.paymentStatus!=="paid"))
    conflict("CASHIER_CASH_PAYMENT_REVIEW_REQUIRED");
@@ -964,14 +964,17 @@ exports.cashierRecordCashReceipt=onCall({region:REGION,timeoutSeconds:45},async 
     conflict("CASHIER_TABLE_PAYMENT_WINDOW_STALE");
   }
   if(!payable.length)conflict("CASHIER_CASH_ALREADY_PAID_OPERATION_UNKNOWN");
+  if(orders.some(row=>row.tenantId!==tenantId))conflict("CASHIER_CASH_TENANT_MISMATCH");
   const totalCents=payable.reduce((sum,row)=>sum+cashierPolicy.moneyCents(row.totalAmount),0);
   if(!Number.isSafeInteger(totalCents)||totalCents<0)conflict("CASHIER_CASH_TOTAL_INVALID");
   const now=new Date().toISOString();
+  const receiptPatches=new Map();
   payable.forEach(row=>{
-   const patch={paymentStatus:"paid",paidAt:now,
+   const patch={paymentStatus:"paid",paidAt:now,paymentReceivedAt:now,cashierCashReceipt:true,cashierCashReceivedAt:now,cashierCashReceivedBy:uid,
     cashierCashConfirmedAt:now,cashierCashConfirmedBy:uid,
     updatedAt:FieldValue.serverTimestamp()};
-   if(row.status==="served")Object.assign(patch,{status:"paid",completedAt:now});
+   if(row.status==="served"||cashierPolicy.isSelfDeliveryCodCash(row)&&row.status==="completed")Object.assign(patch,{status:"paid",completedAt:now});
+   receiptPatches.set(row.id,patch);
    tx.update(ordersCollection.doc(row.id),patch);
   });
   tx.create(auditRef,{
@@ -982,8 +985,7 @@ exports.cashierRecordCashReceipt=onCall({region:REGION,timeoutSeconds:45},async 
    createdAt:FieldValue.serverTimestamp(),
   });
   return {items:orders.map(row=>payable.some(x=>x.id===row.id)?
-    {...row,paymentStatus:"paid",paidAt:now,
-     ...(row.status==="served"?{status:"paid",completedAt:now}:{})}:row),
+    {...row,...receiptPatches.get(row.id),updatedAt:now}:row),
     confirmed:true,alreadyRecorded:false,total:totalCents/100};
  });
 });

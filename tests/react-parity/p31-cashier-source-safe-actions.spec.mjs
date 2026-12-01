@@ -153,3 +153,18 @@ test("P3.1 latest Source JSX rewires cash/pickup/cancel to signed Firebase; prov
  assert.doesNotMatch(page,/patch\.paymentStatus\s*=\s*"paid"/);
  assert.match(backend,/cashierActionAudit/);
 });
+
+test("Source self-delivery COD receipt requires delivered state and actual cashier confirmation; provider COD never qualifies",()=>{
+ const base={orderType:"delivery",deliveryProvider:"self",paymentMethod:"cod",paymentStatus:"unpaid",deliveryCodAuthorized:true,lalamoveCodEnabled:false,totalAmount:355};
+ for(const status of ["served","completed"])assert.equal(policy.canCashierReceiveCash({...base,status}),true);
+ for(const status of ["pending","accepted","cooking","ready","cancelled","paid","delivered"])assert.equal(policy.canCashierReceiveCash({...base,status}),false);
+ for(const patch of [{deliveryProvider:"lalamove"},{deliveryCodAuthorized:false},{paymentStatus:"paid"},{paymentMethod:"promptpay"},{lalamoveOrderId:"abc"},{lalamoveOrderStatus:"COMPLETED"},{lalamoveDispatchReservation:{id:"abc"}},{lalamoveCodEnabled:true},{paymentSlipPath:"proof"},{paymentReference:"ref"},{companionKitchenRelease:{}},{paymentReviewRequired:true},{totalAmount:-1}]){
+  assert.equal(policy.canCashierReceiveCash({...base,status:"served",...patch}),false,JSON.stringify(patch));
+ }
+ const backend=read("functions/operational-orders.js");
+ assert.match(backend,/cashierPolicy.isSelfDeliveryCodCash\(orders\[0\]\)/);
+ assert.match(backend,/cashierCashReceipt:true/);
+ assert.match(backend,/cashierPolicy.canCashierReceiveCash/);
+ const page=read("react-app/src/pages/CashierPage.jsx");
+ assert.match(page,/selfCod&&!\["served","completed"\].includes\(order.status\)/);
+});

@@ -1,7 +1,8 @@
 "use strict";
 // P3.1: conservative server/cashier shared financial transition rules.
 // Bank/LINE/PromptPay matching is never evidence of cash received.
-// COD is disabled until an explicitly authorized bank/driver reconciliation.
+// Source cash receipt permits only authorized self-delivery COD after delivery.
+// Courier COD remains subject to separate reconciliation.
 const RETRYABLE=new Set(["CANCELED","CANCELLED","REJECTED","EXPIRED"]);
 const ATTEMPT=new Set(["placing","confirmation_unknown","placed"]);
 const CLOSED=new Set(["paid","cancelled","completed","delivered","voided","deleted"]);
@@ -36,7 +37,18 @@ function isCashOnly(order={}){
    !["delivery","walkin"].includes(String(order.orderType||"").toLowerCase())&&
    moneyCents(order.totalAmount)!==null;
 }
+function isSelfDeliveryCodCash(order={}){
+ return order.orderType==="delivery"&&order.deliveryProvider==="self"&&
+  order.paymentMethod==="cod"&&order.deliveryCodAuthorized===true&&
+  order.lalamoveCodEnabled!==true&&!hasCourierReservation(order)&&
+  !order.lalamoveOrderId&&!order.lalamoveOrderStatus&&!order.lalamoveDispatchPlacedAt&&
+  !order.lalamoveShareLink&&!order.lalamoveDriverId&&!order.lalamoveDispatchStatus&&
+  !hasPaymentEvidence(order)&&!order.slipCheckStatus&&!order.paymentReference&&
+  !order.paymentQrMode&&moneyCents(order.totalAmount)!==null&&order.totalAmount>0;
+}
 function canCashierReceiveCash(order={}){
+ if(isSelfDeliveryCodCash(order))
+  return order.paymentStatus==="unpaid"&&["served","completed"].includes(order.status);
  if(!isCashOnly(order))return false;
  if(CLOSED.has(String(order.status||"").toLowerCase()))return false;
  if(String(order.paymentStatus||"unpaid")!=="unpaid")return false;
@@ -62,4 +74,4 @@ function canCashierHandlePickup(order={},action=""){
  return action==="call"||action==="handover";
 }
 module.exports={VALID_ID,moneyCents,hasCourierReservation,hasPaymentEvidence,
-  isCashOnly,canCashierReceiveCash,canCashierCancel,canCashierHandlePickup};
+  isCashOnly,isSelfDeliveryCodCash,canCashierReceiveCash,canCashierCancel,canCashierHandlePickup};

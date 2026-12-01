@@ -144,6 +144,7 @@ function activeOrders(orders, tables = []) {
     // pickupStatus and signed completed transition must both hide it.
     if (order.orderType === "takeaway" && order.pickupStatus === "picked_up") return false;
     if (paidTakeawayAwaitingHandover(order)) return true;
+    if (order.orderType==="delivery"&&order.deliveryProvider==="self"&&order.paymentMethod==="cod"&&order.paymentStatus==="unpaid"&&order.status==="completed") return true;
     if (order.status === "completed" || lalamoveDeliveryCompleted(order)) return false;
     if (order.orderType === "walkin") return walkInCashierPending(order, tables);
     if (order.status !== "paid") return true;
@@ -964,15 +965,21 @@ export function CashierPage() {
       } finally { setBusyKey(""); }
       return;
     }
-    // Only physical cash on a single Takeaway is eligible for cashier
-    // confirmation. Delivery, COD, PromptPay, Stripe and notification-first
-    // orders must be verified by their separate trusted provider workflow.
-    if (order.orderType !== "takeaway" ||
-        !["","cash"].includes(String(order.paymentMethod || "").trim().toLowerCase()) ||
+    // Source COD cash receipts require the restaurant's own delivery to
+    // be served/completed. Bank/provider receipts are separate workflows.
+    const selfCod=order.orderType==="delivery"&&order.deliveryProvider==="self"&&
+      order.paymentMethod==="cod"&&order.deliveryCodAuthorized===true;
+    if(selfCod&&!["served","completed"].includes(order.status)){
+      showToast("รายการ COD ร้านจัดส่งเอง ต้องส่งมอบอาหารและรับเงินจริงก่อนยืนยันรับชำระ", "error");
+      return;
+    }
+    const eligibleCounter=order.orderType==="takeaway"&&
+      ["","cash"].includes(String(order.paymentMethod||"").trim().toLowerCase());
+    if ((!eligibleCounter&&!selfCod) ||
         order.paymentStatus !== "unpaid" || order.bankTransferReviewFlow ||
         order.paymentSlipPath || order.slipEvidenceSha256 ||
         order.companionKitchenRelease || order.paymentReviewRequired) {
-      showToast("รายการนี้ยังไม่อยู่ในเงื่อนไขรับเงินสด กรุณาตรวจสอบการชำระเงินผ่านช่องทางเดิม", "error");
+      showToast("วิธีชำระนี้ต้องตรวจสอบผ่านระบบธนาคาร/ผู้ให้บริการ ไม่สามารถบันทึกเป็นเงินสดได้", "error");
       return;
     }
     const ok = await sweetConfirm(t("cashier.payment.confirm_message"), {
@@ -991,7 +998,7 @@ export function CashierPage() {
           result.items[0]?.paymentStatus !== "paid") throw new Error("CASHIER_CASH_READBACK_UNCONFIRMED");
       setOrders(current=>current.map(row=>row.id===order.id?{...row,...result.items[0]}:row));
       cashierCashOperationIds.current.delete(order.id);
-      showToast(t("cashier.toasts.takeaway_payment_saved"));
+      showToast(t(selfCod?"cashier.toasts.payment_saved_waiting_rider":"cashier.toasts.takeaway_payment_saved"));
       printOrder(printWindow,order.id);
     }catch(error){
       closePrintWindow(printWindow);
