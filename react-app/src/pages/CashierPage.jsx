@@ -1,3 +1,4 @@
+import { deliveryStaffVisible } from "@/data/deliveryStaffVisibility.js";
 import "@/ui/react-port-cashier.css";
 import "@/ui/react-port-order-header-compact.css";
 import { CompanionCashierReview } from "@/components/CompanionCashierReview";
@@ -136,6 +137,7 @@ function isWaitingQueuePlaceholder(order) {
 }
 function activeOrders(orders, tables = []) {
   return orders.filter(order => {
+    if (!deliveryStaffVisible(order)) return false;
     if (isWaitingQueuePlaceholder(order) || order.status === "cancelled") return false;
     if (lalamoveCodAwaitingSettlement(order)) return true;
     if (order.status === "delivered" && order.paymentStatus === "paid") return false;

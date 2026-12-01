@@ -8,7 +8,8 @@ const {createHash}=require("node:crypto");
 const qr=require("./payment-companion-qr-policy");
 const err=(code,msg)=>new HttpsError(code,msg);
 const region="asia-southeast1";
-const options={region,timeoutSeconds:45,memory:"256MiB",maxInstances:2,invoker:"public"};
+// Avoid exhausting the shared regional CPU allocation during customer polling.
+const options={region,timeoutSeconds:45,memory:"256MiB",cpu:"gcf_gen1",concurrency:1,maxInstances:2,invoker:"public"};
 const cleanId=id=>typeof id==="string"&&qr.ID.test(id);
 exports.getPublicCompanionQrAvailability=onCall(options,async request=>{
  const tenantId=request.data?.tenantId;

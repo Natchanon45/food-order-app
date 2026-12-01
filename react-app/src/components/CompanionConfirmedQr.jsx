@@ -26,7 +26,7 @@ export function CompanionConfirmedQr({tenant,order,orderId,onReviewStateChange,o
  const [capability,setCapability]=useState("");
  const tenantId=tenant?.id||"";
  useEffect(()=>{
-  let alive=true,timer;
+  let alive=true,timer,failures=0;
   setServer(null);setIssue(false);
   if(!tenantId||!orderId||order?.paymentQrMode!=="confirmed_order_5m")return()=>{alive=false};
   try{const cap=sessionStorage.getItem(capKey(tenantId,orderId))||"";setCapability(validCap(cap)?cap:"");}catch{setCapability("");}
@@ -37,9 +37,9 @@ export function CompanionConfirmedQr({tenant,order,orderId,onReviewStateChange,o
     if(!alive)return;
     if(!["confirmed_order_5m","invalid","resolved","none"].includes(row?.mode)||
       typeof row?.active!=="boolean"||typeof row?.canUploadSlip!=="boolean")throw Error("QR_STATE_UNCONFIRMED");
-    setServer({...row,_clientReceivedAt:Date.now()});setIssue(false);
-   }catch{if(alive){setServer(null);setIssue(true);}}
-   finally{if(alive)timer=window.setTimeout(refresh,document.visibilityState==="visible"?3000:6000);}
+    failures=0;setServer({...row,_clientReceivedAt:Date.now()});setIssue(false);
+   }catch{failures++;if(alive){setServer(null);setIssue(true);}}
+   finally{if(alive)timer=window.setTimeout(refresh,failures?Math.min(30000,3000*2**Math.min(failures,4)):(document.visibilityState==="visible"?3000:6000));}
   };
   void refresh();
   return()=>{alive=false;window.clearTimeout(timer);};
