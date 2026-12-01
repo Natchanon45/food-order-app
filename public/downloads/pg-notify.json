@@ -1,10 +1,10 @@
 {
   "version": "1.0.0",
-  "buildCode": 3,
+  "buildCode": 6,
   "mode": "notification_uat",
-  "path": "/downloads/PG_Notify_V1.0.0_0003.apk",
-  "sha256": "d9523d63ff384908a15b0d24e02c2f2b70a3d7666d33c253555adc175929593b",
-  "sizeBytes": 70466126,
+  "path": "/downloads/PG_Notify_V1.0.0_0006.apk",
+  "sha256": "f475e3af84dcd667b07622cfd4f1d97f59595728807f53bfabaf109e1f487af2",
+  "sizeBytes": 71225047,
   "signing": "development",
   "pushCertified": false,
   "fcmConfigured": true

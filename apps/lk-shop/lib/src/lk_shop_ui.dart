@@ -9,7 +9,7 @@ const lkSoftBlue = Color(0xffedf6fc);
 const lkDarkText = Color(0xff163a2a);
 const lkShopIcon = 'assets/pg_notify_icon.png';
 
-/// PG Notify uses its own full-bleed mark, clipped only by the visible widget.
+/// The shop icon is an original storefront illustration, not a banking logo.
 class LKShopLogo extends StatelessWidget {
   const LKShopLogo({super.key, this.size = 54});
   final double size;

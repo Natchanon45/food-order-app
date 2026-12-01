@@ -147,13 +147,6 @@ public final class MainActivity extends Activity {
         bar.setMinimumHeight(dp(72));
         ImageView logo=new ImageView(this);
         logo.setImageResource(R.drawable.pg_header_icon);
-        logo.setScaleType(ImageView.ScaleType.CENTER_CROP);
-        logo.setOutlineProvider(new android.view.ViewOutlineProvider() {
-            @Override public void getOutline(View view, android.graphics.Outline outline) {
-                outline.setRoundRect(0, 0, view.getWidth(), view.getHeight(), dp(10));
-            }
-        });
-        logo.setClipToOutline(true);
         logo.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
         bar.addView(logo,new LinearLayout.LayoutParams(dp(44),dp(44)));
         LinearLayout names=new LinearLayout(this);
@@ -333,9 +326,9 @@ public final class MainActivity extends Activity {
         setContentView(screenRoot);
         screenRoot.requestApplyInsets();
         LinearLayout intro=card(outer);
-        add(intro,text("PG Connect • PENGUIN UAT",17,Color.rgb(24,67,40),true),8);
-        add(intro,text("ทดสอบเชื่อมต่อบัญชีส่วนกลางหรือร้านค้าด้วยคีย์หรือ QR · คีย์หมดอายุใน 24 ชั่วโมง",13,Color.rgb(75,108,87),false),8);
-        add(intro,text("รุ่นนี้รองรับการอ่าน Notification เงินเข้าและส่งข้อมูลโครงสร้างไปยัง Firebase (Notification UAT)",12,Color.rgb(39,110,55),false),8);
+        add(intro,text("รับแจ้งเงินเข้า • LINE หรือแอปธนาคาร",17,Color.rgb(24,67,40),true),8);
+        add(intro,text("ตั้งค่าเพียง 3 ขั้นตอน • เชื่อมร้าน → เลือกแหล่งเงินเข้า → อนุญาต Android",13,Color.rgb(75,108,87),false),8);
+        add(intro,text("ข้อมูลแจ้งเตือนยังไม่ใช่หลักฐานยืนยันจากธนาคาร และแอปไม่สามารถอนุมัติชำระเงินหรือปลดล็อกออเดอร์ได้",12,Color.rgb(154,97,35),false),8);
         healthLabel=text("",13,Color.rgb(144,85,22),true);
         add(intro,healthLabel,0);
         statusLabel=text("",13,GREEN,true);
@@ -345,7 +338,7 @@ public final class MainActivity extends Activity {
         visible(statusLabel,false);
 
         LinearLayout pairing=card(outer);
-        add(pairing,text("1. เชื่อมต่อบัญชีส่วนกลางหรือร้านค้า",17,Color.rgb(24,67,40),true),9);
+        add(pairing,text("1. เชื่อมต่อร้านค้า",17,Color.rgb(24,67,40),true),9);
         pairingSummary=new LinearLayout(this);
         pairingSummary.setOrientation(LinearLayout.VERTICAL);
         pairingSummary.setPadding(dp(14),dp(12),dp(14),dp(12));
@@ -365,25 +358,25 @@ public final class MainActivity extends Activity {
 
         pairingForm=new LinearLayout(this);
         pairingForm.setOrientation(LinearLayout.VERTICAL);
-        Button scanPairingButton=button("สแกน QR จับคู่",true);
+        Button scanPairingButton=button("สแกน QR จับคู่กับร้านค้า",true);
         add(pairingForm,scanPairingButton,12);
         scanPairingButton.setOnClickListener(v->{
             IntentIntegrator integrator=new IntentIntegrator(this);
             integrator.setDesiredBarcodeFormats(IntentIntegrator.QR_CODE);
             integrator.setCaptureActivity(LKQRScanActivity.class);
-            integrator.setPrompt("สแกน QR จากหน้า Superadmin หรือจัดการร้าน");
+            integrator.setPrompt("สแกน QR ที่สร้างจากหน้า Admin ของร้าน");
             integrator.setBeepEnabled(false);
             integrator.setOrientationLocked(true);
             integrator.initiateScan();
         });
-        add(pairingForm,text("กรอกรหัสที่สร้างจากหน้า Superadmin หรือจัดการร้าน",12,
+        add(pairingForm,text("กรอกรหัสที่สร้างจากหน้า Admin หรือ Super Admin เพียงครั้งเดียว",12,
                 Color.rgb(83,107,92),false),13);
         add(pairingForm,text("URL เซิร์ฟเวอร์",12,GREEN,true),6);
         serverInput=field("https://penguin-food.web.app");
         serverInput.setInputType(android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_VARIATION_URI);
         serverInput.setText(settings.server());serverInput.setEnabled(false);add(pairingForm,serverInput,12);
         add(pairingForm,text("รหัสจับคู่อุปกรณ์ (64 ตัวอักษร)",12,GREEN,true),6);
-        tokenInput=field("วางรหัสจากหน้า Superadmin หรือจัดการร้าน");
+        tokenInput=field("วางรหัสจากหน้า Admin หรือ Super Admin");
         tokenInput.setInputType(android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD);
         add(pairingForm,tokenInput,12);
         saveButton=button("เชื่อมต่อและบันทึกรหัส",true);
@@ -519,12 +512,12 @@ public final class MainActivity extends Activity {
             refreshBankOptions();updateUiState();
         });
         add(sourceCard,sourceEditor,0);
-        add(sourceCard,text("บันทึกแหล่งแจ้งเตือนที่คุณเลือก",
+        add(sourceCard,text("ระบบอ่านเฉพาะ Notification ที่คุณเลือก ไม่อ่านแชทส่วนตัวหรือข้อมูลจากแอปอื่น",
                 11,Color.rgb(96,118,104),false),0);
 
         consentCard=card(outer);
         add(consentCard,text("3. เปิดรับแจ้งเตือนเงินเข้า",17,Color.rgb(24,67,40),true),8);
-        add(consentCard,text("เมื่อระบบรับแจ้งเตือนพร้อมใช้งาน จะต้องอนุญาต Notification Access ก่อนเปิดรับจากแหล่งที่เลือก",
+        add(consentCard,text("Android ต้องอนุญาต Notification Access ก่อน จึงจะรับจาก LINE หรือแอปธนาคารที่เลือกได้",
                 12,Color.rgb(83,107,92),false),10);
         accessLabel=text("",13,Color.rgb(85,110,91),true);
         add(consentCard,accessLabel,10);
@@ -579,7 +572,7 @@ public final class MainActivity extends Activity {
         });
         disconnectButton=button("ยกเลิกการจับคู่บนเซิร์ฟเวอร์",false);
         styleButton(disconnectButton,0xFFFFF3F1,0xFFB9534B,0xFF972C27);
-        add(pairing,disconnectButton,0);
+        add(consentCard,disconnectButton,0);
         disconnectButton.setOnClickListener(v->{
             new AlertDialog.Builder(this)
                 .setTitle("ยกเลิกการจับคู่บนโทรศัพท์?")
@@ -736,11 +729,11 @@ public final class MainActivity extends Activity {
         if(healthLabel==null||settings==null)return;
         boolean ready=false;
         if(settings.token().isEmpty()) {
-            healthLabel.setText("ขั้นตอนถัดไป: สแกน QR หรือกรอกรหัสจับคู่จาก Admin");
+            healthLabel.setText("ขั้นตอนถัดไป: เชื่อมต่อร้านค้า");
         }else if(!settings.sourceConfigured()) {
-            healthLabel.setText("ขั้นตอนถัดไป: เลือกและบันทึก LINE หรือแอปธนาคารที่ต้องการ");
+            healthLabel.setText("ขั้นตอนถัดไป: บันทึก LINE หรือแอปธนาคารที่ต้องการ");
         }else if(!notificationAccessEnabled()) {
-            healthLabel.setText("ยังรับรายการไม่ได้: ต้องเปิด Notification Access ใน Android ก่อน");
+            healthLabel.setText("ยังรับรายการไม่ได้: ต้องเปิด Notification Access ใน Android อีกครั้ง");
         }else if(!settings.enabled()) {
             healthLabel.setText("ขั้นตอนถัดไป: เปิดสวิตช์ 'เปิดรับและส่งแจ้งเตือนเงินเข้า' ในข้อ 3");
         }else{
@@ -762,7 +755,8 @@ public final class MainActivity extends Activity {
     private void updateQueueLabel() {
         if(queueLabel!=null)queueLabel.setText("รายการที่รอส่ง: "+CompanionQueue.count(this)+" รายการ");
         if(accessLabel!=null)accessLabel.setText(notificationAccessEnabled()
-            ?"✓ Notification Access เปิดแล้ว":"! ยังไม่ได้รับสิทธิ์ Notification Access");
+          ?"สิทธิ์ Notification Access: เปิดแล้ว"
+          :"สิทธิ์ Notification Access: ยังไม่เปิด — ต้องอนุญาตก่อน");
         if(diagnosticsLabel!=null)diagnosticsLabel.setText(CompanionDiagnostics.summary(this));
         refreshHealthLabel();
         updateUiState();
@@ -862,7 +856,7 @@ public final class MainActivity extends Activity {
                     advancedOpen=false;
                     sourceEditing=!settings.sourceConfigured();
                     refresh();
-                    showSuccess("เชื่อมต่อ PENGUIN สำเร็จ · เลือกแหล่งแจ้งเตือนได้แล้ว");
+                    showSuccess("เชื่อมต่อร้านค้าสำเร็จ ขั้นต่อไปเลือกแหล่งแจ้งเตือน");
                 }catch(Exception ignored){
                     showError("บันทึกรหัสใน Android Keystore ไม่สำเร็จ ยังไม่ได้เปิดรับแจ้งเตือน");
                 }

@@ -5,7 +5,7 @@ package com.lukkaja.companion;
 final class CompanionLineRecovery {
     private CompanionLineRecovery(){}
     static boolean recent(long now,long posted){
-        return posted>0 && now>=posted-60000L && now-posted<=900000L;
+        return posted>0 && now>=posted-3000L && now-posted<=60000L;
     }
     static boolean eligible(String summaryGroup,String childGroup,String pkg,
                             boolean summary,long now,long posted){

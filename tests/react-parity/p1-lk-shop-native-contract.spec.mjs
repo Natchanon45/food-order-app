@@ -10,7 +10,8 @@ test("native PG Notify is a distinct Target app with unique package and version,
  const gradle=await fs("apps/lk-shop/android/app/build.gradle.kts");
  const xcode=await fs("apps/lk-shop/ios/Runner.xcodeproj/project.pbxproj");
  const manifest=await fs("apps/lk-shop/android/app/src/main/AndroidManifest.xml");
- assert.match(pub,/version: 1\.0\.0\+3/);
+ const release=JSON.parse(await fs("public/downloads/pg-notify.json"));
+ assert.ok(pub.includes("version: "+release.version+"+"+release.buildCode));
  assert.match(gradle,/applicationId = "com\.natchanon45\.penguin\.lkshop"/);
  assert.match(gradle,/namespace = "com\.natchanon45\.penguin\.lkshop"/);
  assert.match(xcode,/PRODUCT_BUNDLE_IDENTIFIER = com\.natchanon45\.penguin\.lkShop;/);

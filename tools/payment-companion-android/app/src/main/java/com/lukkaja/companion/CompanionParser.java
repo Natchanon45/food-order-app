@@ -75,27 +75,17 @@ final class CompanionParser {
     return "line".equals(mode)?LINE_BANK_LABELS:BANK_LABELS;
  }
  static boolean lineTitleMatches(String bank, String title) {
-    if(title==null || title.length()>150)return false;
-    String raw=title.replace('\u200B',' ').replace('\u00A0',' ').trim();
-    if(raw.isEmpty())return false;
-    String sender=raw.replaceAll("\\s+"," ").toLowerCase(Locale.ROOT);
-    // Strip unread count badges: "(4)", "[4]", "(4 unread)", "(4 ข้อความ)", etc. at prefix or suffix
-    sender=sender.replaceAll("^\\s*[\\(\\[]\\s*\\d+\\s*(?:ข้อความ|unread|new)?\\s*[\\)\\]]\\s*","");
-    sender=sender.replaceAll("\\s*[\\(\\[]\\s*\\d+\\s*(?:ข้อความ|unread|new)?\\s*[\\)\\]]\\s*$","");
-    // Strip verified symbols / common emojis
-    sender=sender.replaceAll("[\\u2700-\\u27BF\\uE000-\\uF8FF\\uD83C-\\uDBFF\\uDC00-\\uDFFF]+","").trim();
-
+    if(title==null || title.length()>100)return false;
+    String sender=title.trim().replaceAll("\\s+"," ").toLowerCase(Locale.ROOT);
     for(int i=0;i<LINE_BANK_CODES.length;i++){
       if(!LINE_BANK_CODES[i].equals(bank))continue;
       String expected=LINE_TITLES[i].toLowerCase(Locale.ROOT);
       if(sender.equals(expected))return true;
-      // Allow colon/dash prefix if whole notification string starts with service name: e.g. "SCB Connect: ..."
-      if(sender.startsWith(expected+":") || sender.startsWith(expected+" :") || sender.startsWith(expected+" -"))return true;
       // Official full service names on some Android LINE versions.
       if("kbank".equals(bank) && sender.equals("line kbank live"))return true;
       if("krungsri".equals(bank) && sender.equals("line krungsri simple"))return true;
       // The LINE BK notification sender may omit the suffix.
-      if("linebk".equals(bank) && (sender.equals("line bk") || sender.equals("linebk")))return true;
+      if("linebk".equals(bank) && sender.equals("line bk"))return true;
       // BAAC Connect alerts originate in the BAAC Family service.
       if("baac".equals(bank) && sender.equals("baac connect"))return true;
       return false;
@@ -109,14 +99,8 @@ final class CompanionParser {
  // text, because that could forward private or unrelated LINE messages.
  static String matchingLineSender(String bank,String... candidates) {
    if(candidates==null)return "";
-   for(String candidate:candidates){
-     if(lineTitleMatches(bank,candidate)){
-       for(int i=0;i<LINE_BANK_CODES.length;i++){
-         if(LINE_BANK_CODES[i].equals(bank))return LINE_TITLES[i];
-       }
-       return candidate.trim().replaceAll("\\s+"," ");
-     }
-   }
+   for(String candidate:candidates)
+     if(lineTitleMatches(bank,candidate))return candidate.trim().replaceAll("\\s+"," ");
    return "";
  }
  static final Pattern AMOUNT = Pattern.compile("(?:รายการเงินเข้า|เงินเข้า|รับเงิน|ยอดเงินเข้า|ได้รับเงิน|รับโอน|โอนเข้า)\\s*[:：]?\\s*\\+?\\s*([0-9,]+\\.[0-9]{2})\\s*(?:บาท|THB)?", Pattern.CASE_INSENSITIVE);
@@ -242,10 +226,7 @@ final class CompanionParser {
     if("line".equals(mode)){
       if(!LINE_PACKAGE.equals(pkg)||!lineTitleMatches(bank,title))return null;
     }else if(!bankPackage(bank,customPackage).equals(pkg)||pkg.isEmpty())return null;
-    // Reject sensitive or outgoing content in both title and body before
-    // parsing. A malformed explicit timestamp is not a missing timestamp.
-    if(OUTGOING.matcher(title).find()||OTP.matcher(title).find()
-        ||OUTGOING.matcher(body).find()||OTP.matcher(body).find())return null;
+    if(OUTGOING.matcher(title).find()||OTP.matcher(title).find()||OUTGOING.matcher(body).find()||OTP.matcher(body).find())return null;
     boolean explicitlyIncoming=EXPLICIT_IN.matcher(body).find();
     Matcher a=AMOUNT.matcher(body);
     Matcher a2=AMOUNT_BEFORE.matcher(body);
