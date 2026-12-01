@@ -1,18 +1,6 @@
-import {useEffect,useState} from "react";
+import {useAndroidDownload} from "./AndroidAppDownload";
 
-export function usePGNotifyDownload(){
- const [apk,setApk]=useState(null);
- useEffect(()=>{
-  let active=true;
-  fetch("/downloads/pg-notify.json",{cache:"no-store"}).then(async r=>{
-   if(!r.ok)throw Error("APK_MANIFEST_UNAVAILABLE");
-   const m=await r.json();
-   if(active&&m?.mode==="notification_uat"&&/^\/downloads\/PG_Notify_V\d+\.\d+\.\d+_\d{4}\.apk$/.test(m.path)&&/^[a-f0-9]{64}$/.test(m.sha256))setApk(m);
-  }).catch(()=>{});
-  return()=>{active=false;};
- },[]);
- return apk;
-}
+export function usePGNotifyDownload(){return useAndroidDownload("notify");}
 export function PublicAppDownloads() {
   const apk=usePGNotifyDownload();
   return (

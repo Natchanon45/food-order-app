@@ -1,3 +1,4 @@
+import {AndroidAppDownload} from "./AndroidAppDownload";
 import {PlatformCompanionPairing} from "./PlatformCompanionPairing";
 import {useCallback,useEffect,useRef,useState} from "react";
 import {httpsCallable} from "firebase/functions";
@@ -169,14 +170,7 @@ export function PaymentCompanionPairingCard({isOwner=false,canPair=isOwner,Setti
 
    {data.enabled&&<>
    <section className="payment-companion-panel"><div className="payment-companion-section-heading"><div className="payment-companion-section-title"><i className="bi bi-phone" aria-hidden="true"/><div><strong>อุปกรณ์ที่เชื่อมต่อ</strong><small>จัดการอุปกรณ์และรหัสสำหรับรับแจ้งเงินเข้า</small></div></div><span className="payment-companion-count">{active}/3 อุปกรณ์</span></div>
-    <div className="payment-companion-download">
-     <span className="payment-companion-download-icon" aria-hidden="true"><i className="bi bi-android2"/></span>
-     <div className="payment-companion-download-copy"><strong>ติดตั้งแอป PG Connect</strong>
-      <small>ดาวน์โหลดแอป แล้วนำเฉพาะรหัสที่สร้างจากเว็บไปกรอก</small>
-      <small className="payment-companion-download-warning">การรับแจ้งเงินเข้าของร้านยังจำกัดเฉพาะ Pilot</small>
-     </div>
-     <button type="button" className="btn btn-primary payment-companion-download-btn" disabled><i className="bi bi-download" aria-hidden="true"/> ดาวน์โหลด Android APK</button>
-    </div>
+    <AndroidAppDownload kind="connect"/>
     <div className="payment-companion-form"><div className="payment-companion-form-controls"><DynamicField id="paymentCompanionLabel" label="ชื่ออุปกรณ์" value={label} className="payment-companion-dynamic-field" description="ตั้งชื่อเพื่อแยกอุปกรณ์ เช่น Android ร้านค้า (รหัสจับคู่จะแสดงเพียงครั้งเดียว)"><input id="paymentCompanionLabel" className="input" value={label} maxLength={100} onChange={e=>setLabel(e.target.value)} disabled={busy||!data.enabled}/></DynamicField><button className="btn btn-primary payment-companion-primary-button" type="button" disabled={busy||!data.enabled||active>=3||!label.trim()} onClick={pair}><i className="bi bi-key" aria-hidden="true"/> สร้างรหัสจับคู่</button></div></div>
     {token&&<div className="payment-companion-token"><strong>รหัสจับคู่ (แสดงครั้งเดียว)</strong><small>Server: https://penguin-food.web.app</small><div className="payment-companion-token-controls"><input className="input" aria-label="รหัสจับคู่" readOnly type={visible?"text":"password"} value={token}/><button className="btn btn-sm" type="button" onClick={()=>setVisible(v=>!v)}>{visible?"ซ่อน":"แสดง"}</button><button className="btn btn-sm" type="button" onClick={async()=>{try{await navigator.clipboard.writeText(token);notify("คัดลอกรหัสแล้ว");}catch{notify("คัดลอกไม่สำเร็จ","error");}}}>คัดลอก</button><button className="btn btn-sm" type="button" onClick={()=>{setToken("");setVisible(false);}}>ปิด</button></div></div>}
 

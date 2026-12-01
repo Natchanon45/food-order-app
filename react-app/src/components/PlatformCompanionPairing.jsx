@@ -1,3 +1,4 @@
+import {useAndroidDownload} from "./AndroidAppDownload";
 import {DynamicField} from "./DynamicField";
 import "@/ui/platform-collection.css";
 import {useCallback,useEffect,useState} from "react";
@@ -19,7 +20,7 @@ export function PlatformCompanionPairing({onDevicesChange,onNoticesChange,scope=
  const [receiver,setReceiver]=useState(null);
  const [autoKitchenAvailable,setAutoKitchenAvailable]=useState(false);
 
- const [apk,setApk]=useState(null);
+ const apk=useAndroidDownload("connect");
  const [expiresAt,setExpiresAt]=useState("");
  const [loading,setLoading]=useState(true);
  const [busy,setBusy]=useState(false);
@@ -64,14 +65,6 @@ export function PlatformCompanionPairing({onDevicesChange,onNoticesChange,scope=
   document.addEventListener("visibilitychange",onVisible);
   return()=>{window.clearTimeout(timer);document.removeEventListener("visibilitychange",onVisible);};
  },[waitingForPairing,busy,loading,refresh]);
- useEffect(()=>{async function loadApk(){
-   // A published APK requires an actual versioned release manifest, never a guessed URL.
-   try{
-    const response=await fetch("/downloads/pg-connect.json",{cache:"no-store"});
-    const manifest=await response.json();
-    setApk(response.ok&&(manifest?.mode==="pairing_only"||manifest?.mode==="notification_uat")&&/^\/downloads\/PG_Connect_V\d+\.\d+\.\d+_\d{4}\.apk$/.test(manifest.path)&&/^[a-f0-9]{64}$/.test(manifest.sha256)?manifest:null);
-   }catch{setApk(null);}
- }void loadApk();},[]);
  useEffect(()=>{
   if(!token||!expiresAt)return undefined;
   const remaining=Date.parse(expiresAt)-Date.now();
@@ -250,6 +243,7 @@ export function PlatformCompanionPairing({onDevicesChange,onNoticesChange,scope=
        <div className="payment-companion-download-copy">
         <strong>ติดตั้งแอป PG Connect</strong>
         <small>ดาวน์โหลดแอป แล้วนำเฉพาะรหัสที่สร้างจากเว็บไปกรอก แอปกำหนดเซิร์ฟเวอร์ไว้แล้ว</small>
+        {apk?<small>Version {apk.version} · Build {String(apk.buildCode).padStart(4,"0")}</small>:null}
         {apk?.mode==="notification_uat"?<small className="payment-companion-download-warning" style={{color:"#0b5735"}}>
          รุ่นทดสอบ Notification UAT · อ่านแจ้งเตือนเงินเข้าและส่งข้อมูลไปยัง Firebase
         </small>:apk?.mode==="pairing_only"?<small className="payment-companion-download-warning">
@@ -315,7 +309,7 @@ export function PlatformCompanionPairing({onDevicesChange,onNoticesChange,scope=
   {receiver&&!receiver.confirmed?receiverControls:null}
   <div className="platform-companion-install">
    {apk?<a className="btn btn-sm" href={apk.path} download={apk.path.split("/").pop()}>
-    <i className="bi bi-download" aria-hidden="true"/> ดาวน์โหลด PG Connect</a>:
+    <i className="bi bi-download" aria-hidden="true"/> ดาวน์โหลด PG Connect · Build {String(apk.buildCode).padStart(4,"0")}</a>:
     <span className="platform-companion-muted">ยังไม่มีไฟล์ APK หรือยังไม่เปิดใช้งานระบบจับคู่</span>}
    <label htmlFor="platformCompanionDeviceLabel">ชื่ออุปกรณ์
     <input className="input" id="platformCompanionDeviceLabel" maxLength={100} value={label}

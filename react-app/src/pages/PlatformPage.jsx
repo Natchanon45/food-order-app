@@ -1,3 +1,4 @@
+import {AndroidAppDownloads} from "@/components/AndroidAppDownload";
 import { BankalertStripePlatformSettings } from "@/components/BankalertStripePlatformSettings";
 import { useEffect, useRef, useState } from "react";
 import { PlatformCardAccordionHeader } from "@/components/PlatformCardAccordionHeader";
@@ -660,6 +661,10 @@ export function PlatformPage() {
           <Link className="card nav-card" to="/platform/pricing"><i className="bi bi-credit-card app-icon" aria-hidden="true"></i><strong>ช่องทางรับเงิน</strong><small>Stripe, โอนเงิน และเพดาน Delivery</small></Link>
           {/* Hybrid invoice review route and its existing data are retained; the Platform launch card is temporarily hidden. */}
         </section>
+
+        <ControlCard titleId="platformAndroidDownloadsTitle" icon="bi bi-android2" title="ดาวน์โหลดแอป Android" description="PG Connect และ PG Notify" badge="Android">
+          <AndroidAppDownloads />
+        </ControlCard>
 
         <div id="platformStripeSettings"><BankalertStripePlatformSettings /></div>
 

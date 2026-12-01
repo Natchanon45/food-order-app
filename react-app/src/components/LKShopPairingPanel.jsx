@@ -1,3 +1,4 @@
+import {AndroidAppDownload} from "./AndroidAppDownload";
 import {useCallback,useEffect,useState} from "react";
 import {httpsCallable} from "firebase/functions";
 import {functions} from "@/firebase/client";
@@ -191,6 +192,7 @@ export function LKShopPairingPanel({scope="tenant",embedded=false,notify,initial
     <div role="note" style={{padding:10,background:"#f6f8f7",color:"#53685b",fontSize:12,borderRadius:10,lineHeight:1.6,marginBottom:12}}>
       ระบบแจ้งเตือนผ่าน PG Notify จะเปิดใช้คู่ขนานกับ Telegram ระหว่างทดสอบ ไม่ยกเลิกช่องทางเดิมจนยืนยันว่า Push ส่งถึงอุปกรณ์ครบทุกบทบาท
     </div>
+    <AndroidAppDownload kind="notify"/>
     {error&&<p role="alert" className="lk-shop-error">{error}</p>}
     {loading?<p role="status">กำลังอ่านรายการอุปกรณ์…</p>:disabled?<div role="status" style={{padding:12,color:"#935b10",background:"#fff5e5",borderRadius:10}}>
       เซิร์ฟเวอร์นี้ยังไม่ได้เปิดใช้ PG Notify หรือยังไม่อัปเดตโครงสร้างฐานข้อมูล</div>:<>
