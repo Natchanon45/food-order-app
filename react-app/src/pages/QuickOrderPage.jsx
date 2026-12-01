@@ -1094,10 +1094,15 @@ export function QuickOrderPage() {
         </div>
       </main>
 
-      <dialog ref={paymentDialogRef} className="quick-electronic-dialog" onCancel={e=>e.preventDefault()} aria-label="การชำระเงินหน้าร้าน">
-        {lockedPayment&&<>
-          <QuickOrderPaymentPanel payment={lockedPayment} error={electronic.error} money={money}/>
-          <div className="quick-electronic-dialog-actions">
+      <dialog ref={paymentDialogRef} className="quick-electronic-dialog" data-app-modal="standard" onCancel={e=>e.preventDefault()} aria-labelledby="quickElectronicTitle">
+        {lockedPayment&&<div className="quick-electronic-dialog-frame" data-app-modal-frame="true">
+          <header className="quick-electronic-dialog-head" data-app-modal-header="true">
+            <div className="quick-electronic-dialog-heading"><i className="bi bi-credit-card" aria-hidden="true"/><div><h2 id="quickElectronicTitle">การชำระเงินหน้าร้าน</h2><p>{lockedPayment.method==="stripe_connect"?"Stripe PromptPay / บัตร (Sandbox)":"QR PromptPay"}</p></div></div>
+          </header>
+          <div className="quick-electronic-dialog-body" data-app-modal-body="true">
+            <QuickOrderPaymentPanel payment={lockedPayment} error={electronic.error} money={money}/>
+          </div>
+          <footer className="quick-electronic-dialog-actions" data-app-modal-footer="true">
             {lockedPayment.terminalVerified?<>
               {lockedPayment.state==="paid"&&<button className="btn" type="button" onClick={printElectronicReceipt} disabled={electronicBusy}><i className="bi bi-printer" aria-hidden="true"/> พิมพ์ใบเสร็จ</button>}
               <button className="btn btn-primary" type="button" disabled={electronicBusy} onClick={()=>electronicAction("acknowledge")}>{lockedPayment.state==="paid"?"บิลใหม่":"กลับไปแก้ไขรายการ"}</button>
@@ -1110,8 +1115,8 @@ export function QuickOrderPage() {
                 if(await sweetConfirm("ยืนยันว่าได้ตรวจสอบยอดเงินเข้าบัญชีธนาคารร้านค้าจริงแล้ว "+money(lockedPayment.amount)+" บาท",{title:"ยืนยันรับเงิน",type:"warning",portalTarget:paymentDialogRef.current}))await electronicAction("confirmBankReceipt",{confirmation:"checked_actual_store_bank_account",amountSatang:Math.round(lockedPayment.amount*100)});
               }}>ยืนยันรับเงิน</button>}
             </>}
-          </div>
-        </>}
+          </footer>
+        </div>}
       </dialog>
 
       <dialog className="quick-held-dialog" id="quickHeldBillsDialog" ref={heldDialogRef} onClose={() => setHeldOpen(false)}>

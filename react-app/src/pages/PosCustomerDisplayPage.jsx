@@ -168,7 +168,7 @@ export function PosCustomerDisplayPage() {
         </div>
       </header>
 
-      <main className={"display-main" + (lockedPayment ? " display-main--electronic" : "")}>
+      <main className={"display-main" + (lockedPayment ? " display-main--electronic"+(lockedPayment.method==="stripe_connect"?" display-main--stripe":"") : "")}>
         <section className="welcome-card">
           <div><div className="customer-label">{t("pos_customer_display.customer.label")}</div><div id="customerName" className="customer-name">{snapshot?.customerDisplayName || snapshot?.customerName || t("pos_customer_display.customer.walk_in")}</div><div id="customerPhone" className="customer-phone">{snapshot?.customerDisplayPhone || ""}</div></div>
           <div className="promo-box">{t("pos_customer_display.customer.notice")}</div>
@@ -177,7 +177,7 @@ export function PosCustomerDisplayPage() {
         <section className="cart-card">
           <div className="cart-head"><h1>{t("pos_customer_display.cart.title")}</h1><span id="cartCount" className="cart-count">{t("pos_customer_display.cart.count", { count: formatNumber(totalQuantity) })}</span></div>
           <div id="cartList" className="cart-list">
-            {items.length ? items.map((item, index) => <article className="cart-item" key={item.id || index}><div><strong>{item.name}</strong><small>{item.meta || ""} • {t("pos_customer_display.cart.quantity", { quantity: formatNumber(Number(item.qty || 0)) })}</small></div><div className="cart-item-total">{money(item.total, formatNumber)}</div></article>) : <div className="cart-empty">{t("pos_customer_display.cart.empty")}</div>}
+            {items.length ? items.map((item, index) => <article className="cart-item" key={item.id || index}><div><strong>{item.name}</strong><small>{item.meta || (lockedPayment&&Number(item.qty)>0?money(Number(item.total)/Number(item.qty),formatNumber)+" บาท":"")}{item.meta||(lockedPayment&&Number(item.qty)>0)?" • ":""}{t("pos_customer_display.cart.quantity", { quantity: formatNumber(Number(item.qty || 0)) })}</small></div><div className="cart-item-total">{money(item.total, formatNumber)}</div></article>) : <div className="cart-empty">{t("pos_customer_display.cart.empty")}</div>}
           </div>
         </section>
 

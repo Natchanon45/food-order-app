@@ -111,3 +111,111 @@
     width: min(100%,clamp(180px,calc(100dvh - 580px),280px));
   }
 }
+
+/* Payment modal: standard header/body/footer, locked until reconciliation.
+   The QR is in the scrollable body; the actions remain in the footer. */
+.quick-electronic-dialog[data-app-modal="standard"] {
+  --app-modal-width: 520px;
+  box-sizing: border-box;
+  width: min(94vw,520px) !important;
+  max-height: min(92dvh,780px) !important;
+  padding: 0 !important;
+  overflow: hidden !important;
+}
+.quick-electronic-dialog-frame {
+  display: flex;
+  flex-direction: column;
+  max-height: min(92dvh,780px);
+  min-height: 0;
+}
+.quick-electronic-dialog-head {
+  flex: 0 0 auto;
+  border-bottom: 1px solid #dce9df;
+  padding: 14px 18px;
+}
+.quick-electronic-dialog-heading {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  text-align: left;
+}
+.quick-electronic-dialog-heading > i {
+  display: grid;
+  place-items: center;
+  flex: 0 0 42px;
+  height: 42px;
+  border-radius: 12px;
+  font-size: 22px;
+  color: #0d7540;
+  background: #e8f5ed;
+}
+.quick-electronic-dialog-heading h2 { font-size: 19px; margin: 0; line-height: 1.3; }
+.quick-electronic-dialog-heading p { font-size: 12px; margin: 2px 0 0; color: #51705e; }
+.quick-electronic-dialog-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 14px 18px;
+}
+.quick-electronic-dialog .quick-electronic-dialog-actions {
+  flex: 0 0 auto;
+  margin: 0;
+  padding: 12px 18px;
+  border-top: 1px solid #dce9df;
+  background: #fff;
+}
+.quick-electronic-dialog .quick-electronic-dialog-actions .btn { min-height: 42px; }
+.quick-electronic-dialog .quick-electronic-bill {
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  padding: 9px 12px;
+  justify-items: start;
+}
+.quick-electronic-dialog .quick-electronic-stripe img {
+  width: min(100%,clamp(180px,32dvh,300px));
+}
+.quick-electronic-dialog .quick-electronic-payment { max-width: none; }
+
+/* Customer view: keep the receipt summary, show one prominent payable
+   total, then give the QR card the full width of the payment column. */
+.display-main--stripe .quick-electronic-payment--customer {
+  max-width: none !important;
+}
+.display-main--stripe .quick-electronic-bill {
+  display: flex;
+  justify-content: center;
+  background: transparent;
+  border: 0;
+  padding: 3px 6px;
+  min-height: 0;
+}
+.display-main--stripe .quick-electronic-bill span { font-size: 13px; font-weight: 500; }
+.display-main--stripe .quick-electronic-countdown { padding: 7px 12px; }
+.display-main--stripe .quick-electronic-stripe-head {
+  font-size: 23px;
+  padding: 7px;
+}
+@media (min-width:1100px) {
+  .pos-customer-display-page .display-main--stripe .welcome-card {
+    grid-template-columns: minmax(0,1fr) minmax(0,1.3fr) !important;
+    grid-template-rows: auto !important;
+    align-items: center !important;
+    padding: 10px 14px !important;
+    gap: 10px !important;
+  }
+  .pos-customer-display-page .display-main--stripe .promo-box {
+    font-size: 12px !important;
+    align-self: center !important;
+    line-height: 1.3;
+  }
+  .pos-customer-display-page .display-main--stripe .total-summary .total-row { padding-block: 0; }
+  .pos-customer-display-page .display-main--stripe .grand-row strong {
+    font-size: clamp(25px,3.5dvh,40px) !important;
+  }
+  .pos-customer-display-page .display-main--stripe .quick-electronic-stripe img {
+    width: min(100%,clamp(180px,calc(100dvh - 555px),360px));
+  }
+  .pos-customer-display-page .display-main--stripe .display-thanks {
+    margin-top: auto;
+  }
+}

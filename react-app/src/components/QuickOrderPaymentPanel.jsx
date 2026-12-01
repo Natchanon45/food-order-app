@@ -22,8 +22,8 @@ export function QuickOrderPaymentPanel({payment,error="",money,customer=false}){
  },[payable,payment?.method,payment?.recipientId,payment?.amount]);
  if(!payment)return null;
  const amount=money(payment.amount)+" บาท",state=payment.state;
- return <section className="quick-electronic-payment" aria-live="polite">
-  <div className="quick-electronic-bill"><span>เลขที่บิล {payment.billNo}</span><strong>{amount}</strong></div>
+ return <section className={"quick-electronic-payment"+(customer?" quick-electronic-payment--customer":"")} aria-live="polite">
+  <div className="quick-electronic-bill"><span>เลขที่บิล {payment.billNo}</span>{!(customer&&payment.method==="stripe_connect")&&<strong>{amount}</strong>}</div>
   {payment.terminalVerified&&state==="paid"?<div className="quick-electronic-confirmed"><i className="bi bi-check-circle-fill" aria-hidden="true"/><strong>ชำระเงินสำเร็จ</strong></div>:
    payment.terminalVerified? <div className="quick-electronic-review">รายการชำระถูกปิดแล้ว</div>:
    error?<div className="quick-electronic-review" role="status">ไม่สามารถตรวจสอบสถานะล่าสุดได้ กรุณาอย่าชำระเงินซ้ำ</div>:
