@@ -125,11 +125,13 @@ test("Quick Order reuses Delivery Thai QR artwork; amount changes and paid state
    await page.setViewportSize({width,height});
    const r=await page.evaluate(()=>{
     const rect=s=>document.querySelector(s).getBoundingClientRect();
-    const c=rect(".display-main .total-card"),q=rect("#paymentQrImage"),t=rect(".display-thanks");
-    return {cardTop:c.top,cardBottom:c.bottom,qrTop:q.top,qrBottom:q.bottom,qrWidth:q.width,qrHeight:q.height,thanksBottom:t.bottom,scroll:document.querySelector(".display-main .total-card").scrollHeight-document.querySelector(".display-main .total-card").clientHeight};
+    const c=rect(".display-main .total-card"),q=rect("#paymentQrImage"),t=rect(".display-thanks"),p=rect("#paymentQrPanel"),sum=rect(".total-summary");
+    return {panelTop:p.top,panelBottom:p.bottom,summaryBottom:sum.bottom,thanksTop:t.top,cardTop:c.top,cardBottom:c.bottom,qrTop:q.top,qrBottom:q.bottom,qrWidth:q.width,qrHeight:q.height,thanksBottom:t.bottom,scroll:document.querySelector(".display-main .total-card").scrollHeight-document.querySelector(".display-main .total-card").clientHeight};
    });
    assert.ok(r.qrWidth>=220&&Math.abs(r.qrHeight/r.qrWidth-466/440)<.02&&r.qrTop>=r.cardTop&&r.qrBottom<=r.cardBottom&&r.thanksBottom<=r.cardBottom+1&&r.thanksBottom<=height&&r.cardBottom-r.thanksBottom<=16,JSON.stringify({width,height,...r}));
-   console.log("PromptPay fit",width,height,r.qrWidth,r.scroll);
+   assert.ok(r.scroll<=1 && r.qrTop>=r.panelTop-1 && r.qrBottom<=r.panelBottom+1 && Math.abs((r.qrTop-r.panelTop)-(r.panelBottom-r.qrBottom))<=3,JSON.stringify({width,height,...r}));
+   assert.ok(r.panelTop-r.summaryBottom<=16 && r.thanksTop-r.panelBottom<=16,JSON.stringify({width,height,...r}));
+   console.log("PromptPay fit",width,height,r.qrWidth,r.scroll,"centered");
   }
   await page.evaluate(()=>{
    const root=document.querySelector("#root"),card=root.querySelector("#total-card-test");

@@ -72,8 +72,23 @@
   .pos-customer-display-page .display-main--quick-order:has(#paymentQrPanel:not([hidden]) [data-thai-payment-qr]) .customer-name {
     font-size: clamp(16px,2.25dvh,24px) !important;
   }
+  /* Allocate the remaining height to the complete QR artwork, rather than
+     estimating its size from the viewport. Keep the summary and footer fixed. */
+  .pos-customer-display-page .display-main--quick-order #paymentQrPanel:not([hidden]):has([data-thai-payment-qr]) {
+    flex: 1 1 0 !important;
+    min-height: 234px !important;
+    justify-content: center !important;
+    container-type: size;
+  }
   .pos-customer-display-page .display-main--quick-order #paymentQrPanel:not([hidden]) .lk-thai-payment-qr {
+    flex: 0 0 auto;
     width: min(100%,clamp(220px,calc((100dvh - 420px) * .9),440px)) !important;
+  }
+  @supports (width: 1cqh) {
+    .pos-customer-display-page .display-main--quick-order #paymentQrPanel:not([hidden]) .lk-thai-payment-qr {
+      width: min(100%,520px,max(220px,calc(94cqh - 8px))) !important;
+      max-width: 520px;
+    }
   }
   .pos-customer-display-page .display-main--quick-order:has(#paymentQrPanel:not([hidden]) [data-thai-payment-qr]) .display-thanks {
     flex: 0 0 auto;
