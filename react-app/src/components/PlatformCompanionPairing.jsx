@@ -17,6 +17,7 @@ export function PlatformCompanionPairing({onDevicesChange,onNoticesChange,scope=
  const [devices,setDevices]=useState([]);
  const [notices,setNotices]=useState([]);
  const [receiver,setReceiver]=useState(null);
+ const [autoKitchenAvailable,setAutoKitchenAvailable]=useState(false);
 
  const [apk,setApk]=useState(null);
  const [expiresAt,setExpiresAt]=useState("");
@@ -40,6 +41,7 @@ export function PlatformCompanionPairing({onDevicesChange,onNoticesChange,scope=
    const list=Array.isArray(data.notices)?data.notices:[];
    setNotices(list);
    setReceiver(data.receiver||null);
+   setAutoKitchenAvailable(data.autoKitchenAvailable===true);
    onDevicesChange?.(data.devices.filter(d=>d.enabled).length);
    onNoticesChange?.(list.length);
    setReady(true);setError("");
@@ -119,7 +121,7 @@ export function PlatformCompanionPairing({onDevicesChange,onNoticesChange,scope=
 
  const confirmReceiver=async confirmed=>{
   if(busy||loading||!ready||confirmed&&!receiver?.ready)return;
-  const accept=await sweetConfirm(confirmed?"ยืนยันบัญชีรับเงินนี้สำหรับเตรียมเชื่อมต่อ PG Connect? ยังไม่เปิดอ่านแจ้งเตือนหรืออนุมัติการชำระ":"ยกเลิกการยืนยันบัญชีรับเงินสำหรับ PG Connect?",{title:"ยืนยันบัญชีรับเงิน",confirmText:confirmed?"ยืนยัน":"ยกเลิกการยืนยัน",cancelText:"กลับ",type:"warning"});
+  const accept=await sweetConfirm(confirmed?(merchant&&autoKitchenAvailable?"ยืนยันบัญชีรับเงินนี้เพื่อจับคู่แจ้งเงินเข้าและส่งเข้าครัวเบื้องต้นโดยอัตโนมัติ? ร้านยังต้องตรวจสอบและยืนยันรับเงินจริงก่อนเรียกรถ":"ยืนยันบัญชีรับเงินนี้สำหรับเตรียมเชื่อมต่อ PG Connect? ยังไม่เปิดอ่านแจ้งเตือนหรืออนุมัติการชำระ"):"ยกเลิกการยืนยันบัญชีรับเงินสำหรับ PG Connect?",{title:"ยืนยันบัญชีรับเงิน",confirmText:confirmed?"ยืนยัน":"ยกเลิกการยืนยัน",cancelText:"กลับ",type:"warning"});
   if(!accept)return;
   setBusy(true);setError("");
   try{
@@ -159,13 +161,13 @@ export function PlatformCompanionPairing({onDevicesChange,onNoticesChange,scope=
        <div className="payment-companion-section-title">
         <i className="bi bi-bank" aria-hidden="true"/>
         <div><strong>บัญชีรับเงินและการปล่อยครัวอัตโนมัติ</strong>
-         <small>ข้อมูลบัญชีรับเงินจากการตั้งค่าร้าน · ยังไม่เปิดรับแจ้งเงินเข้า</small></div>
+         <small>ข้อมูลบัญชีรับเงินจากการตั้งค่าร้าน · {autoKitchenAvailable?"รองรับการจับคู่แจ้งเงินเข้า":"ยังไม่เปิดจับคู่อัตโนมัติ"}</small></div>
        </div>
        <span className="payment-companion-count">{merchantReceiver.enabled?"ยืนยันบัญชีแล้ว":"ยังไม่ยืนยันบัญชี"}</span>
       </div>
       <p className="payment-companion-footnote" role="status">
        <i className="bi bi-shield-exclamation" aria-hidden="true"/>
-       การยืนยันบัญชีนี้ยังไม่เปิดรับแจ้งเงินเข้า ไม่ยืนยันการชำระ และไม่ปล่อยครัวอัตโนมัติ
+       {autoKitchenAvailable?"เมื่อยืนยันบัญชีแล้ว ระบบจะจับคู่แจ้งเงินเข้าเพื่อส่งเข้าครัวเบื้องต้น ไม่ถือเป็นการยืนยันชำระเงิน และยังเรียกรถไม่ได้":"การยืนยันบัญชีนี้ยังไม่ยืนยันการชำระ และไม่ปล่อยครัวอัตโนมัติ"}
       </p>
       <section className="payment-companion-bank-receiver-card" data-companion-bank-receiver
        aria-labelledby="paymentCompanionReceiverTitle">
@@ -233,7 +235,7 @@ export function PlatformCompanionPairing({onDevicesChange,onNoticesChange,scope=
 
        <div className={"payment-companion-receiver-feedback"+(merchantReceiver.requiresReconfirmation?" is-warning":merchantReceiver.enabled?" is-success":" is-neutral")} role="status" aria-live="polite">
         <i className="bi bi-info-circle" aria-hidden="true"/>
-        <span>{!ready?"ยังไม่สามารถอ่านบัญชีจากระบบ":merchantReceiver.requiresReconfirmation?"มีการแก้ไขบัญชีรับเงิน กรุณายืนยันใหม่":merchantReceiver.enabled?"ยืนยันบัญชีแล้ว (ยังไม่เปิดรับแจ้งเงินเข้า)":merchantReceiver.storePaymentReady?"กรุณายืนยันบัญชีรับเงิน":"ยังไม่พบบัญชีรับเงินที่บันทึกและรองรับ"}</span>
+        <span>{!ready?"ยังไม่สามารถอ่านบัญชีจากระบบ":merchantReceiver.requiresReconfirmation?"มีการแก้ไขบัญชีรับเงิน กรุณายืนยันใหม่":merchantReceiver.enabled?(autoKitchenAvailable?"ยืนยันบัญชีแล้ว · เปิดจับคู่แจ้งเงินเข้า":"ยืนยันบัญชีแล้ว (ยังไม่เปิดจับคู่อัตโนมัติ)"):merchantReceiver.storePaymentReady?"กรุณายืนยันบัญชีรับเงิน":"ยังไม่พบบัญชีรับเงินที่บันทึกและรองรับ"}</span>
        </div>
       </section>
      </section>

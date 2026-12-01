@@ -6,6 +6,7 @@ const {getFirestore,FieldValue}=require("firebase-admin/firestore");
 const {randomBytes,randomUUID,createHash}=require("node:crypto");
 const companionPolicy=require("./payment-companion-policy");
 const receiverPolicy=require("./platform-connect-receiver-policy");
+const deliveryAdmission=require("./pg-connect-delivery-admission");
 const options={region:"asia-southeast1",timeoutSeconds:20,memory:"256MiB",cpu:"gcf_gen1",maxInstances:2};
 const flags=Object.freeze({mode:"notification_uat",notificationEnabled:true,paymentRoutingEnabled:false,paymentVerified:false});
 const validId=/^[a-f0-9-]{36}$/;
@@ -104,7 +105,7 @@ exports.getPlatformConnectPairing=onCall(options,async request=>{
  const meta=metaSnap.data()||{},now=Date.now();
  const receiver=await receiverState(db,context,meta);
  const notices=noticesSnap.docs.map(d=>noticeView({...d.data(),id:d.id}));
- return {ok:true,...scopeFlags(scope),devices:activeRows(meta.devices,now).map(r=>view(r,now)),maxDevices:3,receiver:receiver.public,notices};
+ return {ok:true,...scopeFlags(scope),autoKitchenAvailable:scope==="tenant"&&deliveryAdmission.enabled(context.tenantId),devices:activeRows(meta.devices,now).map(r=>view(r,now)),maxDevices:3,receiver:receiver.public,notices};
 });
 exports.createPlatformConnectPairing=onCall(options,async request=>{
  const db=getFirestore(),label=typeof request.data?.label==="string"?request.data.label.trim():"";
@@ -273,6 +274,8 @@ exports.platformConnectDeviceNotifications=onRequest(options,async(req,res)=>{
      }
     }
    }
+   const admitted=scope==="tenant"?await deliveryAdmission.prepare(tx,db,{tenantId:binding.tenantId,ref,meta,notice:{...item,id:noticeId,receiverRevision,receivedMs:now},now}):null;
+   if(admitted)admitted.commit();
    tx.create(noticeRef,{
     ...item,id:noticeId,scope,tenantId:scope==="tenant"?binding.tenantId:null,
     deviceId:row.id,deviceLabel:row.label,receivedMs:now,
@@ -281,9 +284,10 @@ exports.platformConnectDeviceNotifications=onRequest(options,async(req,res)=>{
     paymentVerified:false,
     autoApproved:matchedTopup,
     ...(matchedTarget?{matchedTarget,matchedTargetKind:"lalamove_wallet_topup",matchedReference:matchedTarget}:{}),
+    ...(admitted?{matchedTargetKind:"delivery_order",matchedReference:admitted.billNo,kitchenAdmitted:true}:{}),
    });
    tx.set(ref,{devices:rows.map(r=>r.id===row.id?{...r,connectedMs:r.connectedMs||now,lastSeenMs:now}:r)},{merge:true});
-   return {stored:true,duplicate:false,scope,deviceId:row.id,tenantId:scope==="tenant"?binding.tenantId:null,noticeId,matchedTopup};
+   return {stored:true,duplicate:false,scope,deviceId:row.id,tenantId:scope==="tenant"?binding.tenantId:null,noticeId,matchedTopup,kitchenAdmitted:!!admitted};
   });
   if(result.unpaired)return res.status(401).json({error:"NOT_PAIRED"});
   if(result.conflict)return res.status(409).json({error:"NOTICE_EVENT_CONFLICT"});
