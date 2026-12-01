@@ -50,3 +50,22 @@ test("COD intake and completed courier notice preserve unverified financial mean
  assert.equal(delivered.kind,"cod_delivered");assert.deepEqual(delivered.purposes,["admin_store"]);
  assert.match(events.textFor(delivered,"admin_store"),/ยังไม่มีหลักฐานเงินส่งคืนร้าน/);
 });
+
+test("COD messages preserve order delivery provider and source role-specific text in both channels",()=>{
+ const cod={...base,paymentMethod:"cod",paymentStatus:"unpaid",deliveryProvider:"self",totalAmount:355,billNo:"B261201-00012"};
+ const [e]=classify(null,cod);
+ assert.equal(e.deliveryProvider,"self");
+ const cashier=["🛵 ออร์เดอร์ Delivery ใหม่ • แคชเชียร์","เลขที่บิล: B261201-00012","จำนวนอาหาร: 2 รายการ","ยอดรวม: 355.00 บาท","ชำระเงินปลายทาง (COD)"].join("\n");
+ const kitchen=["🍳 ออร์เดอร์ Delivery ใหม่ • ครัว","เลขที่บิล: B261201-00012","จำนวนอาหาร: 2 รายการ","กรุณาตรวจรายการอาหาร"].join("\n");
+ const admin=cashier.replace("แคชเชียร์","แอดมิน");
+ for(const [purpose,body] of [["cashier_delivery",cashier],["kitchen_delivery",kitchen],["admin_store",admin]]){
+  assert.equal(events.textFor(e,purpose,{includeLink:false}),body);
+  assert.equal(events.textFor(e,purpose),body+"\nhttps://penguin-food.web.app/"+(purpose==="admin_store"?"admin":purpose==="cashier_delivery"?"cashier?orderId="+id:"kitchen?orderId="+id));
+  assert.doesNotMatch(body,/Lalamove/);
+  const [lalamove]=classify(null,{...cod,deliveryProvider:"lalamove"});
+  assert.equal(events.textFor(lalamove,purpose,{includeLink:false}),["ออร์เดอร์ Delivery ใหม่ • COD ผ่าน Lalamove","เลขที่บิล: B261201-00012","ยอดร้าน: 355.00 บาท","ร้านต้องประสานการเก็บเงินกับ Lalamove เองก่อนจัดส่ง ยังไม่ยืนยันการชำระ"].join("\n"));
+  const [unknown]=classify(null,{...cod,deliveryProvider:undefined});
+  assert.doesNotMatch(events.textFor(unknown,purpose),/Lalamove/);
+ }
+ assert.deepEqual(classify(cod,cod),[]);
+});

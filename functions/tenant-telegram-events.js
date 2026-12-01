@@ -67,7 +67,7 @@ function orderEvent(tenantId,orderId,before,after,onlyKind=null){
  const purposes=reconciled||kind==="cod_delivered"?["admin_store"]:approved?["admin_store","kitchen_delivery"]:kind==="paid"&&after.paymentMethod==="stripe_connect"?["cashier_delivery","kitchen_delivery"]:kind==="original_slip"||kind==="pending_slip"||kind==="bank_intake"||kind==="ocr_matched"
    ?["admin_store","cashier_delivery"]:kind==="cashier_rejected"?["admin_store"]:channels.PURPOSES;
  const bill=typeof after.billNo==="string"&&/^B[0-9]{6}-(?:[0-9]{5,10}|L[0-9A-F]{12})$/.test(after.billNo)?after.billNo:orderId;
- return {kind,tenantId,orderId,amountSatang,bill,purposes,reconciled,approved,method:after.paymentMethod,itemCount:Array.isArray(after.items)?after.items.length:0,review:after.bankManualReview||{},...(ocr?{ocr:after.companionAutoOCRReview}:{}),...(uat?{release:after.companionKitchenRelease}:{} )};
+ return {kind,tenantId,orderId,amountSatang,bill,purposes,reconciled,approved,method:after.paymentMethod,deliveryProvider:after.deliveryProvider,itemCount:Array.isArray(after.items)?after.items.length:0,review:after.bankManualReview||{},...(ocr?{ocr:after.companionAutoOCRReview}:{}),...(uat?{release:after.companionKitchenRelease}:{} )};
 }
 function orderEvents(tenantId,orderId,before,after){
  return ["paid","cashier_rejected","uat_kitchen","original_slip","pending_slip","bank_intake","cod_created","ocr_matched","cod_delivered"].map(k=>orderEvent(tenantId,orderId,before,after,k)).filter(Boolean);
@@ -129,7 +129,13 @@ function sourceOrderBody(e,purpose){
  if(e.kind==="bank_intake")return ["🛵 ออร์เดอร์ Delivery ใหม่ • ตรวจสอบพร้อมเพย์/โอนเงิน","เลขที่บิล: "+bill,"จำนวนอาหาร: "+e.itemCount+" รายการ","ยอดรวม: "+amount+" บาท","หาก Android Alert จับคู่ไม่ได้ ลูกค้าต้องแนบสลิป และแคชเชียร์ต้องตรวจรับเงินจริงก่อนอนุมัติ"].join("\n");
  if(e.kind==="original_slip"||e.kind==="pending_slip")return ["⚠️ พร้อมเพย์/โอนเงินรอแคชเชียร์ตรวจสอบ","ร้าน: "+store,"เลขที่บิล: "+bill,"ยอดคำสั่งซื้อ: "+amount+" บาท","แนบสลิปแล้ว รอแคชเชียร์ตรวจสอบ","แคชเชียร์ต้องตรวจเงินจริงและอนุมัติ/ไม่อนุมัติ • ห้ามส่งเข้าครัวก่อนอนุมัติ"].join("\n");
  if(e.approved||e.kind==="cashier_rejected")return ["🧾 พร้อมเพย์/โอนเงิน • แคชเชียร์"+(e.approved?"อนุมัติ":"ไม่อนุมัติ"),"ร้าน: "+store,"เลขที่บิล: "+bill,"ยอดคำสั่งซื้อ: "+amount+" บาท","ผู้ตรวจสอบ: "+(e.review.reviewedBy||"-"),...(e.approved?["ตรวจบัญชีรับเงินจริงด้วยตนเองและแนบสลิปต้นฉบับแล้ว • ส่งเข้าครัว"]:["เหตุผล: "+(e.review.reason||"-"),"ออร์เดอร์ถูกยกเลิก • ไม่ส่งเข้าครัว"])].join("\n");
- if(e.kind==="cod_created")return ["ออร์เดอร์ Delivery ใหม่ • COD ผ่าน Lalamove","เลขที่บิล: "+bill,"ยอดร้าน: "+amount+" บาท","ร้านต้องประสานการเก็บเงินกับ Lalamove เองก่อนจัดส่ง ยังไม่ยืนยันการชำระ"].join("\n");
+ if(e.kind==="cod_created"){
+  if(e.deliveryProvider==="lalamove")return ["ออร์เดอร์ Delivery ใหม่ • COD ผ่าน Lalamove","เลขที่บิล: "+bill,"ยอดร้าน: "+amount+" บาท","ร้านต้องประสานการเก็บเงินกับ Lalamove เองก่อนจัดส่ง ยังไม่ยืนยันการชำระ"].join("\n");
+  // LUKKAJA restaurant_public_react_cod.go: role-specific self-delivery notices.
+  if(e.deliveryProvider==="self"&&purpose==="kitchen_delivery")return ["🍳 ออร์เดอร์ Delivery ใหม่ • ครัว","เลขที่บิล: "+bill,"จำนวนอาหาร: "+e.itemCount+" รายการ","กรุณาตรวจรายการอาหาร"].join("\n");
+  const title=purpose==="admin_store"?"🛵 ออร์เดอร์ Delivery ใหม่ • แอดมิน":"🛵 ออร์เดอร์ Delivery ใหม่ • แคชเชียร์";
+  return [title,"เลขที่บิล: "+bill,"จำนวนอาหาร: "+e.itemCount+" รายการ","ยอดรวม: "+amount+" บาท","ชำระเงินปลายทาง (COD)"].join("\n");
+ }
  if(e.kind==="cod_delivered")return ["PENGUIN | แจ้งเตือนตรวจสอบ COD","ร้าน: "+store,"เลขที่บิล: "+bill,"สถานะ: Lalamove แจ้งจัดส่ง COD สำเร็จ — ยังไม่มีหลักฐานเงินส่งคืนร้าน","การจัดส่งสำเร็จและผลตรวจสลิปไม่ใช่หลักฐานว่าเงินเข้าร้านแล้ว","Admin ร้านค้าตรวจสอบหลักฐานเงินเข้าบัญชีของร้านก่อนดำเนินการทางการเงิน"].join("\n");
  if(e.kind==="paid"&&e.method==="stripe_connect")return purpose==="kitchen_delivery"?["🍳 ออร์เดอร์ Delivery ใหม่ • ครัว","เลขที่บิล: "+bill,"จำนวนอาหาร: "+e.itemCount+" รายการ","ชำระเงินสำเร็จแล้ว • กรุณาตรวจรายการอาหาร"].join("\n"):["🛵 ออร์เดอร์ Delivery ใหม่ • แคชเชียร์","เลขที่บิล: "+bill,"จำนวนอาหาร: "+e.itemCount+" รายการ","ยอดรวม: "+amount+" บาท","ชำระเงินสำเร็จแล้ว • ตรวจสอบออเดอร์ก่อนส่งครัว"].join("\n");
  if(e.kind==="ocr_matched"){const r=e.ocr||{};return ["🔎 Google Vision OCR จับคู่หลักฐานอัตโนมัติ","ร้าน: "+store,"เลขที่บิล: "+bill,"จำนวนเงิน: "+amount+" บาท","บัญชีที่พบในสลิปและ Notification: "+(r.recipientSuffix||"-"),"เวลาใกล้เคียงกัน "+(r.timeDifferenceSeconds??"-")+" วินาที","ไม่พบภาพสลิปซ้ำหรือคำสั่งซื้อที่แย่งยอดเดียวกัน","สถานะ: ตรงตามเงื่อนไข OCR/Notification แต่ยังไม่ใช่ธนาคารยืนยันการชำระ","ให้เจ้าหน้าที่ตรวจรับชำระก่อนเริ่มทำอาหาร/เรียกผู้ส่ง"].join("\n");}
