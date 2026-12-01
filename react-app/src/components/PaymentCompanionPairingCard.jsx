@@ -1,3 +1,4 @@
+import {companionReceiverBadge} from "@/utils/companionReceiverBadge.mjs";
 import {AndroidAppDownload} from "./AndroidAppDownload";
 import {PlatformCompanionPairing} from "./PlatformCompanionPairing";
 import {useCallback,useEffect,useRef,useState} from "react";
@@ -14,6 +15,7 @@ export function PaymentCompanionPairingCard({isOwner=false,canPair=isOwner,Setti
  const hasPreload=Boolean(isOwner&&initialLoad?.loaded);
  const preloadedValid=hasPreload&&!initialLoad.error&&validDashboard(initialLoad.data);
  const [data,setData]=useState(()=>preloadedValid?initialLoad.data:null),[error,setError]=useState(()=>hasPreload&&!preloadedValid?"ไม่สามารถอ่านข้อมูลการเชื่อมต่อได้ กรุณารีเฟรช":""),[label,setLabel]=useState("Android ร้านค้า"),[token,setToken]=useState(""),[visible,setVisible]=useState(false),[busy,setBusy]=useState(false);
+ const [pairingReceiverState,setPairingReceiverState]=useState({receiver:null,readState:"loading"});
  const lock=useRef(false),revision=useRef(0);
  const reload=useCallback(async()=>{
   const id=++revision.current;
@@ -72,8 +74,9 @@ export function PaymentCompanionPairingCard({isOwner=false,canPair=isOwner,Setti
  };
  if(!canPair||!SettingsGroup)return null;
  const active=data?.devices.filter(d=>d.enabled).length??0,recipient=data?.receiver||{};
+ const receiverBadge=data?.enabled?companionReceiverBadge({...recipient,confirmed:recipient.enabled===true}):companionReceiverBadge(pairingReceiverState.receiver,pairingReceiverState.readState);
  return <div id="paymentCompanionPilot" className="payment-companion-pilot" data-payment-companion-pilot>
- <SettingsGroup id="paymentCompanionSettingsGroup" icon="phone" title="รับแจ้งเงินเข้า Android" description="ตั้งค่าบัญชีรับเงิน การจับคู่อุปกรณ์ และเงื่อนไขปล่อยครัวอัตโนมัติ" status={!data?"ยังไม่ยืนยัน":data.enabled?active+" อุปกรณ์":"ยังไม่เปิดใช้"} statusTone={data?.enabled?"ready":"neutral"} keepMounted>
+ <SettingsGroup id="paymentCompanionSettingsGroup" icon="phone" title="รับแจ้งเงินเข้า Android" description="ตั้งค่าบัญชีรับเงิน การจับคู่อุปกรณ์ และเงื่อนไขปล่อยครัวอัตโนมัติ" status={receiverBadge.label} statusTone={receiverBadge.tone} keepMounted>
   <div className="payment-companion-body">
    <div className="payment-companion-intro"><span className="payment-companion-intro-icon"><i className="bi bi-shield-check" aria-hidden="true"/></span><div><strong>เชื่อมอุปกรณ์รับแจ้งเงินเข้า</strong><p>ใช้ข้อมูลแจ้งเตือนยอดและเวลาเพื่อเสนอรายการที่อาจตรงกันเท่านั้น ไม่ใช่หลักฐานที่ธนาคารรับรอง ไม่เปลี่ยนสถานะ Paid และไม่ปล่อยครัวอัตโนมัติ</p></div><span className="payment-companion-pilot-tag">ตั้งค่า</span></div>
    {isOwner&&data?.enabled&&<>
@@ -193,7 +196,7 @@ export function PaymentCompanionPairingCard({isOwner=false,canPair=isOwner,Setti
    </section>}
    </>}
    </>}
-   {!data?.enabled&&<PlatformCompanionPairing scope="tenant" promptPayLast4={recipient.promptPayLast4||""}/>}
+   {!data?.enabled&&<PlatformCompanionPairing scope="tenant" onReceiverStateChange={setPairingReceiverState} promptPayLast4={recipient.promptPayLast4||""}/>}
   </div>
  </SettingsGroup></div>;
 }

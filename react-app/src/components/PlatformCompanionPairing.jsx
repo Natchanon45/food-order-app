@@ -1,3 +1,4 @@
+import {companionReceiverBadge} from "@/utils/companionReceiverBadge.mjs";
 import {useAndroidDownload} from "./AndroidAppDownload";
 import {DynamicField} from "./DynamicField";
 import "@/ui/platform-collection.css";
@@ -12,7 +13,7 @@ const valid=(r,scope)=>r?.ok===true&&r.scope===scope&&
 const formatNoticeMoney=satang=>typeof satang==="number"?(satang/100).toLocaleString("th-TH",{minimumFractionDigits:2,maximumFractionDigits:2})+" บาท":"ข้อความต้นฉบับ";
 import {sweetConfirm} from "./sweetDialog";
 
-export function PlatformCompanionPairing({onDevicesChange,onNoticesChange,scope="platform",promptPayLast4=""}){
+export function PlatformCompanionPairing({onDevicesChange,onNoticesChange,onReceiverStateChange,scope="platform",promptPayLast4=""}){
  const merchant=scope==="tenant",scopeLabel=merchant?"ร้านค้า":"ส่วนกลาง";
  const scopedCall=(name,data={})=>call(name,{...data,scope});
  const [devices,setDevices]=useState([]);
@@ -42,6 +43,7 @@ export function PlatformCompanionPairing({onDevicesChange,onNoticesChange,scope=
    const list=Array.isArray(data.notices)?data.notices:[];
    setNotices(list);
    setReceiver(data.receiver||null);
+   onReceiverStateChange?.({receiver:data.receiver||null,readState:"ready"});
    setAutoKitchenAvailable(data.autoKitchenAvailable===true);
    onDevicesChange?.(data.devices.filter(d=>d.enabled).length);
    onNoticesChange?.(list.length);
@@ -49,9 +51,11 @@ export function PlatformCompanionPairing({onDevicesChange,onNoticesChange,scope=
    return data.devices;
   }catch{
    setReady(false);
+   if(merchant)setReceiver(null);
+   onReceiverStateChange?.({receiver:null,readState:"error"});
    setError("ยังไม่สามารถอ่านสถานะ PG Connect ส่วนกลางได้ กรุณาตรวจสอบการตั้งค่า Backend");
   }finally{setLoading(false);}
- },[onDevicesChange,onNoticesChange,scope]);
+ },[onDevicesChange,onNoticesChange,onReceiverStateChange,scope]);
  useEffect(()=>{void refresh();},[refresh]);
  // While the administrator is waiting for first pairing, refresh the web
  // list only. No heartbeat or recurring request from the Android device.
@@ -146,6 +150,7 @@ export function PlatformCompanionPairing({onDevicesChange,onNoticesChange,scope=
   </div>
  );
  const merchantReceiver={enabled:receiver?.confirmed===true,requiresReconfirmation:receiver?.requiresReconfirmation===true,storePaymentReady:receiver?.ready===true,bankName:bankNames[receiver?.bankCode]||receiver?.bankCode,accountLast4:receiver?.accountLast4,promptPayLast4:/^\d{4}$/.test(promptPayLast4)?promptPayLast4:""};
+ const receiverBadge=companionReceiverBadge(receiver,ready?"ready":loading?"loading":"error");
  if(merchant)return <section id="merchantConnectPairingSection" className="payment-companion-body" aria-label="การจับคู่ PG Connect ร้านค้า">
   {error?<p role="alert" className="payment-companion-error">{error}</p>:null}
   {revokeStatus?<p role="status">{revokeStatus}</p>:null}
@@ -156,7 +161,7 @@ export function PlatformCompanionPairing({onDevicesChange,onNoticesChange,scope=
         <div><strong>บัญชีรับเงินและการปล่อยครัวอัตโนมัติ</strong>
          <small>ข้อมูลบัญชีรับเงินจากการตั้งค่าร้าน · {autoKitchenAvailable?"รองรับการจับคู่แจ้งเงินเข้า":"ยังไม่เปิดจับคู่อัตโนมัติ"}</small></div>
        </div>
-       <span className="payment-companion-count">{merchantReceiver.enabled?"ยืนยันบัญชีแล้ว":"ยังไม่ยืนยันบัญชี"}</span>
+       <span className="payment-companion-count">{receiverBadge.label}</span>
       </div>
       <p className="payment-companion-footnote" role="status">
        <i className="bi bi-shield-exclamation" aria-hidden="true"/>
@@ -176,7 +181,7 @@ export function PlatformCompanionPairing({onDevicesChange,onNoticesChange,scope=
          (merchantReceiver.requiresReconfirmation?" is-warning":merchantReceiver.enabled?" is-active":" is-inactive")}>
          <i className={"bi "+(merchantReceiver.requiresReconfirmation?"bi-exclamation-circle":
           merchantReceiver.enabled?"bi-check-circle":"bi-clock-history")} aria-hidden="true"/>
-         {merchantReceiver.requiresReconfirmation?"รอยืนยันใหม่":merchantReceiver.enabled?"ยืนยันบัญชีแล้ว":"ยังไม่ยืนยันบัญชี"}
+         {receiverBadge.label}
         </span>
        </div>
 
