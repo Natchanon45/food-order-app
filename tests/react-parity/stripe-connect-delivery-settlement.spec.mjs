@@ -131,3 +131,26 @@ test("old draft is closed transactionally only if no canonical order exists",asy
  assert.equal(await C.previousAttemptClosed(db,args),true);assert.equal(writes,1);
  canonical=true;assert.equal(await C.previousAttemptClosed(db,args),false);
 });
+
+test("stale account auto-refreshes from Stripe, caches fresh capability and fails closed on errors",async()=>{
+ const now=Date.now(),key="sk_test_syntheticfixture";
+ const account={object:"v2.core.account",id:d.accountId,livemode:false,dashboard:"full",identity:{country:"TH"},defaults:{responsibilities:{fees_collector:"stripe",losses_collector:"stripe"}},applied_configurations:["merchant"],configuration:{merchant:{capabilities:{card_payments:{status:"active"},promptpay_payments:{status:"active"},stripe_balance:{payouts:{status:"active"}}}}}};
+ const A=require("../../functions/stripe-connect-delivery-account")._test;
+ const stale={...A.validateAccount(account),lastCheckedUTC:new Date(now-46*60000).toISOString()};
+ let row={...stale},calls=0;
+ const ref={};const db={runTransaction:fn=>fn({get:async()=>({data:()=>row}),update(_r,p){row={...row,...p}},set(_r,p){row={...row,...p}}})};
+ const readAccount=async(path)=>{assert.match(path,/^\/v2\/core\/accounts\//);calls++;return account;};
+ assert.equal(P.accountReady(row),false);
+ const refreshed=await C.refreshCachedAccount(db,ref,row,key,{now,readAccount});
+ assert.equal(P.accountReady(refreshed),true);assert.equal(calls,1);
+ assert.equal(P.accountReady(await C.refreshCachedAccount(db,ref,row,key,{now:Date.now(),readAccount})),true);assert.equal(calls,1);
+ row={...stale};
+ assert.equal(await C.refreshCachedAccount(db,ref,row,key,{now,readAccount:async()=>{throw Error("network");}}),null);
+ assert.equal(row.lastCheckedUTC,stale.lastCheckedUTC);
+ assert.equal(await C.refreshCachedAccount(db,ref,row,key,{now,readAccount}),null);assert.equal(calls,1);
+ row={...stale};
+ const revoked=structuredClone(account);revoked.configuration.merchant.capabilities.card_payments.status="inactive";
+ const result=await C.refreshCachedAccount(db,ref,row,key,{now,readAccount:async()=>revoked});
+ assert.equal(P.accountReady(result),false);assert.equal(row.chargesEnabled,false);
+ assert.equal(await C.refreshCachedAccount(db,ref,{...stale,environment:"live"},key,{now,readAccount}),null);
+});

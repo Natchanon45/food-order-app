@@ -34,18 +34,52 @@ async function provider(path,{key,account,body,requestId}){
  if(!r.ok)throw providerFailure(r.status,await r.json().catch(()=>null),r.headers.get("request-id"));
  return r.json();
 }
-async function availability(request,{db=getFirestore(),key,hook,env=process.env}={}){
+// Refresh only the configured, already-connected test account. A persisted
+// lease bounds provider requests even with simultaneous storefront polls.
+async function refreshCachedAccount(db,ref,cached,key,{now=Date.now(),readAccount=null}={}){
+ if(P.accountReady(cached,now)&&now-Date.parse(cached.lastCheckedUTC)<25*60000)return cached;
+ if(cached?.environment!=="test"||!/^acct_[A-Za-z0-9]{8,240}$/.test(cached.accountId||"")||!safeKey(key))return null;
+ const claim=await db.runTransaction(async tx=>{
+  const row=(await tx.get(ref)).data();
+  if(row?.environment!=="test"||row.accountId!==cached.accountId)return {row:null};
+  if(P.accountReady(row,now)&&now-Date.parse(row.lastCheckedUTC)<25*60000)return {row};
+  if(Number(row.checkoutRefreshLeaseUntilMs)>now)return {row:P.accountReady(row,now)?row:null};
+  tx.update(ref,{checkoutRefreshLeaseUntilMs:now+60000});
+  return {claimed:true,accountId:row.accountId};
+ });
+ if(!claim.claimed)return claim.row;
+ try{
+  const A=require("./stripe-connect-delivery-account")._test;
+  const current=A.validateAccount(await (readAccount||A.stripe)(A.accountPath(claim.accountId),{key}),claim.accountId);
+  return await db.runTransaction(async tx=>{
+   const row=(await tx.get(ref)).data();
+   if(row?.environment!=="test"||row.accountId!==claim.accountId)return null;
+   // Avoid overwriting a more recent merchant sync.
+   if(Date.parse(row.lastCheckedUTC||"")>Date.parse(current.lastCheckedUTC))return row;
+   tx.set(ref,{...current,checkoutRefreshLeaseUntilMs:now+60000},{merge:true});
+   return current;
+  });
+ }catch{
+  // A failed provider refresh never renews the existing timestamp.
+  return null;
+ }
+}
+async function availability(request,{db=getFirestore(),key,hook,env=process.env,readAccount=null}={}){
  const tenantId=request.data?.tenantId;
  const no={available:false,ready:false,environment:"sandbox",livePaymentsEnabled:false};
  if(!envReady(env,key,hook)||tenantId!==env.PENGUIN_STRIPE_CONNECT_SANDBOX_TENANT_ID)return no;
  const tenant=db.collection("tenants").doc(tenantId);
- const [t,s,a,c,pub,priv,platform]=await db.getAll(tenant,tenant.collection("settings").doc("store"),db.collection("stripeConnectDeliveryAccounts").doc(tenantId),db.collection("stripeConnectDeliveryControl").doc("sandbox"),tenant.collection("settings").doc("lalamove"),tenant.collection("privateSettings").doc("lalamove"),db.collection("platformPrivateSettings").doc("lalamove"));
+ const accountRef=db.collection("stripeConnectDeliveryAccounts").doc(tenantId);
+ const [t,s,a,c,pub,priv,platform]=await db.getAll(tenant,tenant.collection("settings").doc("store"),accountRef,db.collection("stripeConnectDeliveryControl").doc("sandbox"),tenant.collection("settings").doc("lalamove"),tenant.collection("privateSettings").doc("lalamove"),db.collection("platformPrivateSettings").doc("lalamove"));
  const row=t.data()||{},store=s.data()||{};
- const ready=row.active===true&&["both","restaurant_cafe"].includes(row.businessType||"both")&&
+ const eligible=row.active===true&&["both","restaurant_cafe"].includes(row.businessType||"both")&&
  !row.operationalSuspended&&!row.revenueShareSuspended&&!row.hybridBillingSuspended&&
  !["expired","suspended"].includes(String(row.subscriptionStatus||"").toLowerCase())&&row.status!=="suspended"&&
- P.deliveryReady(store,pub.data(),priv.data(),platform.data())&&P.accountReady(a.data())&&P.listenerReady(c.data(),tenantId);
- return {...no,ready,available:ready&&store.deliveryStripeEnabled===true&&require("./delivery-opening-hours").getDeliveryOpeningStatus(store,new Date()).open};
+ P.deliveryReady(store,pub.data(),priv.data(),platform.data())&&P.listenerReady(c.data(),tenantId);
+ const open=store.deliveryStripeEnabled===true&&require("./delivery-opening-hours").getDeliveryOpeningStatus(store,new Date()).open;
+ const account=eligible&&open?await refreshCachedAccount(db,accountRef,a.data(),key,{readAccount}):a.data();
+ const ready=eligible&&P.accountReady(account);
+ return {...no,ready,available:ready&&open};
 }
 async function customerStatus(request,{db=getFirestore(),env=process.env}={}){
  const {tenantId,orderId,capability}=request.data||{};
@@ -116,7 +150,15 @@ async function checkout(request,{db=getFirestore(),key,hook,env=process.env,call
  if(!P.accountReady(saved))fail("failed-precondition","CONNECT_ACCOUNT_STATUS_STALE");
  const accountApi=require("./stripe-connect-delivery-account")._test;
  const current=accountApi.validateAccount(await accountApi.stripe(accountApi.accountPath(saved.accountId),{key}),saved.accountId);
- if(!P.accountReady(current))fail("failed-precondition","CONNECT_PROVIDER_ACCOUNT_REQUIRES_REVIEW");
+ const accountRef=db.collection("stripeConnectDeliveryAccounts").doc(tenantId);
+ const persisted=await db.runTransaction(async tx=>{
+  const row=(await tx.get(accountRef)).data();
+  if(row?.environment!=="test"||row.accountId!==current.accountId)return false;
+  if(Date.parse(row.lastCheckedUTC||"")>Date.parse(current.lastCheckedUTC))return P.accountReady(row);
+  tx.set(accountRef,current,{merge:true});
+  return P.accountReady(current);
+ });
+ if(!persisted||!P.accountReady(current))fail("failed-precondition","CONNECT_PROVIDER_ACCOUNT_REQUIRES_REVIEW");
  let reserved;
  try{reserved=await P.reserve(db,{tenantId,orderId,slug,order});}
  catch(error){
@@ -195,4 +237,4 @@ exports.createStripeConnectDeliveryCheckout=onCall(options,request=>checkout(req
 exports.stripeConnectDeliveryWebhook=onRequest(options,(req,res)=>webhook(req,res,{key:keySecret.value(),hook:hookSecret.value()}));
 exports.getStripeConnectDeliveryAvailability=onCall(options,request=>availability(request,{key:keySecret.value(),hook:hookSecret.value()}));
 exports.getStripeConnectDeliveryCustomerStatus=onCall({region:"asia-southeast1",cpu:"gcf_gen1",memory:"256MiB",timeoutSeconds:25,maxInstances:2},request=>customerStatus(request));
-exports._test={checkout,webhook,envReady,availability,customerStatus,providerFailure,canCheckAbandoned,noProviderSession,previousAttemptClosed};
+exports._test={checkout,webhook,envReady,availability,customerStatus,providerFailure,canCheckAbandoned,noProviderSession,previousAttemptClosed,refreshCachedAccount};
