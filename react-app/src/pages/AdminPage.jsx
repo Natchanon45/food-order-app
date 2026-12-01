@@ -1,3 +1,4 @@
+import {quickOrderPaymentPreference} from "@/data/quickOrderPaymentPreference.mjs";
 import { StripeConnectDeliveryCard } from "@/components/StripeConnectDeliveryCard";
 import { TelegramSettingsPanel } from "@/components/TelegramSettingsPanel";
 import { LKShopPairingPanel } from "@/components/LKShopPairingPanel";
@@ -793,7 +794,7 @@ export function AdminPage() {
     shopName: "", shopAddress: "", shopPhone: "", shopLogoUrl: "", shopHeroImageUrl: "", shopHeroFocusX: 50, shopHeroFocusY: 50, promptPayId: "", promptPayName: "",
     bankName: "", bankAccountNumber: "", bankAccountName: "",
     deliveryProvider: "self", deliveryMaxDistanceKm: 10,
-    deliveryPromptPayEnabled: true, deliveryCodEnabled: true, deliveryLalamoveCodOptIn: false, deliveryStripeEnabled:false,
+    deliveryPromptPayEnabled: true, deliveryCodEnabled: true, deliveryLalamoveCodOptIn: false, deliveryStripeEnabled:false, quickOrderElectronicPaymentMethod:"",
   });
   const [location, setLocation] = useState(null);
   const [locationError, setLocationError] = useState("");
@@ -892,6 +893,7 @@ export function AdminPage() {
         deliveryPromptPayEnabled: s.deliveryPromptPayEnabled !== false,
         deliveryCodEnabled: s.deliveryCodEnabled !== false,
         deliveryStripeEnabled:s.deliveryStripeEnabled===true,
+        quickOrderElectronicPaymentMethod:quickOrderPaymentPreference(s),
         deliveryLalamoveCodOptIn: s.deliveryLalamoveCodOptIn === true,
       });
       setLocation(normalizeLocation(s.storeLatitude, s.storeLongitude));
@@ -1276,7 +1278,8 @@ export function AdminPage() {
       const paymentMismatch = saved?.deliveryPromptPayEnabled !== payload.deliveryPromptPayEnabled
         || saved?.deliveryCodEnabled !== payload.deliveryCodEnabled
         || saved?.deliveryLalamoveCodOptIn !== payload.deliveryLalamoveCodOptIn
-        || (saved?.deliveryStripeEnabled===true)!==payload.deliveryStripeEnabled;
+        || (saved?.deliveryStripeEnabled===true)!==payload.deliveryStripeEnabled
+        || quickOrderPaymentPreference(saved)!==payload.quickOrderElectronicPaymentMethod;
       const textMismatch = textFields.some(field => String(saved?.[field] ?? "") !== String(payload[field] ?? ""));
       const numberMismatch = ["storeLatitude", "storeLongitude", "deliveryMaxDistanceKm", "shopHeroFocusX", "shopHeroFocusY"].some(field => {
         const expected = payload[field];
@@ -2021,6 +2024,19 @@ export function AdminPage() {
                   <div className="field"><DynamicField id="bankAccountName" label={t("admin.store.bank_account_name")} value={storeForm.bankAccountName} className="admin-store-dynamic-field"><input className="input" id="bankAccountName" value={storeForm.bankAccountName} onChange={e => patchStore({ bankAccountName: e.target.value })} /></DynamicField></div>
                 </section>
               </div>
+              <section className="admin-payment-method-card" style={{marginTop:14}}>
+                <div className="admin-payment-method-head"><i className="bi bi-display" aria-hidden="true"></i><strong>การรับชำระเงินหน้าร้าน (Quick Order)</strong></div>
+                <div className="field">
+                  <DynamicField id="quickOrderElectronicPaymentMethod" label="ช่องทางรับชำระเงินที่ต้องการ" value={storeForm.quickOrderElectronicPaymentMethod} className="admin-store-dynamic-field">
+                    <select className="input" id="quickOrderElectronicPaymentMethod" value={storeForm.quickOrderElectronicPaymentMethod} onChange={e=>patchStore({quickOrderElectronicPaymentMethod:e.target.value})}>
+                      <option value="">ยังไม่ได้กำหนด (ใช้ระบบเดิม)</option>
+                      <option value="promptpay">QR PromptPay ของร้าน</option>
+                      <option value="stripe_connect">Stripe PromptPay / บัตร (Sandbox)</option>
+                    </select>
+                  </DynamicField>
+                </div>
+                <div className="menu-category" role="note">บันทึกรูปแบบที่ต้องการสำหรับหน้าร้านแยกจาก Delivery ระบบยืนยันการรับชำระหน้าร้านรูปแบบใหม่ยังไม่เปิดใช้งาน เงินสดและระบบเดิมยังคงเดิม</div>
+              </section>
               <div style={{ marginTop: 14 }}><StripeConnectDeliveryCard isOwner={profile?.role==="owner"} onReadinessChange={setStripeConnectReady} merchantEnabled={settings.deliveryStripeEnabled===true} deliveryProvider={settings.deliveryProvider} /></div>
             </AdminSettingsGroup>
 

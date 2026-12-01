@@ -22,9 +22,12 @@ const states={first:base,next,mismatch:{...next,total:151},paid:{...next,status:
  missing:{...next,paymentQr:{...next.paymentQr,payload:""}},error:{...next,paymentQr:{...next.paymentQr,error:"setup required"}},disconnect:null};
 function Fixture(){
  const [row,setRow]=useState(base);
+ const quick=new URLSearchParams(location.search).has("quick");
+ const displayId=quick?"quick-order-fixture":"register";
+ const snapshot=row&&{...row,displayId,paymentQr:{...row.paymentQr,displayId}};
  return <><nav>{Object.keys(states).map(key=><button key={key} onClick={()=>setRow(states[key])}>{key}</button>)}</nav>
  <div id="total-card-test" className="total-card"><div id="total-test">{row?.total??"-"}</div>
- <PosCustomerDisplayPayment snapshot={row} tenantId="demo" displayId="register"
+ <PosCustomerDisplayPayment snapshot={snapshot} tenantId="demo" displayId={displayId}
  t={(key,args)=>key.endsWith(".amount")?args.amount:key}
  formatNumber={(value,opts)=>value.toLocaleString("en-US",opts)}/></div></>;
 }
@@ -76,3 +79,43 @@ for(const width of [320,390,768,1440]){
   }finally{await page.close();}
  });
 }
+
+test("Quick Order reuses Delivery Thai QR artwork; amount changes and paid state cannot show old artwork",async()=>{
+ const page=await browser.newPage({viewport:{width:1440,height:900}});
+ const errors=[];page.on("pageerror",e=>errors.push(e.message));
+ const sourceAssets={
+  "/assets/images/payment-branding/thai-qr-payment.svg":"image/svg+xml",
+  "/assets/images/payment-branding/promptpay.svg":"image/svg+xml",
+  "/assets/images/payment-branding/thai-qr-payment-mark.png":"image/png",
+  "/assets/fonts/Kanit-SemiBold.ttf":"font/ttf"
+ };
+ await page.route("**/*",async route=>{
+  const u=new URL(route.request().url());
+  if(u.origin!=="https://display-fixture.test")return route.abort();
+  if(u.pathname==="/")return route.fulfill({contentType:"text/html",body:'<html><body><div id="root"></div></body></html>'});
+  const type=sourceAssets[u.pathname];
+  if(type)return route.fulfill({contentType:type,body:await readFile("public"+u.pathname)});
+  return route.abort();
+ });
+ try{
+  await page.goto("https://display-fixture.test/?quick=1");
+  await page.addScriptTag({content:bundle});
+  const qr=page.locator("#paymentQrImage");
+  await qr.waitFor({state:"visible"});
+  assert.equal(await qr.getAttribute("data-thai-payment-card-image"),"true");
+  const first=await qr.getAttribute("src");
+  assert.match(first,/^data:image\/png/);
+  await page.getByRole("button",{name:"next",exact:true}).click();
+  await page.waitForFunction(old=>{const img=document.querySelector("#paymentQrImage");return img?.getAttribute("src")&&img.getAttribute("src")!==old;},first);
+  assert.equal(await page.locator("#paymentQrAmount").textContent(),"150.00 บาท");
+  await page.getByRole("button",{name:"paid",exact:true}).click();
+  await page.locator("#paymentQrPanel").waitFor({state:"hidden"});
+  assert.equal(await qr.count(),0);
+  await page.getByRole("button",{name:"first",exact:true}).click();
+  await qr.waitFor({state:"visible"});
+  await page.getByRole("button",{name:"mismatch",exact:true}).click();
+  await page.locator("#paymentQrPanel").waitFor({state:"hidden"});
+  assert.equal(await qr.count(),0);
+  assert.deepEqual(errors,[]);
+ }finally{await page.close();}
+});

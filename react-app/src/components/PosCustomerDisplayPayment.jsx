@@ -1,3 +1,4 @@
+import {ThaiPaymentQR} from "@/components/ThaiPaymentQR";
 import {useMemo,useState} from "react";
 import {qrDataUrl} from "@/utils/localQr";
 import {displayPayment,displayPaymentPayload} from "@/data/customerDisplayPresentation.mjs";
@@ -16,6 +17,14 @@ export function PosCustomerDisplayPayment({snapshot,tenantId,displayId,t,formatN
   const [failedQr,setFailedQr]=useState("");
   const paymentQrFailed = Boolean(paymentQrSrc && failedQr === paymentQrSrc);
   const paymentVisible = Boolean(payment);
+  if(displayId?.startsWith("quick-order-")){
+    return <section id="paymentQrPanel" className="payment-qr-card" hidden={!paymentVisible}>
+      {paymentVisible&&payload&&!payment.error?<ThaiPaymentQR key={payload} payload={payload}
+        amount={money(payment.amount)+" บาท"} recipient={payment.accountName||payment.shopName||""}
+        imageId="paymentQrImage" amountId="paymentQrAmount" recipientId="paymentQrVerify"/>:
+        paymentVisible?<div id="paymentQrError" role="status">{payment.error||t("pos_customer_display.payment.qr_wait")}</div>:null}
+    </section>;
+  }
   return (
           <section id="paymentQrPanel" className="payment-qr-card" hidden={!paymentVisible}>
             <div className="payment-qr-copy"><span>{t("pos_customer_display.payment.title")}</span><strong id="paymentQrAmount">{t("pos_customer_display.payment.amount", { amount: money(payment?.amount) })}</strong><p id="paymentQrVerify">{payment?.error ? t("pos_customer_display.payment.setup_wait") : (payment?.accountName || payment?.shopName || "-")}</p></div>
