@@ -42,6 +42,7 @@ test("Delivery success keeps the single central loader until authoritative QR an
     export const resolvePublicTenant=async slug=>{window.__tenantReads=(window.__tenantReads||0)+1;return {id:"tenant-demo",slug};};
     export const getPublicStoreSettings=async()=>({shopName:"PENGUIN",shopAddress:"Bangkok, Thailand"});
     export const clearPublicOrderIdIfMatches=()=>{};
+    export const preparePublicOrderId=()=>"fixture-order-id";
     export const getPublicOrder=async()=>{window.__orderStarted=true;await new Promise(resolve=>window.__resolveOrder=resolve);return current;};
     export const watchPublicOrder=(_tenant,_id,cb)=>{listener=cb;return()=>{listener=null};};
     export const uploadPublicPaymentSlip=async()=>{throw Error("UNEXPECTED_UPLOAD")};

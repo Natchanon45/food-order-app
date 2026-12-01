@@ -55,6 +55,7 @@ test("Delivery Success uses newest Source top-action/green-card layout, Firebase
     export const resolvePublicTenant=async slug=>({id:"tenant-demo",slug});
     export const getPublicStoreSettings=async()=>({shopName:"PENGUIN",shopAddress:"Bangkok, Thailand"});
     export const clearPublicOrderIdIfMatches=()=>{};
+    export const preparePublicOrderId=()=>"fixture-order-id";
     export const getPublicOrder=async()=>current;
     export const watchPublicOrder=(_tenant,_id,cb)=>{listener=cb;return()=>{listener=null};};
    `);

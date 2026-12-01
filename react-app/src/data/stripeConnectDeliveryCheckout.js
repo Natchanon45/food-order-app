@@ -3,7 +3,6 @@ import {httpsCallable} from "firebase/functions";
 import {functions} from "@/firebase/client";
 const callable=(name,timeout=25000)=>httpsCallable(functions,name,{timeout});
 const availability=callable("getStripeConnectDeliveryAvailability");
-const checkout=callable("createStripeConnectDeliveryCheckout",65000);
 const status=callable("getStripeConnectDeliveryCustomerStatus");
 const key=(tenantId,orderId)=>"penguin_stripe_checkout_cap:"+tenantId+":"+orderId;
 function safeUrl(value){
@@ -14,21 +13,23 @@ export async function getStripeAvailability(tenantId){
  return {ready:data?.environment==="sandbox"&&data.livePaymentsEnabled===false&&data.ready===true,
   available:data?.environment==="sandbox"&&data.livePaymentsEnabled===false&&data.available===true};
 }
-export async function startStripeDeliveryCheckout(tenant,order,retried=false){
+export async function startStripeDeliveryCheckout(tenant,order,callCheckout,retried=false){
  // No public payment status or amount is trusted. Preserve the original
  // order ID if the provider response is ambiguous.
  // Fail before initiating a provider session if browser storage is unavailable.
  sessionStorage.setItem(key(tenant.id,order.id)+":probe","1");
  sessionStorage.removeItem(key(tenant.id,order.id)+":probe");
  let data;
- try{({data}=await checkout({tenantId:tenant.id,slug:tenant.slug,orderId:order.id,order}));}
+ try{
+  ({data}=await callCheckout({tenantId:tenant.id,slug:tenant.slug,orderId:order.id,order}));
+ }
  catch(error){
   if(error?.code==="functions/failed-precondition"&&error?.message==="CONNECT_PREVIOUS_CHECKOUT_CLOSED"){
    clearPublicOrderIdIfMatches(tenant,"delivery-stripe",order.id);
    // Only one retry, after the backend independently proved no old session.
    if(!retried){
     const id=preparePublicOrderId(tenant,"delivery-stripe");
-    if(id!==order.id)return startStripeDeliveryCheckout(tenant,{...order,id},true);
+    if(id!==order.id)return startStripeDeliveryCheckout(tenant,{...order,id},callCheckout,true);
    }
   }
   if(error?.code==="functions/failed-precondition"&&error?.message==="CONNECT_CHECKOUT_REJECTED")clearPublicOrderIdIfMatches(tenant,"delivery-stripe",order.id);

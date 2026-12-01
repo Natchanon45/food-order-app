@@ -24,7 +24,7 @@ import {
 import {
   getDeliveryCustomerFavorites, getDeliveryCustomerProfile, loginDeliveryCustomerWithGoogle,
   logoutDeliveryCustomer, saveDeliveryCustomerFavorites, saveDeliveryCustomerProfile,
-  watchDeliveryCustomerAuth,
+  watchDeliveryCustomerAuth, callDeliveryCustomerStripeCheckout,
 } from "@/data/customerDeliveryData";
 import { functions } from "@/firebase/client";
 import { useI18n } from "@/i18n/I18nProvider";
@@ -1098,7 +1098,7 @@ export function DeliveryPage() {
 
       submittingToBackend = true;
       if(paymentMethod==="stripe_connect"){
-        const url=await startStripeDeliveryCheckout(tenant,payload);
+        const url=await startStripeDeliveryCheckout(tenant,payload,callDeliveryCustomerStripeCheckout);
         // Only the returned test-hosted checkout is permitted. No canonical
         // order, paid state, or notification is created by this redirect.
         try{sessionStorage.removeItem("delivery_checkout_draft:"+(tenant.slug||slug));}catch{}

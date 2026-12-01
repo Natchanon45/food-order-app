@@ -181,3 +181,12 @@ export async function saveDeliveryCustomerFavorites(tenant, values, user = custo
 export function currentDeliveryCustomer() {
   return customerAuth.currentUser;
 }
+
+
+// Checkout uses the isolated storefront customer Auth, never the default
+// Admin Auth. Firebase attaches the signed customer ID token automatically.
+export async function callDeliveryCustomerStripeCheckout(data) {
+  await customerAuth.authStateReady();
+  return httpsCallable(getFunctions(customerApp, "asia-southeast1"),
+    "createStripeConnectDeliveryCheckout", {timeout:65000})(data);
+}

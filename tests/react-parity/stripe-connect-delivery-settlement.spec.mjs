@@ -154,3 +154,33 @@ test("stale account auto-refreshes from Stripe, caches fresh capability and fail
  assert.equal(P.accountReady(result),false);assert.equal(row.chargesEnabled,false);
  assert.equal(await C.refreshCachedAccount(db,ref,{...stale,environment:"live"},key,{now,readAccount}),null);
 });
+
+test("Stripe email is prefilled only from signed verified Google customer claims",()=>{
+ const auth={uid:"cust_"+"a".repeat(28),token:{firebase:{sign_in_provider:"custom"},customerContext:true,customerGoogle:true,customerEmail:"buyer.name+test@example.com"}};
+ const email=C.verifiedGoogleCheckoutEmail(auth);
+ assert.equal(email,"buyer.name+test@example.com");
+ const p=P.checkoutBody(d,Date.now(),email);
+ assert.equal(p.get("customer_email"),email);
+ assert.equal([...p.keys()].filter(k=>k.includes("metadata")).some(k=>p.get(k)===email),false);
+ for(const a of [undefined,{uid:"admin",token:{email_verified:true,email:"admin@example.com"}},{...auth,token:{...auth.token,customerGoogle:false}},{...auth,token:{...auth.token,firebase:{sign_in_provider:"google.com"}}}]){
+  assert.equal(C.verifiedGoogleCheckoutEmail(a),"");
+  assert.equal(P.checkoutBody(d,Date.now(),C.verifiedGoogleCheckoutEmail(a)).has("customer_email"),false);
+ }
+ for(const bad of ["", " buyer@example.com", "Name <buyer@example.com>", "buyer\r\n@example.com","a@b","a@b@example.com","x".repeat(255)+"@example.com"]){
+  assert.equal(C.verifiedGoogleCheckoutEmail({...auth,token:{...auth.token,customerEmail:bad}}),"");
+  assert.equal(P.checkoutBody(d,Date.now(),bad).has("customer_email"),false);
+ }
+ assert.equal(P.checkoutBody({...d,customerEmail:"forged@example.com"}).has("customer_email"),false);
+});
+
+test("checkout callable uses isolated storefront auth, including recovery retry",async()=>{
+ const {readFileSync}=await import("node:fs");
+ const auth=readFileSync("react-app/src/data/customerDeliveryData.js","utf8");
+ const client=readFileSync("react-app/src/data/stripeConnectDeliveryCheckout.js","utf8");
+ const page=readFileSync("react-app/src/pages/DeliveryPage.jsx","utf8");
+ assert.match(auth,/await customerAuth.authStateReady\(\)/);
+ assert.match(auth,/getFunctions\(customerApp, "asia-southeast1"\)/);
+ assert.match(page,/startStripeDeliveryCheckout\(tenant,payload,callDeliveryCustomerStripeCheckout\)/);
+ assert.match(client,/startStripeDeliveryCheckout\(tenant,\{\.\.\.order,id\},callCheckout,true\)/);
+ assert.doesNotMatch(client,/customerEmail|customer_email/);
+});

@@ -24,7 +24,12 @@ function validDraft(d){
   /^[a-f0-9]{64}$/.test(d.paymentId||"")&&BILL.test(d.billNo||"")&&ACCOUNT.test(d.accountId||"")&&
   Number.isSafeInteger(d.amountSatang)&&d.amountSatang>0&&d.amountSatang<=100000000;
 }
-function checkoutBody(d,now=Date.now()){
+function validCheckoutEmail(email){
+ return typeof email==="string"&&email.length<=254&&email===email.trim()&&
+ /^[A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+$/.test(email)&&
+ !email.split("@")[0].startsWith(".")&&!email.split("@")[0].endsWith(".")&&!email.includes("..");
+}
+function checkoutBody(d,now=Date.now(),verifiedEmail=""){
  requireThat(validDraft(d)&&/^[a-z0-9][a-z0-9_-]{0,127}$/.test(d.slug||""),"CONNECT_DRAFT_INVALID");
  const url=origin+"/s/"+encodeURIComponent(d.slug)+"/delivery/success?order="+encodeURIComponent(d.orderId);
  const p=new URLSearchParams({mode:"payment",expires_at:String(Math.floor(now/1000)+35*60),
@@ -32,6 +37,7 @@ function checkoutBody(d,now=Date.now()){
   "line_items[0][price_data][product_data][name]":"Delivery "+d.billNo,"line_items[0][quantity]":"1",
   "allowed_payment_method_types[0]":"card","allowed_payment_method_types[1]":"promptpay",
   client_reference_id:d.paymentId,success_url:url,cancel_url:url});
+ if(validCheckoutEmail(verifiedEmail))p.set("customer_email",verifiedEmail);
  for(const [k,v] of Object.entries(metadata(d))){p.set("metadata["+k+"]",v);p.set("payment_intent_data[metadata]["+k+"]",v);}
  return p;
 }
@@ -186,4 +192,4 @@ async function settle(db,{event,session,intent}){
   return "paid";
  });
 }
-module.exports={CHECKOUT_API_VERSION,deliveryReady,sandboxCourier,listenerReady,metadata,checkoutBody,checkoutUrl,sessionBound,paidProof,eventOutcome,accountReady,priceOrder,reserve,settle,verifyWebhook};
+module.exports={validCheckoutEmail,CHECKOUT_API_VERSION,deliveryReady,sandboxCourier,listenerReady,metadata,checkoutBody,checkoutUrl,sessionBound,paidProof,eventOutcome,accountReady,priceOrder,reserve,settle,verifyWebhook};

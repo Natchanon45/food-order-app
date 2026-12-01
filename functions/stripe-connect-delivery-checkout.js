@@ -136,6 +136,16 @@ async function previousAttemptClosed(db,{tenantId,orderId,accountId,key,call,now
   return true;
  });
 }
+// The broker sets these signed custom claims only after verifying Google
+// authentication and email_verified. Do not trust order/profile email,
+// a default staff Firebase token, or a guest-supplied address.
+function verifiedGoogleCheckoutEmail(auth){
+ const token=auth?.token;
+ if(!/^cust_[a-f0-9]{28}$/.test(auth?.uid||"")||
+  token?.firebase?.sign_in_provider!=="custom"||
+  token.customerContext!==true||token.customerGoogle!==true)return "";
+ return P.validCheckoutEmail(token.customerEmail)?token.customerEmail:"";
+}
 async function checkout(request,{db=getFirestore(),key,hook,env=process.env,call=provider}={}){
  if(!envReady(env,key,hook))fail("failed-precondition","CONNECT_DELIVERY_SANDBOX_DISABLED");
  const {tenantId,orderId,slug,order}=request.data||{};
@@ -179,7 +189,7 @@ async function checkout(request,{db=getFirestore(),key,hook,env=process.env,call
   // Stripe test account header routes the charge to the merchant. No
   // application fee, transfer, platform balance, wallet credit or payout.
   const s=await call("/v1/checkout/sessions",{key,account:record.accountId,
-   body:P.checkoutBody(record,record.reservedAtMs),requestId:"penguin-connect-delivery-"+record.paymentId});
+   body:P.checkoutBody(record,record.reservedAtMs,verifiedGoogleCheckoutEmail(request.auth)),requestId:"penguin-connect-delivery-"+record.paymentId});
   const d={...record,sessionId:s.id};
   const url=P.checkoutUrl(s.url);
   if(!url||!P.sessionBound(d,s)||s.status!=="open"||s.payment_status!=="unpaid")
@@ -237,4 +247,4 @@ exports.createStripeConnectDeliveryCheckout=onCall(options,request=>checkout(req
 exports.stripeConnectDeliveryWebhook=onRequest(options,(req,res)=>webhook(req,res,{key:keySecret.value(),hook:hookSecret.value()}));
 exports.getStripeConnectDeliveryAvailability=onCall(options,request=>availability(request,{key:keySecret.value(),hook:hookSecret.value()}));
 exports.getStripeConnectDeliveryCustomerStatus=onCall({region:"asia-southeast1",cpu:"gcf_gen1",memory:"256MiB",timeoutSeconds:25,maxInstances:2},request=>customerStatus(request));
-exports._test={checkout,webhook,envReady,availability,customerStatus,providerFailure,canCheckAbandoned,noProviderSession,previousAttemptClosed,refreshCachedAccount};
+exports._test={checkout,webhook,envReady,availability,customerStatus,providerFailure,canCheckAbandoned,noProviderSession,previousAttemptClosed,refreshCachedAccount,verifiedGoogleCheckoutEmail};
