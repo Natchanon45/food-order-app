@@ -549,19 +549,36 @@ public final class MainActivity extends Activity {
                 showError("กรุณาเลือกและบันทึกแหล่งแจ้งเตือนก่อน");
                 updateUiState();return;
             }
+            if(checked&&!settings.rawEnabled()){
+                // One source-style checkbox. Never silently broaden the scope
+                // of forwarding for existing installations after an upgrade.
+                restoringSavedCheckbox=true;
+                enableCheckbox.setChecked(false);
+                restoringSavedCheckbox=false;
+                new AlertDialog.Builder(this)
+                    .setTitle("เปิดรับและส่งแจ้งเตือนเงินเข้า")
+                    .setMessage("ส่งข้อมูลเงินเข้าจากแหล่งที่เลือกและข้อความต้นฉบับให้ระบบ PENGUIN เพื่อแจ้ง Admin ร้านและแคชเชียร์ ข้อความอาจมีข้อมูลยอดคงเหลือและบัญชี ไม่ส่ง OTP หรือเงินออก")
+                    .setNegativeButton("ยกเลิก",null)
+                    .setPositiveButton("เปิดใช้งาน",(dialog,which)->{
+                        if(!notificationAccessEnabled()||settings.token().isEmpty()||
+                                !settings.sourceConfigured()||
+                                !CompanionParser.validSelection(settings.sourceMode(),settings.bank())){
+                            updateUiState();return;
+                        }
+                        settings.setRawEnabled(true);
+                        settings.setEnabled(true);
+                        refresh();
+                        CompanionQueue.schedule(this);
+                        showSuccess("เปิดรับแจ้งเตือนเงินเข้าแล้ว");
+                    }).show();
+                return;
+            }
             settings.setEnabled(checked);
             if(checked) CompanionQueue.schedule(this);
             else CompanionQueue.cancel(this);
             updateQueueLabel();
             showSuccess(checked?"เปิดรับแจ้งเตือนเงินเข้าแล้ว":"หยุดรับและส่งแจ้งเตือนแล้ว");
         });
-        CheckBox rawCheckbox=new CheckBox(this);
-        rawCheckbox.setText("ส่งข้อความเงินเข้าตามต้นฉบับให้ Admin ร้านและแคชเชียร์");
-        rawCheckbox.setTextColor(Color.rgb(24,67,40));rawCheckbox.setTextSize(14);
-        rawCheckbox.setChecked(settings.rawEnabled());
-        add(consentCard,rawCheckbox,6);
-        add(consentCard,text("ส่งเฉพาะเงินเข้าจากแหล่งที่เลือก ข้อความอาจมีข้อมูลยอดคงเหลือและบัญชี ไม่ส่ง OTP หรือเงินออก",11,Color.rgb(83,107,92),false),10);
-        rawCheckbox.setOnCheckedChangeListener((button,checked)->settings.setRawEnabled(checked));
         queueLabel=text("",12,Color.rgb(80,102,88),false);
         add(consentCard,queueLabel,10);
         retryButton=button("ส่งข้อมูลค้างอีกครั้ง",true);

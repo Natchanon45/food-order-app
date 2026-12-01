@@ -17,7 +17,12 @@ test("PG Connect restored source screen and footer; explicit consent and target-
  const main=read(root+"MainActivity.java"),client=read(root+"CompanionClient.java");
  assert.match(main,/รับแจ้งเงินเข้า • LINE หรือแอปธนาคาร/);
  assert.match(main,/add\(consentCard,disconnectButton,0\)/);
- assert.match(main,/rawCheckbox.setChecked\(settings.rawEnabled\(\)\)/);
+ assert.doesNotMatch(main,/rawCheckbox/);
+ const consent=main.slice(main.indexOf("consentCard=card(outer)"),main.indexOf("LinearLayout resetCard=card(outer)"));
+ assert.equal((consent.match(/new CheckBox\(this\)/g)||[]).length,1);
+ assert.match(consent,/if\(checked&&!settings.rawEnabled\(\)\)/);
+ assert.match(consent,/setPositiveButton\("เปิดใช้งาน"[\s\S]*?settings.setRawEnabled\(true\);[\s\S]*?settings.setEnabled\(true\);/);
+ assert.match(consent,/setNegativeButton\("ยกเลิก",null\)/);
  assert.match(main,/serverInput.setEnabled\(false\)/);
  assert.doesNotMatch(main,/https:\/\/www\.lukkaja\.com/);
  assert.match(client,/api\/platform\/connect\/device\/notifications/);

@@ -25,3 +25,5 @@ delivery parity. Full device QA must cover pairing/revocation, bank
 notification foreground/background/grouped LINE, queue retries, push with
 app foreground/background/closed, and every staff role. Existing backend
 rollout limits and notification event coverage remain unchanged.
+
+Build 14: step 3 retains the single source checkbox. On explicit re-enable without prior raw forwarding consent, a confirmation dialog describes the recipients and data; existing consent and receive settings are preserved on upgrade. No new checkbox or automatic expansion of forwarding.
