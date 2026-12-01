@@ -1047,7 +1047,7 @@ exports.cashierCancelOrderSafely=onCall({region:REGION,timeoutSeconds:30},async 
 // Signed immutable audit + expected revision protect concurrent Cashier/Kitchen.
 const kitchenPolicy=require("./kitchen-order-policy");
 const KITCHEN_SIGNED_ROLES=new Set(["owner","admin","kitchen"]);
-exports.kitchenApplyOrderAction=onCall({region:REGION,timeoutSeconds:45},async request=>{
+exports.kitchenApplyOrderAction=onCall({region:REGION,timeoutSeconds:45,memory:"256MiB",cpu:"gcf_gen1",concurrency:1,maxInstances:5},async request=>{
  const {db,tenantId,uid,profile}=await callerContext(request,KITCHEN_SIGNED_ROLES);
  const id=text(request.data?.orderId,128);
  const action=text(request.data?.action,32);
