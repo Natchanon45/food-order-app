@@ -53,7 +53,7 @@ test("Delivery success keeps the single central loader until authoritative QR an
     if(!window.__qrReleased){await new Promise(resolve=>window.__resolveQr=()=>{window.__qrReleased=true;resolve()});}
     if(window.__qrMode==="error")throw Error("NETWORK_FAILED");
     const expired=window.__qrMode==="expired";
-    return {data:{mode:"confirmed_order_5m",active:!expired,canUploadSlip:expired,serverNowMs:Date.now(),expiresAtUTC:new Date(Date.now()+(expired?-1000:280000)).toISOString(),recipientId:expired?"":"0991112223",recipientName:"Synthetic test payee",reason:expired?"expired":"awaiting"}};
+    return {data:{mode:"confirmed_order_5m",active:!expired,canUploadSlip:expired,serverNowMs:Date.now(),expiresAtUTC:new Date(Date.now()+(expired?-1000:280000)).toISOString(),customerQRNoticeObserved:window.__qrMode==="observed",recipientId:expired?"":"0991112223",recipientName:"Synthetic test payee",reason:expired?"expired":"awaiting"}};
    };
   `);
   await writeFile(resolve(dir,"customer-actions.css"),
@@ -87,7 +87,7 @@ test("Delivery success keeps the single central loader until authoritative QR an
   const url="http://127.0.0.1:"+vite.httpServer.address().port+"/"+
    basename(dir)+"/index.html?order=order-customer-987654";
   for(const width of [320,390,440,1440]){
-   for(const mode of ["active","expired","error","artwork-error","resolved-during-load"]){
+   for(const mode of ["active","expired","error","artwork-error","resolved-during-load","observed","atomic-admission"]){
     const page=await browser.newPage({viewport:{width,height:956}});
     const errors=[];page.on("pageerror",e=>errors.push(e.message));
     let releaseArt,artRequested=false;
@@ -108,7 +108,7 @@ test("Delivery success keeps the single central loader until authoritative QR an
      const image=page.locator("#confirmedOrderPromptPayQR");
      await page.waitForFunction(()=>window.__orderStarted===true,{},{timeout:10000}).catch(e=>{throw Error(e.message+" / "+errors.join("; "));});
      await loading.waitFor();
-     await page.evaluate(m=>{window.__qrMode=m;window.__initialLoader=document.getElementById("pageReadyOverlay");window.__resolveOrder();},mode);
+     await page.evaluate(m=>{window.__qrMode=m==="observed"||m==="atomic-admission"?"active":m;window.__initialLoader=document.getElementById("pageReadyOverlay");window.__resolveOrder();},mode);
      await page.waitForFunction(()=>window.__qrStarted===true);
      assert.equal(await loading.isVisible(),true);
      assert.equal(await header.isVisible(),false);
@@ -120,7 +120,7 @@ test("Delivery success keeps the single central loader until authoritative QR an
       assert.equal(await image.count(),0);
      }else{
       await page.evaluate(()=>window.__resolveQr());
-      if(mode==="active"||mode==="artwork-error"){
+      if(["active","artwork-error","observed","atomic-admission"].includes(mode)){
        await page.waitForFunction(()=>document.querySelector("[data-thai-payment-qr]")!==null);
        assert.equal(await loading.isVisible(),true);
        assert.equal(await header.isVisible(),false);
@@ -140,6 +140,26 @@ test("Delivery success keeps the single central loader until authoritative QR an
        assert.equal(await page.getByRole("link",{name:"บันทึกภาพ QR"}).isVisible(),true);
        assert.match(await page.getByRole("timer").innerText(),/^0[0-4]:[0-5]\d$/);
        assert.equal(await page.evaluate(()=>{const i=document.getElementById("confirmedOrderPromptPayQR");return i.complete&&i.naturalWidth>0}),true);
+       if(mode==="observed"||mode==="atomic-admission"){
+        if(mode==="observed"){
+         await page.evaluate(()=>{window.__qrMode="observed"});
+         await page.locator("#customerQRProcessing").waitFor({timeout:8000});
+         assert.equal(await image.count(),0);
+         assert.equal(await page.getByRole("link",{name:"บันทึกภาพ QR"}).count(),0);
+         assert.equal(await page.locator("#sweetDialogTitle").filter({hasText:"รับคำสั่งซื้อสำเร็จ"}).count(),0);
+        }
+        await page.evaluate(()=>window.__emit({paymentStatus:"pending_verification",status:"pending",paymentQrMode:"confirmed_order_5m",paymentQrExpiresAtUTC:new Date(Date.now()+270000).toISOString(),companionKitchenRelease:{status:"admitted_unverified"}}));
+        if(mode==="atomic-admission"){
+         await page.locator("#customerQRProcessing").waitFor({timeout:3000});
+         assert.equal(await image.count(),0);
+         assert.equal(await page.locator("#sweetDialogTitle").filter({hasText:"รับคำสั่งซื้อสำเร็จ"}).count(),0);
+        }
+        await page.locator("#customerQRProcessing").waitFor({state:"detached"});
+        await page.getByRole("button",{name:"ติดตามคำสั่งซื้อ"}).waitFor();
+        await page.getByRole("button",{name:"ติดตามคำสั่งซื้อ"}).click();
+        await page.locator("#customerReceipt").waitFor();
+        assert.equal(await image.count(),0);
+       }
        }
       }else{
        await loading.waitFor({state:"detached"});

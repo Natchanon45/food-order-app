@@ -13,8 +13,9 @@ const qrStatus=httpsCallable(functions,"getPublicCompanionQrState");
 const submitLateSlip=httpsCallable(functions,"submitPublicCompanionLateSlip",{timeout:70000});
 const capKey=(tenantId,orderId)=>"penguin:companion-qr-cap:"+tenantId+":"+orderId;
 const validCap=token=>/^[a-f0-9]{64}$/.test(token||"");
-export function CompanionConfirmedQr({tenant,order,orderId,t,onReviewStateChange,onInitialReady,onToast=()=>{}}){
+export function CompanionConfirmedQr({tenant,order,orderId,t,onReviewStateChange,onInitialReady,onNoticeStateChange,onToast=()=>{}}){
  const [qrArtworkState,setQrArtworkState]=useState(null);
+ const [noticeObserved,setNoticeObserved]=useState(false);
  const [server,setServer]=useState(null),[issue,setIssue]=useState(false),[now,setNow]=useState(Date.now());
  const [file,setFile]=useState(null),[busy,setBusy]=useState(false),[feedback,setFeedback]=useState("");
  const stagedPath=useRef(""),lock=useRef(false),aliveRef=useRef(true);
@@ -31,7 +32,12 @@ export function CompanionConfirmedQr({tenant,order,orderId,t,onReviewStateChange
  useEffect(()=>{
   let alive=true,timer,failures=0;
   setServer(null);setIssue(false);
+  setNoticeObserved(false);
   if(!tenantId||!orderId||order?.paymentQrMode!=="confirmed_order_5m")return()=>{alive=false};
+  const noticeKey="penguin:qr-observed:v1:"+tenantId+":"+orderId;
+  let observed=false;
+  try{observed=sessionStorage.getItem(noticeKey)==="1";}catch{}
+  setNoticeObserved(observed);
   try{const cap=sessionStorage.getItem(capKey(tenantId,orderId))||"";setCapability(validCap(cap)?cap:"");}catch{setCapability("");}
   const refresh=async()=>{
    try{
@@ -40,6 +46,9 @@ export function CompanionConfirmedQr({tenant,order,orderId,t,onReviewStateChange
     if(!alive)return;
     if(!["confirmed_order_5m","invalid","resolved","none"].includes(row?.mode)||
       typeof row?.active!=="boolean"||typeof row?.canUploadSlip!=="boolean")throw Error("QR_STATE_UNCONFIRMED");
+    observed=row.reason==="kitchen_admitted"||(row.active===true&&(observed||row.customerQRNoticeObserved===true));
+    try{if(observed)sessionStorage.setItem(noticeKey,"1");else sessionStorage.removeItem(noticeKey);}catch{}
+    setNoticeObserved(observed);
     failures=0;setServer({...row,_clientReceivedAt:Date.now()});setIssue(false);
    }catch{failures++;if(alive){setServer(null);setIssue(true);}}
    finally{if(alive)timer=window.setTimeout(refresh,failures?Math.min(30000,3000*2**Math.min(failures,4)):(document.visibilityState==="visible"?3000:6000));}
@@ -63,7 +72,7 @@ export function CompanionConfirmedQr({tenant,order,orderId,t,onReviewStateChange
    || server?.reason==="kitchen_admitted";
  const displayQr=order?.paymentStatus==="pending_verification"&&
    order?.status==="pending"&&server?.active===true&&
-   !observedUnverified&&seconds>0&&!order?.paymentSlipPath;
+   !observedUnverified&&!noticeObserved&&seconds>0&&!order?.paymentSlipPath;
  const qrPayload=useMemo(()=>{
    if(!displayQr||!server?.recipientId||!Number.isFinite(order?.totalAmount)||order.totalAmount<=0)return "";
    try{return generatePromptPayPayload(server.recipientId,order.totalAmount);}catch{return "";}
@@ -86,11 +95,15 @@ export function CompanionConfirmedQr({tenant,order,orderId,t,onReviewStateChange
    (qrArtworkState?.ready===true||qrArtworkState?.error===true);
  useEffect(()=>{
   if(!tenantId||!orderId)return;
-  if(issue||showReview||(server&&(!server.active||observedUnverified||
+  onNoticeStateChange?.({key:tenantId+":"+orderId,observed:noticeObserved,qrVisible:displayQr&&Boolean(qrImage)&&artworkReady&&qrArtworkState?.ready===true});
+ },[tenantId,orderId,noticeObserved,displayQr,qrImage,artworkReady,qrArtworkState,onNoticeStateChange]);
+ useEffect(()=>{
+  if(!tenantId||!orderId)return;
+  if(issue||showReview||noticeObserved||(server&&(!server.active||observedUnverified||
      (displayQr&&(!qrImage||artworkReady))))){
    onInitialReady?.(tenantId+":"+orderId);
   }
- },[tenantId,orderId,server,issue,showReview,displayQr,qrImage,artworkReady,observedUnverified,onInitialReady]);
+ },[tenantId,orderId,server,issue,showReview,noticeObserved,displayQr,qrImage,artworkReady,observedUnverified,onInitialReady]);
  const chooseFile=async selected=>{
   if(!selected||lock.current||attempted||submitted||!availableFallback||!validCap(capability))return;
   if(!/\.(?:jpe?g|png|webp)$/i.test(selected.name||"")||!["image/jpeg","image/png","image/webp"].includes(selected.type)||selected.size<=0||selected.size>8*1024*1024){
@@ -150,7 +163,7 @@ export function CompanionConfirmedQr({tenant,order,orderId,t,onReviewStateChange
  const displayedBillNumber=/^B[0-9]{6}-(?:[0-9]{5,10}|L[0-9A-F]{12})$/.test(String(order?.billNo||""))
   ?String(order.billNo):String(order?.billNo||order?.id||orderId||"").slice(0,12).toUpperCase();
  return <>
- {!showReview&&<section className="card" id="customerConfirmedPromptPayQR" role="region" aria-label="สแกนจ่าย PromptPay" data-companion-confirmed-qr>
+ {!showReview&&!noticeObserved&&<section className="card" id="customerConfirmedPromptPayQR" role="region" aria-label="สแกนจ่าย PromptPay" data-companion-confirmed-qr>
   <div className="confirmed-qr-header">
    <span className="confirmed-qr-icon"><i className="bi bi-qr-code-scan" aria-hidden="true"/></span>
    <div><h2>สแกนจ่าย PromptPay</h2><small>เลขที่บิล {displayedBillNumber}</small></div>

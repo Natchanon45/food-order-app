@@ -32,7 +32,16 @@ exports.getPublicCompanionQrState=onCall(options,async request=>{
  const db=getFirestore(),tenant=db.collection("tenants").doc(tenantId);
  const [order,store,link]=await Promise.all([tenant.collection("orders").doc(orderId).get(),tenant.collection("settings").doc("store").get(),db.collection("paymentCompanionTenants").doc(tenantId).get()]);
  if(!order.exists||order.data()?.tenantId!==tenantId||order.data()?.paymentQrMode!=="confirmed_order_5m")return {mode:"none",active:false,canUploadSlip:false};
- return qr.publicQrSnapshot(order.data(),store,link.data()?.receiver,tenantId);
+ const now=Date.now(),row=order.data();
+ const snapshot=qr.publicQrSnapshot(row,store,link.data()?.receiver,tenantId,now);
+ if(snapshot.active){
+  // The read-only hint follows the current PG Connect store, not the legacy
+  // receiver collection. A read failure must not alter payment authorization.
+  try{
+   snapshot.customerQRNoticeObserved=await require("./pg-connect-customer-progress").read(db,{order:row,orderId,store,tenantId,now});
+  }catch{snapshot.customerQRNoticeObserved=false;}
+ }
+ return snapshot;
 });
 exports.submitPublicCompanionLateSlip=onCall(options,async request=>{
  const {tenantId,orderId,capability,slipPath}=request.data||{};

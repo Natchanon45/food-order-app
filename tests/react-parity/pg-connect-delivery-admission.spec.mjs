@@ -47,3 +47,22 @@ test("test-only scope, no financial writes, ingest and claim are in same transac
  assert.match(ingest,/scope==="tenant"\?await deliveryAdmission.prepare/);
  assert.match(ingest,/if\(admitted\)admitted.commit\(\)/);
 });
+
+test("customer progress is a read-only, scoped hint for plausible bank notices",()=>{
+ const p=require("../../functions/pg-connect-customer-progress");
+ const meta={receiverBinding:link,devices:[{id:"device-1",enabled:true,expiresMs:created+86400000}]};
+ const ctx=p.eligible({order,store,meta,tenantId,now});
+ assert.ok(ctx);
+ const n={...notice,tenantId,scope:"tenant",deviceId:"device-1",verificationStatus:"unverified",paymentVerified:false};
+ const matching=(notices)=>p.candidates({order,tenantId,now,context:ctx,notices});
+ assert.equal(p.observed(matching([n])),true);
+ assert.equal(p.observed(matching([{...n,timeBasis:"bank_display_time",bankMs:created+30000}])),true);
+ assert.equal(p.observed(matching([n,{...n,id:"notice-2"}])),false);
+ for(const patch of [{tenantId:"other-tenant"},{receiverSuffix:"X-9999"},{source:"line_kbank_live"},{amountSatang:61300},{deviceId:"unknown-device"},{observedMs:created-1},{receiverRevision:"stale"},{paymentVerified:true}]){
+  assert.equal(p.observed(matching([{...n,...patch}])),false);
+ }
+ assert.equal(p.eligible({order,store,meta,tenantId,now:created+300000}),null);
+ assert.equal(p.eligible({order:{...order,paymentStatus:"paid"},store,meta,tenantId,now}),null);
+ const src=readFileSync("functions/pg-connect-customer-progress.js","utf8");
+ assert.doesNotMatch(src,/\b(?:tx|db)\.(?:set|update|create|delete|runTransaction)\(/);
+});

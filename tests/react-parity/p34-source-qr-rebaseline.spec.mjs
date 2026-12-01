@@ -34,7 +34,7 @@ test("P3.4 observed payment uses non-scannable progress, never a blurred active 
  assert.match(component,/lk-thai-payment-guard-backdrop/);
  assert.match(companion,/observedUnverified=order\?\.companionKitchenRelease\?\.status==="admitted_unverified"/);
  assert.match(companion,/server\?\.reason==="kitchen_admitted"/);
- assert.match(companion,/!observedUnverified&&seconds>0/);
+ assert.match(companion,/!observedUnverified&&!noticeObserved&&seconds>0/);
  assert.match(companion,/observedUnverified&&<ThaiPaymentProgress/);
  assert.match(companion,/server\?\.active===true/);
 });

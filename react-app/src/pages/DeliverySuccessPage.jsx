@@ -133,6 +133,10 @@ export function DeliverySuccessPage() {
   const [qrClockMs, setQrClockMs] = useState(() => Date.now());
   const [qrReviewState, setQrReviewState] = useState(null);
   const [qrInitialReady, setQrInitialReady] = useState(null);
+  const [qrNoticeState, setQrNoticeState] = useState(null);
+  const [qrTransitionDone, setQrTransitionDone] = useState("");
+  const qrPresentedRef = useRef("");
+  const qrProgressStartedRef = useRef(null);
   const [downloading, setDownloading] = useState(false);
   const timelineRef = useRef(null);
   const [trackingLabelLayout, setTrackingLabelLayout] = useState({ angle: 90, dotTop: 165, height: 193 });
@@ -147,6 +151,10 @@ export function DeliverySuccessPage() {
     (async () => {
       setLoading(true);
       setQrInitialReady(null);
+      setQrNoticeState(null);
+      setQrTransitionDone("");
+      qrPresentedRef.current="";
+      qrProgressStartedRef.current=null;
       setErrorText("");
       try {
         if (!slug) throw new Error(t("delivery.checkout.errors.tenant_not_ready"));
@@ -226,12 +234,41 @@ export function DeliverySuccessPage() {
     !order?.paymentSlipPath &&
     order?.companionKitchenRelease?.status !== "admitted_unverified";
   const scanQRExpiresMs = valueMs(order?.paymentQrExpiresAtUTC);
+  const qrViewKey = String(tenant?.id || "") + ":" + orderId;
+  const scanQROrderReceived = order?.paymentQrMode === "confirmed_order_5m" && order?.status !== "cancelled" &&
+    (order?.paymentStatus === "paid" || order?.companionKitchenRelease?.status === "admitted_unverified");
+  const noticeObserved = qrNoticeState?.key === qrViewKey && qrNoticeState?.observed === true;
+  const observedPending = scanQRPending && scanQRExpiresMs > qrClockMs && noticeObserved;
+  // Firebase commits the notice and kitchen admission atomically. If this
+  // tab actually showed the QR, preserve the source progress transition
+  // even when the first observed snapshot already contains admission.
+  const admittedTransition = scanQROrderReceived &&
+    (noticeObserved || (qrPresentedRef.current === qrViewKey &&
+    order?.companionKitchenRelease?.status === "admitted_unverified")) &&
+    qrTransitionDone !== qrViewKey;
+  const scanQRProcessing = observedPending || admittedTransition;
+  useLayoutEffect(() => {
+    if (!stylesReady || loading) return;
+    if (scanQRPending && qrInitialReady === qrViewKey && scanQRExpiresMs > Date.now() && !observedPending && qrNoticeState?.key === qrViewKey && qrNoticeState?.qrVisible === true)
+      qrPresentedRef.current = qrViewKey;
+  }, [stylesReady, loading, scanQRPending, qrInitialReady, qrViewKey, scanQRExpiresMs, observedPending, qrNoticeState]);
+  useEffect(() => {
+    if (!scanQRProcessing) { qrProgressStartedRef.current = null; return; }
+    if (qrProgressStartedRef.current?.key !== qrViewKey)
+      qrProgressStartedRef.current = {key:qrViewKey, at:Date.now()};
+    if (!admittedTransition) return;
+    // Presentation only: a brief minimum for a visible spinner before the
+    // existing success dialog, never delaying or changing server admission.
+    const remaining = Math.max(0, 1200 - (Date.now() - qrProgressStartedRef.current.at));
+    const timer = window.setTimeout(() => setQrTransitionDone(qrViewKey), remaining);
+    return () => window.clearTimeout(timer);
+  }, [scanQRProcessing, admittedTransition, qrViewKey]);
   const scanQRWindowActive = scanQRPending && (!scanQRExpiresMs || scanQRExpiresMs > qrClockMs);
   // Display-only transition; the QR callable still authorizes every slip.
   const qrReviewVisible = scanQRPending &&
     qrReviewState?.orderId === orderId && qrReviewState?.visible === true;
-  const mayShowReceipt = Boolean(order && (qrReviewVisible || !successView.hideReceipt));
-  const showToolbar = Boolean(order && (qrReviewVisible || !successView.hideToolbar));
+  const mayShowReceipt = Boolean(!scanQRProcessing && order && (qrReviewVisible || !successView.hideReceipt));
+  const showToolbar = Boolean(!scanQRProcessing && order && (qrReviewVisible || !successView.hideToolbar));
 
   const tracking = trackingState(order || {});
   const trackingText = t("delivery.success.tracking.statuses." + tracking.key);
@@ -245,7 +282,7 @@ export function DeliverySuccessPage() {
   ];
   const trackingHidden = Boolean(
     successView.stripePending || successView.stripeFailed ||
-    scanQRPending,
+    scanQRPending || scanQRProcessing,
   );
   const trackingLabelText = trackingSteps.map(key => t("delivery.success.tracking.steps." + key)).join("|");
   useLayoutEffect(() => {
@@ -287,14 +324,13 @@ export function DeliverySuccessPage() {
     return () => { active = false; observer?.disconnect(); window.removeEventListener("resize", update); };
   }, [stylesReady, loading, trackingHidden, trackingLabelText]);
 
-  const scanQROrderReceived = order?.paymentQrMode === "confirmed_order_5m" && order?.status !== "cancelled" &&
-    (order?.paymentStatus === "paid" || order?.companionKitchenRelease?.status === "admitted_unverified");
+
 
   useEffect(() => {
     if (!stylesReady || loading || !order || !orderId) return;
     const key = "penguin:order-received:v1:" + slug + ":" + orderId;
     if (scanQRPending) pendingOrderSeenRef.current = key;
-    if (!scanQROrderReceived || orderSuccessShownRef.current === key) return;
+    if (scanQRProcessing || !scanQROrderReceived || orderSuccessShownRef.current === key) return;
     if (pendingOrderSeenRef.current !== key && (order.status !== "pending" && order.status !== "accepted")) return;
     if (pendingOrderSeenRef.current !== key && (valueMs(order.paymentQrExpiresAtUTC) || 0) < Date.now()) return;
     orderSuccessShownRef.current = key;
@@ -308,7 +344,7 @@ export function DeliverySuccessPage() {
       confirmText: "ติดตามคำสั่งซื้อ",
       confirmIcon: "arrow-right",
     });
-  }, [stylesReady, loading, scanQRPending, scanQROrderReceived, order, slug, orderId, successView.billNo]);
+  }, [stylesReady, loading, scanQRPending, scanQRProcessing, scanQROrderReceived, order, slug, orderId, successView.billNo]);
   const shareLink = String(order?.lalamoveShareLink || "").trim();
   const showTrackLink = Boolean(shareLink)
     && !["canceled", "dispatch_retry", "completed"].includes(tracking.key);
@@ -341,7 +377,6 @@ export function DeliverySuccessPage() {
   // result AND its payment artwork are ready. Mount the child behind it so
   // its existing server polling and image preparation can run normally.
   const pageDataReady = stylesReady && !loading;
-  const qrViewKey = String(tenant?.id || "") + ":" + orderId;
   const awaitingInitialQr = scanQRPending && qrInitialReady !== qrViewKey;
   const pageWaiting = !pageDataReady || awaitingInitialQr;
 
@@ -349,8 +384,8 @@ export function DeliverySuccessPage() {
     {pageWaiting && <PageReadyOverlay />}
     {pageDataReady && <div style={{display: pageWaiting ? "none" : "contents"}}>
     <PublicStorefrontHeader
-      title={qrReviewVisible ? "แนบหลักฐานการชำระเงิน" : scanQRWindowActive ? "สแกนจ่ายเพื่อยืนยันคำสั่งซื้อ" : scanQRPending ? "แนบหลักฐานการชำระเงิน" : t("delivery.success.header.title")}
-      action={!showToolbar ? <Link className="btn btn-sm" id="orderAgainLink" to={orderAgainHref}><i className="bi bi-plus-circle app-icon" aria-hidden="true"></i><span>{t("delivery.success.header.order_again")}</span></Link> : null}
+      title={scanQRProcessing ? "กำลังตรวจสอบการชำระเงิน" : qrReviewVisible ? "แนบหลักฐานการชำระเงิน" : scanQRWindowActive ? "สแกนจ่ายเพื่อยืนยันคำสั่งซื้อ" : scanQRPending ? "แนบหลักฐานการชำระเงิน" : t("delivery.success.header.title")}
+      action={!scanQRProcessing && !showToolbar ? <Link className="btn btn-sm" id="orderAgainLink" to={orderAgainHref}><i className="bi bi-plus-circle app-icon" aria-hidden="true"></i><span>{t("delivery.success.header.order_again")}</span></Link> : null}
     />
 
     <main className="receipt-page">
@@ -413,9 +448,39 @@ export function DeliverySuccessPage() {
 
       {scanQRPending &&
         <CompanionConfirmedQr key={String(tenant?.id||"")+":"+orderId} tenant={tenant} order={order}
-          orderId={orderId} t={t} onReviewStateChange={setQrReviewState} onInitialReady={setQrInitialReady} onToast={showStorefrontToast} />}
+          orderId={orderId} t={t} onReviewStateChange={setQrReviewState} onInitialReady={setQrInitialReady} onNoticeStateChange={setQrNoticeState} onToast={showStorefrontToast} />}
 
-      {successView.orderReceived && <section className="card customer-order-received"
+      {scanQRProcessing && <div className="customer-qr-progress-overlay" id="customerQRProcessing" role="status" aria-live="polite" aria-busy="true">
+        <section className="customer-qr-progress-viewport" aria-label="สถานะการตรวจสอบการชำระเงิน">
+          <div className="customer-qr-progress-head">
+            <span className="customer-qr-progress-head-icon" aria-hidden="true">
+              <svg width="27" height="27" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" focusable="false">
+                <circle cx="12" cy="12" r="9"/>
+                <path d="M12 7v5l3 2"/>
+              </svg>
+            </span>
+            <div className="customer-qr-progress-head-title">
+              <span>PromptPay • รอการยืนยัน</span>
+              <h2>กำลังตรวจสอบการชำระเงิน</h2>
+            </div>
+          </div>
+          <span className="customer-qr-progress-spinner" aria-hidden="true"/>
+          <div className="customer-qr-progress-copy">
+            <p><i className="bi bi-info-circle" aria-hidden="true"/>กรุณารอสักครู่ ไม่ต้องชำระเงินซ้ำ</p>
+            <div className="customer-qr-progress-summary">
+              <div className="customer-qr-progress-summary-amount">
+                <span>ยอดชำระ</span>
+                <strong className="customer-qr-progress-amount">{money(total)} <small>บาท</small></strong>
+              </div>
+              <div className="customer-qr-progress-summary-bill">
+                <span>เลขที่บิล</span>
+                <strong>{successView.billNo}</strong>
+              </div>
+            </div>
+          </div>
+        </section>
+      </div>}
+      {!scanQRProcessing && successView.orderReceived && <section className="card customer-order-received"
         id="customerQROrderReceived" role="status" data-paid={successView.verifiedPaid}>
         <span className="customer-order-received-icon" aria-hidden="true">
           <svg viewBox="0 0 24 24" width="24" height="24" fill="none"
