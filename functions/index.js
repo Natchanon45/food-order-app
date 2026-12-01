@@ -435,6 +435,7 @@ const paymentCompanion = require("./payment-companion");
 exports.pairPaymentCompanionDevice = paymentCompanion.pairPaymentCompanionDevice;
 exports.changePaymentCompanionDevice = paymentCompanion.changePaymentCompanionDevice;
 exports.getPaymentCompanionDashboard = paymentCompanion.getPaymentCompanionDashboard;
+exports.getMerchantCompanionObserver = require("./merchant-companion-observer").getMerchantCompanionObserver;
 exports.paymentCompanionDeviceStatus = paymentCompanion.paymentCompanionDeviceStatus;
 exports.paymentCompanionNoticeIngest = paymentCompanion.paymentCompanionNoticeIngest;
 

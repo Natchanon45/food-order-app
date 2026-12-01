@@ -8,7 +8,8 @@ export function groupCompanionObservations(items=[]) {
    String(row.deviceId||row.deviceLabel||""),
    String(row.amountSatang),
    String(row.receiverSuffix||""),
-   String(row.bankTimeUTC||""),
+   String(row.timeBasis==="device_observed_only"?"device_observed_only":"bank_reported"),
+   String(row.timeBasis==="device_observed_only"?row.deviceObservedUTC||"":row.bankTimeUTC||""),
   ]);
   const index=seen.get(key);
   if(index!==undefined){

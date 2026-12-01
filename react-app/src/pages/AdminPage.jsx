@@ -1855,16 +1855,17 @@ export function AdminPage() {
             id="paymentCompanionObserverCard"
             cardKey="companion-observer"
             className="admin-companion-observer-card"
-            icon="activity" accent="green"
-            heading={<h2 className="admin-companion-observer-heading"
-              title="ภาพรวมการแจ้งเงินเข้า · Android / PG Connect"
-              aria-label="ภาพรวมการแจ้งเงินเข้า · Android / PG Connect">
-              <span className="admin-companion-observer-heading-full" aria-hidden="true">ภาพรวมการแจ้งเงินเข้า · Android / PG Connect</span>
-              <span className="admin-companion-observer-heading-compact" aria-hidden="true">สรุปเงินเข้า · Android/PG Connect</span>
+            icon="activity"
+            accent="green"
+            heading={<h2 className="admin-companion-observer-heading" title="ภาพรวมการแจ้งเงินเข้า · Android / PG Notify" aria-label="ภาพรวมการแจ้งเงินเข้า · Android / PG Notify">
+              <span className="admin-companion-observer-heading-full" aria-hidden="true">ภาพรวมการแจ้งเงินเข้า · Android / PG Notify</span>
+              <span className="admin-companion-observer-heading-compact" aria-hidden="true">สรุปเงินเข้า · Android/PG Notify</span>
             </h2>}
-            t={t} style={{marginBottom:16}}
+            initiallyOpen={false}
+            t={t}
+            style={{ marginBottom: 16 }}
           >
-            <PaymentCompanionObserverCard isOwner={profile?.role==="owner"} initialLoad={preloadedCompanion} />
+            <PaymentCompanionObserverCard isOwner={profile?.role === "owner"} />
           </AdminCollapsibleCard>
         ) : null}
 

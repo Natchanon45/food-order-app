@@ -97,6 +97,7 @@ async function sendPush(db,deviceId,eventId,{pilot=active(),push=pushActive(),
  // dispatch atomically before sending. Ambiguous FCM responses are never
  // retried automatically: the original inbox item remains available.
  const platformFinance=dev.scope==="platform"&&dev.purpose==="superadmin_slip_manual";
+ const merchantObservation=dev.scope==="tenant"&&["raw_bank_notice","uat_kitchen"].includes(notice.eventKind);
  let target=dev;
  if(platformFinance){
   const claim=await db.runTransaction(async tx=>{
@@ -124,11 +125,13 @@ async function sendPush(db,deviceId,eventId,{pilot=active(),push=pushActive(),
    apns:{payload:{aps:{sound:"default"}}},
   });
   if(platformFinance)await noticeRef.update({pushDispatchStatus:"sent",pushSentAt:FieldValue.serverTimestamp()});
+  else if(merchantObservation)await noticeRef.update({pushDispatchStatus:"sent",pushSentAt:FieldValue.serverTimestamp()}).catch(()=>{});
   return {sent:true};
  }catch{
   // Neither token, response payload nor financial information is logged.
   if(platformFinance)await noticeRef.update({pushDispatchStatus:"unconfirmed",
    pushUnconfirmedAt:FieldValue.serverTimestamp()}).catch(()=>{});
+  else if(merchantObservation)await noticeRef.update({pushDispatchStatus:"unconfirmed",pushUnconfirmedAt:FieldValue.serverTimestamp()}).catch(()=>{});
   return {sent:false,reason:"FCM_SEND_UNCONFIRMED"};
  }
 }

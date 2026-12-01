@@ -44,7 +44,8 @@ test("P2.1 latest Source independent Owner observer after Sales Report; pairing 
  assert.match(page,/id="paymentCompanionObserverCard"/);
  assert.match(page,/PaymentCompanionObserverCard isOwner/);
  assert.match(observer,/data-companion-observer-readonly/);
- assert.match(observer,/getPaymentCompanionDashboard/);
+ assert.match(observer,/readMerchantCompanionObserver/);
+ assert.match(read("react-app/src/data/merchantCompanionObserverApi.js"),/getMerchantCompanionObserver/);
  assert.match(observer,/groupedNotices/);
  assert.doesNotMatch(observer,/(setPaymentCompanionReceiver|pairPaymentCompanionDevice|recordPaymentCompanionCashierReview|setCompanionAutoKitchenConsent)/);
  assert.doesNotMatch(pairing,/<div className="payment-companion-overview"/);
@@ -53,11 +54,10 @@ test("P2.1 latest Source independent Owner observer after Sales Report; pairing 
  assert.match(pairing,/setPaymentCompanionReceiver/);
  assert.match(css,/companion-observer/);
 });
-test("P2.1 unsupported Go Line topup and PG Notify outbox are not fabricated in Firebase",()=>{
- const page=read("react-app/src/pages/AdminPage.jsx");
+test("P2.1 source observer uses real PG Notify history and no unsupported provider panel",()=>{
  const observer=read("react-app/src/components/PaymentCompanionObserverCard.jsx");
- assert.doesNotMatch(page,/PlatformLineWalletTopup/);
- assert.doesNotMatch(observer,/api\/tenant\/lalamove\/line-topup/);
- assert.match(observer,/PG Notify Outbox/);
+ assert.doesNotMatch(observer,/ProviderReceiptHistory/);
+ assert.match(observer,/รายการแจ้งเตือนที่ส่งเข้า PG Notify/);
  assert.match(observer,/ไม่ใช่ยอดเงินที่ธนาคารยืนยัน/);
+ assert.match(observer,/item.pushSent==null/);
 });

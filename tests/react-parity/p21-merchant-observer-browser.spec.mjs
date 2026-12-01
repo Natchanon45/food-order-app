@@ -17,13 +17,13 @@ test("P2.1 Chrome Source Owner observer independently collapsed, read-only and r
   await writeFile(resolve(dir,"calls.js"),
    'const flags={paymentVerified:false,bankConfirmed:false,canSettleInvoice:false,canReleaseKitchen:false};'+
    'const row={deviceId:"device1",deviceLabel:"Owner Android",amountSatang:19900,source:"line_scb_connect",receiverSuffix:"X-1234",bankTimeUTC:"2026-11-25T05:00:00Z",receivedUTC:"2026-11-25T05:00:02Z",...flags};'+
-   'export let calls=0;export const httpsCallable=(_,name)=>async()=>{if(name!=="getPaymentCompanionDashboard")throw Error("UNAUTHORIZED_WRITE");calls++;return {data:{...flags,enabled:true,devices:[{id:"device1",label:"Owner Android",enabled:true}],items:[{...row,id:"notice1"},{...row,id:"notice2"},{...row,id:"notice3",amountSatang:25000}],matches:[{orderId:"bill-A",amountSatang:19900,status:"candidate",orderTimeUTC:"2026-11-25T05:02:00Z",hasSlip:false}],matchStatus:"advisory"}};};');
+   'export let calls=0;export const httpsCallable=(_,name)=>async()=>{if(name!=="getMerchantCompanionObserver")throw Error("UNAUTHORIZED_WRITE");calls++;return {data:{...flags,enabled:true,devices:[{id:"device1",label:"Owner Android",enabled:true}],items:[{...row,id:"notice1"},{...row,id:"notice2"},{...row,id:"notice3",amountSatang:25000}],matches:[{orderId:"bill-A",amountSatang:19900,status:"candidate",orderTimeUTC:"2026-11-25T05:02:00Z",hasSlip:false,paymentVerified:false}],matchStatus:"advisory",receiver:{enabled:true,autoKitchenUAT:true,autoVisionUAT:false},lkHistory:{available:true,items:[{id:"event1",kind:"kitchen",purpose:"cashier_delivery",createdUTC:"2026-11-25T05:00:02Z",recipientDevices:1,pushSent:null,body:"ข้อความทดสอบจาก PG Notify"}]}}};};');
   await writeFile(resolve(dir,"fixture.jsx"),
-   'import React from "react";import {createRoot} from "react-dom/client";'+
+   'import "../../public/react/parity/css/admin-store-source-wrapper.css";import React from "react";import {createRoot} from "react-dom/client";'+
    'import {AdminCollapsibleCard} from "@/components/AdminCollapsibleCard";'+
    'import {PaymentCompanionObserverCard} from "@/components/PaymentCompanionObserverCard";'+
    'import {calls} from "./calls.js";window.observerTest={get calls(){return calls;}};'+
-   'createRoot(document.getElementById("root")).render(<main style={{maxWidth:1200,margin:"auto",padding:8}}><section data-admin-card-role="sales-report">รายงานยอดขาย</section><AdminCollapsibleCard cardKey="companion-observer" id="paymentCompanionObserverCard" icon="activity" accent="green" t={()=>"แสดง/ซ่อน"} heading={<h2>ภาพรวมการแจ้งเงินเข้า</h2>}><PaymentCompanionObserverCard isOwner/></AdminCollapsibleCard><PaymentCompanionObserverCard isOwner={false}/></main>);');
+   'createRoot(document.getElementById("root")).render(<main style={{maxWidth:1200,margin:"auto",padding:8}}><section data-admin-card-role="sales-report">รายงานยอดขาย</section><AdminCollapsibleCard cardKey="companion-observer" initiallyOpen={false} id="paymentCompanionObserverCard" icon="activity" accent="green" t={()=>"แสดง/ซ่อน"} heading={<h2>ภาพรวมการแจ้งเงินเข้า</h2>}><PaymentCompanionObserverCard isOwner/></AdminCollapsibleCard><PaymentCompanionObserverCard isOwner={false}/></main>);');
   server=await createServer({configFile:false,root,plugins:[react()],
    resolve:{alias:[{find:"@/firebase/client",replacement:resolve(dir,"client.js")},
     {find:"firebase/functions",replacement:resolve(dir,"calls.js")},
@@ -47,6 +47,9 @@ test("P2.1 Chrome Source Owner observer independently collapsed, read-only and r
     await card.getByText("2 กลุ่ม").waitFor();
     assert.equal(await card.locator(".payment-companion-notice").count(),3);
     assert.equal(await card.locator(".is-duplicate").count(),1);
+    await card.getByText("อ่านข้อความฉบับที่ส่งเข้า PG Notify").click();
+    await card.getByText("ข้อความทดสอบจาก PG Notify").waitFor();
+    assert.equal(await card.getByText("ส่ง Push ไปยังผู้ให้บริการ ไม่ทราบ อุปกรณ์").count(),1);
     assert.equal(await card.getByRole("button",{name:"รีเฟรชประวัติแจ้งเงินเข้า"}).count(),1);
     const before=await page.evaluate(()=>window.observerTest.calls);
     await card.getByRole("button",{name:"รีเฟรชประวัติแจ้งเงินเข้า"}).click();
