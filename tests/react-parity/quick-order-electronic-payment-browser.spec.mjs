@@ -9,9 +9,9 @@ test("Stripe counter display renders the short local QR and clears it on payment
  const dir=await mkdtemp(resolve("tests/react-parity/.pos-electronic-fixture-"));let browser;
  try{
  const entry=join(dir,"entry.jsx");
- await writeFile(entry,`import React,{useState} from "react";import {createRoot} from "react-dom/client";import {QuickOrderPaymentPanel} from "@/components/QuickOrderPaymentPanel";
+ await writeFile(entry,`import React,{useState} from "react";import {createRoot} from "react-dom/client";import {QuickOrderPaymentPanel} from "@/components/QuickOrderPaymentPanel";import {QuickOrderPaymentDialog} from "@/components/QuickOrderPaymentDialog";
  const base={orderId:"test-order",billNo:"B261202-00001",method:"stripe_connect",environment:"test",state:"checkout_open",payable:true,amount:315,expiresAtMs:Date.now()+60000,checkoutUrl:"https://asia-southeast1-chat-45754.cloudfunctions.net/openQuickOrderPayment?k="+"a".repeat(48)};
- function Fixture(){const [p,setP]=useState(base),[e,setE]=useState("");return <><button onClick={()=>{setP(base);setE("");}}>reset</button><button onClick={()=>setP({...base,state:"paid",terminalVerified:true,payable:false})}>paid</button><button onClick={()=>setE("unavailable")}>error</button><button onClick={()=>setP({...base,expiresAtMs:Date.now()-1})}>expired</button><button onClick={()=>setP({...base,checkoutUrl:"https://example.test/"})}>invalid</button><QuickOrderPaymentPanel payment={p} error={e} money={v=>v.toFixed(2)} customer/></>};createRoot(document.getElementById("root")).render(<Fixture/>);`);
+ function Fixture(){const [p,setP]=useState(base),[e,setE]=useState("");if(location.hash==="#modal")return <QuickOrderPaymentDialog payment={p} error={e} money={v=>v.toFixed(2)} onAction={action=>{document.body.dataset.action=action;}}/>;return <><button onClick={()=>{setP(base);setE("");}}>reset</button><button onClick={()=>setP({...base,state:"paid",terminalVerified:true,payable:false})}>paid</button><button onClick={()=>setE("unavailable")}>error</button><button onClick={()=>setP({...base,expiresAtMs:Date.now()-1})}>expired</button><button onClick={()=>setP({...base,checkoutUrl:"https://example.test/"})}>invalid</button><QuickOrderPaymentPanel payment={p} error={e} money={v=>v.toFixed(2)} customer/></>};createRoot(document.getElementById("root")).render(<Fixture/>);`);
  const output=await build({configFile:false,plugins:[react()],resolve:{alias:{"@":resolve("react-app/src")}},logLevel:"error",define:{"process.env.NODE_ENV":JSON.stringify("production")},build:{write:false,minify:false,lib:{entry,formats:["iife"],name:"POSFixture"}}});
  const bundle=(Array.isArray(output)?output[0]:output).output.find(x=>x.type==="chunk").code;
  browser=await chromium.launch({channel:"chrome",headless:true});
@@ -50,29 +50,34 @@ test("Stripe counter display renders the short local QR and clears it on payment
   assert.ok(r.qrTop>=r.cardTop&&r.qrBottom<=r.cardBottom&&r.countdownBottom<=r.cardBottom&&r.thanksBottom<=r.cardBottom+1&&r.thanksBottom<=height,JSON.stringify({width,height,...r}));
   console.log("fit",width,height,r.qrWidth,r.scroll);
  }
- // The cashier's native dialog uses the same standard modal structure.
- await page.evaluate(()=>{
-  const shell=document.querySelector(".display-shell");
-  const panel=shell.querySelector(".quick-electronic-payment");
-  const dialog=document.createElement("dialog");
-  dialog.className="quick-electronic-dialog";
-  dialog.dataset.appModal="standard";
-  dialog.innerHTML='<div class="quick-electronic-dialog-frame" data-app-modal-frame="true"><header class="quick-electronic-dialog-head" data-app-modal-header="true"><div class="quick-electronic-dialog-heading"><i> </i><div><h2>Payment</h2><p>Stripe Sandbox</p></div></div></header><div class="quick-electronic-dialog-body" data-app-modal-body="true"></div><footer class="quick-electronic-dialog-actions" data-app-modal-footer="true"><button class="btn">Verify</button><button class="btn">Cancel</button></footer></div>';
-  panel.classList.remove("quick-electronic-payment--customer");
-  const total=document.createElement("strong");total.textContent="315.00 THB";panel.querySelector(".quick-electronic-bill").append(total);
-  const a=document.createElement("a");a.className="btn";a.textContent="Open Checkout";panel.append(a);
-  dialog.querySelector(".quick-electronic-dialog-body").append(panel);
-  shell.remove();document.body.className="";document.body.append(dialog);dialog.showModal();
- });
- for(const [width,height] of [[1649,741],[1280,720],[440,650],[375,500]]){
-  await page.setViewportSize({width,height});
-  const r=await page.evaluate(()=>{
-   const rect=s=>document.querySelector(s).getBoundingClientRect();
-   const d=rect(".quick-electronic-dialog"),h=rect(".quick-electronic-dialog-head"),f=rect(".quick-electronic-dialog-actions"),b=rect(".quick-electronic-dialog-body");
-   return {top:d.top,bottom:d.bottom,left:d.left,right:d.right,headTop:h.top,bodyTop:b.top,bodyBottom:b.bottom,footerTop:f.top,footerBottom:f.bottom};
-  });
-  assert.ok(r.top>=0&&r.bottom<=height+1&&r.left>=0&&r.right<=width+1&&r.headTop>=r.top&&r.bodyBottom<=r.footerTop+1&&r.footerBottom<=r.bottom+1,JSON.stringify({width,height,...r}));
+ // Render the actual React component with the shared modal CSS and the
+ // cashier route CSS, rather than a hand-written approximation.
+ const modalPage=await browser.newPage({viewport:{width:1649,height:741}});
+ modalPage.on("pageerror",e=>errors.push(e.message));
+ await modalPage.goto("about:blank#modal");
+ await modalPage.setContent('<html><body class="quick-order-page"><div id="root"></div></body></html>');
+ for(const file of ["react-app/src/ui/react-port-modal-standard.css","react-app/src/ui/quick-order-electronic-payment.css","react-app/src/ui/react-port-quick-order.css","react-app/src/ui/react-port-quick-order-redesign.css","public/react/parity/css/app.css","public/react/parity/css/quick-order.css","public/react/parity/css/sweet-dialog.css"]){
+  await modalPage.addStyleTag({content:await readFile(file,"utf8")});
  }
+ await modalPage.addScriptTag({content:bundle});
+ const modal=modalPage.locator("#quickElectronicPaymentDialog");
+ await modal.waitFor({state:"visible"});
+ assert.equal(await modal.locator(".app-modal__header h2").textContent(),"การชำระเงินหน้าร้าน");
+ for(const [width,height] of [[1649,741],[1280,720],[440,650],[375,500]]){
+  await modalPage.setViewportSize({width,height});
+  const r=await modalPage.evaluate(()=>{
+   const rect=s=>document.querySelector(s).getBoundingClientRect();
+   const d=rect("#quickElectronicPaymentDialog"),h=rect(".app-modal__header"),f=rect(".app-modal__footer"),b=rect(".app-modal__body"),q=rect(".quick-electronic-stripe img"),buttons=[...document.querySelectorAll(".app-modal__footer > button")].map(e=>e.getBoundingClientRect());
+   return {top:d.top,bottom:d.bottom,left:d.left,right:d.right,headTop:h.top,headHeight:h.height,bodyTop:b.top,bodyBottom:b.bottom,footerTop:f.top,footerBottom:f.bottom,footerInset:buttons[0].left-d.left,rightInset:d.right-buttons.at(-1).right,qrBottom:q.bottom,checkoutBottom:rect(".quick-electronic-payment > a.btn").bottom,bodyHeight:b.height};
+  });
+  assert.ok(r.top>=0&&r.bottom<=height+1&&r.left>=0&&r.right<=width+1&&r.headTop>=r.top&&r.headHeight>=50&&r.bodyBottom<=r.footerTop+1&&r.footerBottom<=r.bottom+1&&r.footerInset>=10&&r.rightInset>=10,JSON.stringify({width,height,...r}));
+  if(width>=1280)assert.ok(r.qrBottom<=r.bodyBottom&&r.checkoutBottom<=r.bodyBottom,JSON.stringify({width,height,...r}));
+  console.log("actual modal",width,height,r);
+ }
+ if(process.env.PENGUIN_MODAL_SCREENSHOT){await modalPage.setViewportSize({width:1649,height:741});await modalPage.locator("#quickElectronicPaymentDialog").screenshot({path:process.env.PENGUIN_MODAL_SCREENSHOT});}
+ await modalPage.getByRole("button",{name:"ตรวจสอบสถานะ"}).click();
+ assert.equal(await modalPage.locator("body").getAttribute("data-action"),"verifyStripe");
+ await modalPage.close();
  assert.deepEqual(errors,[]);
  }finally{await browser?.close();await rm(dir,{recursive:true,force:true});}
 });

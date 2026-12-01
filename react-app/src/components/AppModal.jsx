@@ -10,9 +10,10 @@ import {useEffect,useId,useRef} from "react";
  */
 export function AppModal({
   open,title,description,children,footer,onClose,busy=false,
-  width=600,className="",label,id
+  width=600,className="",label,id,showCloseButton=true,dialogRef:externalRef
 }) {
-  const dialogRef=useRef(null);
+  const internalRef=useRef(null);
+  const dialogRef=externalRef||internalRef;
   const titleId=useId(),descriptionId=useId();
 
   useEffect(()=>{
@@ -38,10 +39,10 @@ export function AppModal({
           <h2 id={titleId}>{title}</h2>
           {description?<p id={descriptionId}>{description}</p>:null}
         </div>
-        <button type="button" aria-label="ปิดหน้าต่าง" disabled={busy}
+        {showCloseButton&&<button type="button" aria-label="ปิดหน้าต่าง" disabled={busy}
           onClick={()=>onClose?.()}>
           <span aria-hidden="true">×</span>
-        </button>
+        </button>}
       </header>
       <div className="app-modal__body" data-app-modal-body="true">
         {children}

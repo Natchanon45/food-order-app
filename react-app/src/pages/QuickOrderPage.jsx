@@ -1,5 +1,5 @@
 import {useQuickOrderPayment} from "@/hooks/useQuickOrderPayment";
-import {QuickOrderPaymentPanel} from "@/components/QuickOrderPaymentPanel";
+import {QuickOrderPaymentDialog} from "@/components/QuickOrderPaymentDialog";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, Navigate } from "react-router-dom";
 import "@/ui/react-port-quick-order.css";
@@ -367,7 +367,6 @@ export function QuickOrderPage() {
   const newStripe=electronic.enabled&&electronic.methods.includes("stripe_connect")&&electronic.preference==="stripe_connect";
   const newPromptPay=electronic.enabled&&electronic.methods.includes("promptpay")&&electronic.preference==="promptpay";
   const electronicMode=newStripe?"stripe_connect":newPromptPay?"promptpay":"";
-  const paymentDialogRef=useRef(null);
   const [electronicBusy,setElectronicBusy]=useState(false);
   const electronicPending=useRef(null);
   const electronicError=electronic.active&&(!electronic.ready||Boolean(electronic.error))&&
@@ -376,12 +375,6 @@ export function QuickOrderPage() {
     if(paymentMethod==="stripe_connect"&&!newStripe&&!lockedPayment)setPaymentMethod("cash");
     if(newStripe&&paymentMethod==="promptpay"&&!lockedPayment)setPaymentMethod("stripe_connect");
   },[newStripe,paymentMethod,lockedPayment?.orderId]);
-  useEffect(()=>{
-    const dialog=paymentDialogRef.current;
-    if(!dialog)return;
-    if(lockedPayment&&!dialog.open)dialog.showModal?.();
-    if(!lockedPayment&&dialog.open)dialog.close?.();
-  },[lockedPayment?.orderId,loading,stylesReady]);
   const electronicAction=async(action,extra={})=>{
     if(electronicBusy)return;
     setElectronicBusy(true);
@@ -1094,30 +1087,8 @@ export function QuickOrderPage() {
         </div>
       </main>
 
-      <dialog ref={paymentDialogRef} className="quick-electronic-dialog" data-app-modal="standard" onCancel={e=>e.preventDefault()} aria-labelledby="quickElectronicTitle">
-        {lockedPayment&&<div className="quick-electronic-dialog-frame" data-app-modal-frame="true">
-          <header className="quick-electronic-dialog-head" data-app-modal-header="true">
-            <div className="quick-electronic-dialog-heading"><i className="bi bi-credit-card" aria-hidden="true"/><div><h2 id="quickElectronicTitle">การชำระเงินหน้าร้าน</h2><p>{lockedPayment.method==="stripe_connect"?"Stripe PromptPay / บัตร (Sandbox)":"QR PromptPay"}</p></div></div>
-          </header>
-          <div className="quick-electronic-dialog-body" data-app-modal-body="true">
-            <QuickOrderPaymentPanel payment={lockedPayment} error={electronic.error} money={money}/>
-          </div>
-          <footer className="quick-electronic-dialog-actions" data-app-modal-footer="true">
-            {lockedPayment.terminalVerified?<>
-              {lockedPayment.state==="paid"&&<button className="btn" type="button" onClick={printElectronicReceipt} disabled={electronicBusy}><i className="bi bi-printer" aria-hidden="true"/> พิมพ์ใบเสร็จ</button>}
-              <button className="btn btn-primary" type="button" disabled={electronicBusy} onClick={()=>electronicAction("acknowledge")}>{lockedPayment.state==="paid"?"บิลใหม่":"กลับไปแก้ไขรายการ"}</button>
-            </>:<>
-              {lockedPayment.method==="stripe_connect"&&<>
-                <button className="btn btn-primary" type="button" disabled={electronicBusy} onClick={()=>electronicAction("verifyStripe")}><i className="bi bi-arrow-clockwise" aria-hidden="true"/> ตรวจสอบสถานะ</button>
-                {lockedPayment.state==="checkout_open"&&<button className="btn" type="button" disabled={electronicBusy} onClick={async()=>{if(await sweetConfirm("ยกเลิก Checkout นี้ได้เฉพาะเมื่อ Stripe ยืนยันว่าไม่มีการชำระเงิน",{title:"ยกเลิกรายการชำระ",type:"warning",portalTarget:paymentDialogRef.current}))await electronicAction("cancelStripe");}}>ยกเลิกรายการชำระ</button>}
-              </>}
-              {lockedPayment.method==="promptpay"&&lockedPayment.noticeObserved&&<button className="btn btn-primary" type="button" disabled={electronicBusy} onClick={async()=>{
-                if(await sweetConfirm("ยืนยันว่าได้ตรวจสอบยอดเงินเข้าบัญชีธนาคารร้านค้าจริงแล้ว "+money(lockedPayment.amount)+" บาท",{title:"ยืนยันรับเงิน",type:"warning",portalTarget:paymentDialogRef.current}))await electronicAction("confirmBankReceipt",{confirmation:"checked_actual_store_bank_account",amountSatang:Math.round(lockedPayment.amount*100)});
-              }}>ยืนยันรับเงิน</button>}
-            </>}
-          </footer>
-        </div>}
-      </dialog>
+      <QuickOrderPaymentDialog payment={lockedPayment} error={electronic.error} money={money}
+        busy={electronicBusy} onAction={electronicAction} onPrint={printElectronicReceipt}/>
 
       <dialog className="quick-held-dialog" id="quickHeldBillsDialog" ref={heldDialogRef} onClose={() => setHeldOpen(false)}>
         <div className="quick-held-dialog-card">
