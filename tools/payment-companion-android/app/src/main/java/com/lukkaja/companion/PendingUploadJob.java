@@ -20,6 +20,7 @@ public final class PendingUploadJob extends JobService {
                     for (int i = 0; i < 20 && !cancelled; i++) {
                         JSONObject event = CompanionQueue.first(this);
                         if (event == null) break;
+                        if ("raw_notification".equals(event.optString("kind")) && !settings.rawEnabled()) { CompanionQueue.removeFirst(this); continue; }
                         int code = CompanionClient.sendWebhook(settings.server(), settings.webhook(), settings.token(), event);
                         if (code == 200) {
                             // Both stored and idempotent duplicate response are acknowledged.

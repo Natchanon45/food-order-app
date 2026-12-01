@@ -35,6 +35,11 @@ async function createNotice(db,deviceRef,eventId,purpose,expectedScope,tenantId,
  });
 }
 const kindLabels={
+ raw_bank_notice:"ข้อความเงินเข้าตามต้นฉบับ",
+ bank_intake:"ออร์เดอร์ Delivery ใหม่",
+ cashier_rejected:"แคชเชียร์ไม่อนุมัติ",
+ ocr_matched:"OCR จับคู่หลักฐาน",
+ cod_delivered:"แจ้งเตือนตรวจสอบ COD",
  cod_created:"มีออร์เดอร์ COD ใหม่ · ยังไม่ยืนยันรับเงิน",
  pending_slip:"มีสลิป Delivery รอแคชเชียร์ตรวจสอบ",
  original_slip:"มีสลิปต้นฉบับรอตรวจสอบ",
@@ -170,12 +175,11 @@ for(const [name,collection,idName,kind] of [
  });
 }
 exports.notifyLKShopTenantOrder=onDocumentWritten({
- document:"tenants/{tenantId}/orders/{orderId}",region:REGION,memory:"256MiB",cpu:"gcf_gen1",maxInstances:2,
+ document:"tenants/{tenantId}/orders/{orderId}",region:REGION,memory:"256MiB",cpu:"gcf_gen1",maxInstances:2,retry:true,
 },async event=>{
  if(!active())return;
  const row=docs(event);
- return enqueue(getFirestore(),eventPolicy.orderEvent(
-  event.params.tenantId,event.params.orderId,row.before,row.after));
+ return Promise.all(eventPolicy.orderEvents(event.params.tenantId,event.params.orderId,row.before,row.after).map(entry=>enqueue(getFirestore(),entry)));
 });
 for(const [name,collection,idName,kind] of [
  ["notifyLKShopWalletTopup","lalamoveWalletTopups","topupId","wallet_topup"],

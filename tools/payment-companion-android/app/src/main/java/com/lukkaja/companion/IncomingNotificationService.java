@@ -198,8 +198,16 @@ public final class IncomingNotificationService extends NotificationListenerServi
         String group=notification.getGroup();
         String groupKey=pkg+"|"+("line".equals(mode)?sourceTitle:bank)
                 +"|"+(group!=null&&!group.isEmpty()?group:identity);
-        // Structured parsed payment observations only; never queue or upload raw
-        // notification text, OTPs, or unparsed chat fragments.
+        // Same selected-source raw notification path as LUKKAJA. The new
+        // consent defaults off; the encrypted queue is reused.
+        if(new SecureSettings(this).rawEnabled()){
+            String raw=String.join("\n",fragments);
+            if(CompanionParser.rawIncoming(pkg,sourceTitle,raw,mode,bank,customPackage)){
+                String rawIdentity="raw|"+pkg+"|"+sourceTitle+"|"+raw+"|"+postedAt+"|"+identity;
+                if(!CompanionQueue.enqueueRaw(this,rawIdentity,CompanionParser.source(mode,bank),pkg,sourceTitle,raw,postedAt))
+                    CompanionDiagnostics.record(this,"sendError","ไม่สามารถเข้ารหัสหรือเข้าคิวข้อความดิบได้");
+            }
+        }
         CompanionParser.Parsed observedOnly=null;
         boolean ambiguousObservedOnly=false;
         for(String body:fragments){

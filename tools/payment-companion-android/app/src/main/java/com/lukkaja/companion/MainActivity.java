@@ -519,7 +519,7 @@ public final class MainActivity extends Activity {
             refreshBankOptions();updateUiState();
         });
         add(sourceCard,sourceEditor,0);
-        add(sourceCard,text("บันทึกแหล่งแจ้งเตือนที่คุณเลือก · รุ่นนี้ส่งข้อมูลโครงสร้างไปยัง Firebase (Notification UAT)",
+        add(sourceCard,text("บันทึกแหล่งแจ้งเตือนที่คุณเลือก",
                 11,Color.rgb(96,118,104),false),0);
 
         consentCard=card(outer);
@@ -562,6 +562,13 @@ public final class MainActivity extends Activity {
             updateQueueLabel();
             showSuccess(checked?"เปิดรับแจ้งเตือนเงินเข้าแล้ว":"หยุดรับและส่งแจ้งเตือนแล้ว");
         });
+        CheckBox rawCheckbox=new CheckBox(this);
+        rawCheckbox.setText("ส่งข้อความเงินเข้าตามต้นฉบับให้ Admin ร้านและแคชเชียร์");
+        rawCheckbox.setTextColor(Color.rgb(24,67,40));rawCheckbox.setTextSize(14);
+        rawCheckbox.setChecked(settings.rawEnabled());
+        add(consentCard,rawCheckbox,6);
+        add(consentCard,text("ส่งเฉพาะเงินเข้าจากแหล่งที่เลือก ข้อความอาจมีข้อมูลยอดคงเหลือและบัญชี ไม่ส่ง OTP หรือเงินออก",11,Color.rgb(83,107,92),false),10);
+        rawCheckbox.setOnCheckedChangeListener((button,checked)->settings.setRawEnabled(checked));
         queueLabel=text("",12,Color.rgb(80,102,88),false);
         add(consentCard,queueLabel,10);
         retryButton=button("ส่งข้อมูลค้างอีกครั้ง",true);

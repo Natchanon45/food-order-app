@@ -20,6 +20,8 @@ final class SecureSettings {
     SecureSettings(Context context) {
         preferences = context.getApplicationContext().getSharedPreferences(PREF, Context.MODE_PRIVATE);
     }
+    boolean rawEnabled() { return preferences.getBoolean("rawEnabled", false); }
+    void setRawEnabled(boolean enabled) { preferences.edit().putBoolean("rawEnabled",enabled).commit(); }
     boolean enabled() { return preferences.getBoolean("enabled", false); }
     void setEnabled(boolean enabled) { preferences.edit().putBoolean("enabled", enabled).commit(); }
     String server() {
@@ -58,7 +60,7 @@ final class SecureSettings {
     // upgrade: require an explicit bank choice for the newly paired store.
     void clearSourceChoice() {
         preferences.edit().remove("sourceMode").remove("bank")
-            .remove("customBankPackage").putBoolean("enabled", false).commit();
+            .remove("customBankPackage").putBoolean("rawEnabled",false).putBoolean("enabled", false).commit();
     }
     private SecretKey key() throws Exception {
         KeyStore store = KeyStore.getInstance("AndroidKeyStore");
@@ -81,7 +83,7 @@ final class SecureSettings {
         String nonce = Base64.encodeToString(cipher.getIV(), Base64.NO_WRAP);
         String ciphertext = Base64.encodeToString(cipher.doFinal(token.getBytes(StandardCharsets.UTF_8)), Base64.NO_WRAP);
         if (!preferences.edit().putString("server", server).putString("nonce", nonce)
-                .putString("ciphertext", ciphertext).putBoolean("enabled", false).commit()) {
+                .putString("ciphertext", ciphertext).putBoolean("rawEnabled",false).putBoolean("enabled", false).commit()) {
             throw new IllegalStateException("PAIRING_SAVE_FAILED");
         }
     }
@@ -113,7 +115,7 @@ final class SecureSettings {
     void disconnect() {
         preferences.edit().remove("nonce").remove("ciphertext").remove("server").remove("webhook")
                 .remove("sourceMode").remove("bank").remove("customBankPackage")
-                .putBoolean("enabled", false).commit();
+                .putBoolean("rawEnabled",false).putBoolean("enabled", false).commit();
         // Also delete the wrapping key; no revoked pairing material should
         // remain in Android Keystore after the owner disconnects the device.
         try {

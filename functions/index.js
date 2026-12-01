@@ -537,3 +537,5 @@ exports.lkShopDeviceGateway=require("./lk-shop-device-gateway").lkShopDeviceGate
 for(const [name,fn] of Object.entries(require("./lk-shop-notifications"))){
  if(!name.startsWith("_"))exports[name]=fn;
 }
+
+exports.notifyPgConnectRawNotice=require("./pg-connect-raw-notice-events").notifyPgConnectRawNotice;

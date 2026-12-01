@@ -1,10 +1,10 @@
 {
   "version": "1.0.0",
-  "buildCode": 11,
+  "buildCode": 12,
   "mode": "notification_uat",
-  "path": "/downloads/PG_Connect_V1.0.0_0011.apk",
-  "sha256": "ff323733d8c3e3a0bd52953b3a43b8bf205abfb95afeeb1a430866c946071704",
-  "sizeBytes": 2632214,
+  "path": "/downloads/PG_Connect_V1.0.0_0012.apk",
+  "sha256": "fa0b174e2de903aa4169c4e393fec331883a1437066f639506c9bba66b7af499",
+  "sizeBytes": 2633038,
   "signing": "development",
   "notificationEnabled": true
 }

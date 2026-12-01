@@ -7,6 +7,7 @@ const {randomBytes,randomUUID,createHash}=require("node:crypto");
 const companionPolicy=require("./payment-companion-policy");
 const receiverPolicy=require("./platform-connect-receiver-policy");
 const deliveryAdmission=require("./pg-connect-delivery-admission");
+const rawNotice=require("./pg-connect-raw-notice");
 const options={region:"asia-southeast1",timeoutSeconds:20,memory:"256MiB",cpu:"gcf_gen1",maxInstances:2};
 const flags=Object.freeze({mode:"notification_uat",notificationEnabled:true,paymentRoutingEnabled:false,paymentVerified:false});
 const validId=/^[a-f0-9-]{36}$/;
@@ -208,7 +209,7 @@ exports.platformConnectDeviceNotifications=onRequest(options,async(req,res)=>{
  let item;
  const now=Date.now();
  try{
-  item=parseConnectNotice(parsed,now);
+  item=parsed?.kind==="raw_notification"?rawNotice.parse(parsed,now):parseConnectNotice(parsed,now);
  }catch(e){
   return res.status(422).json({error:e.message==="COMPANION_RAW_NOT_SUPPORTED"?"COMPANION_RAW_NOT_SUPPORTED":"INVALID_NOTIFICATION_EVENT"});
  }
@@ -229,6 +230,18 @@ exports.platformConnectDeviceNotifications=onRequest(options,async(req,res)=>{
    const metaSnap=await tx.get(ref),meta=metaSnap.data()||{};
    const rows=meta.devices||[],row=rows.find(r=>r.id===binding.deviceId);
    if(!state(row,now)||row.keyHash!==hash||binding.expiresMs!==row.expiresMs)return {unpaired:true};
+   if(parsed.kind==="raw_notification"){
+    // Only the existing explicitly scoped test merchant and confirmed receiving bank.
+    // No platform/raw matching, no storage of raw text in the structured notice feed.
+    if(scope!=="tenant"||!deliveryAdmission.enabled(binding.tenantId))return {rawDisabled:true};
+    const current=receiverPolicy.receiver(await tx.get(receiverRef(db,scope,binding.tenantId)),scope);
+    if(!receiverPolicy.view(current,meta.receiverBinding).confirmed||companionPolicy.sources[item.source]!==current.bankCode)return {rawDisabled:true};
+    const id=rawNotice.idFor(binding.tenantId,row.id,item),rawRef=ref.collection("rawNotices").doc(id);
+    const prior=await tx.get(rawRef);
+    if(prior.exists)return {stored:false,duplicate:true,scope,deviceId:row.id,tenantId:binding.tenantId,noticeId:id};
+    tx.create(rawRef,{...item,tenantId:binding.tenantId,receivedMs:now,createdAt:FieldValue.serverTimestamp()});
+    return {stored:true,duplicate:false,scope,deviceId:row.id,tenantId:binding.tenantId,noticeId:id};
+   }
    const noticeId=digest(row.id+":"+item.eventId),noticeRef=ref.collection("notices").doc(noticeId);
    const prior=await tx.get(noticeRef);
    if(prior.exists){
@@ -290,6 +303,7 @@ exports.platformConnectDeviceNotifications=onRequest(options,async(req,res)=>{
    return {stored:true,duplicate:false,scope,deviceId:row.id,tenantId:scope==="tenant"?binding.tenantId:null,noticeId,matchedTopup,kitchenAdmitted:!!admitted};
   });
   if(result.unpaired)return res.status(401).json({error:"NOT_PAIRED"});
+  if(result.rawDisabled)return res.status(422).json({error:"COMPANION_RAW_NOT_SUPPORTED"});
   if(result.conflict)return res.status(409).json({error:"NOTICE_EVENT_CONFLICT"});
   return res.status(200).json({ok:true,...flags,...result});
  }catch(err){console.error("platformConnectDeviceNotifications error:",err);return res.status(503).json({error:"NOTICE_STORE_UNAVAILABLE"});}

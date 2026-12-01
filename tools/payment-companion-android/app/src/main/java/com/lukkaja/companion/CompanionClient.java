@@ -57,11 +57,10 @@ final class CompanionClient {
                    payload.optString("testId").matches("[a-f0-9-]{36}") &&
                    (payload.length()==1 || (payload.length()==2 && "hello world".equals(payload.opt("message"))));
         boolean isNotification="/api/platform/connect/device/notifications".equals(route) && payload != null &&
-                   !"raw_notification".equals(payload.optString("kind")) &&
                    payload.optString("eventId").matches("[a-f0-9]{64}") &&
                    !payload.optString("source").isEmpty() &&
-                   !payload.optString("amount").isEmpty() &&
-                   !payload.optString("receiverSuffix").isEmpty() &&
+                   (("raw_notification".equals(payload.optString("kind")) && !payload.optString("notificationText").isEmpty() && !payload.optString("notificationTitle").isEmpty()) ||
+                    (!payload.optString("amount").isEmpty() && !payload.optString("receiverSuffix").isEmpty())) &&
                    !payload.optString("deviceObservedAt").isEmpty();
         if (!isStatus && !isUnpair && !isTest && !isNotification) {
             throw new IllegalArgumentException("UNSUPPORTED_ROUTE");

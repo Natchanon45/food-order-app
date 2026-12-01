@@ -14,6 +14,10 @@ const MAX_AMOUNT_SATANG=100000000;
 const ALLOWED=new Set(channels.PURPOSES);
 const SITE="https://penguin-food.web.app";
 const kinds={
+ raw_bank_notice:"ข้อความเงินเข้าตามต้นฉบับ",
+ bank_intake:"ออร์เดอร์ Delivery ใหม่",
+ ocr_matched:"Google Vision OCR จับคู่หลักฐานอัตโนมัติ",
+ cod_delivered:"แจ้งเตือนตรวจสอบ COD",
  cod_created:"ออร์เดอร์ Delivery COD ใหม่ • ยังไม่ยืนยันการรับเงิน ต้องประสานการเก็บเงินกับคนขับเอง",
  pending_slip:"Delivery แนบหลักฐานแล้ว • รอตรวจรับเงินจริง ห้ามถือว่าชำระสำเร็จ",
  original_slip:"Delivery รับสลิปต้นฉบับหลัง QR • รอตรวจรับเงินจริง",
@@ -30,7 +34,7 @@ function satang(value){
  return Number.isSafeInteger(amount)&&amount>0&&amount<=MAX_AMOUNT_SATANG&&
    Math.abs(value*100-amount)<0.00001?amount:null;
 }
-function orderEvent(tenantId,orderId,before,after){
+function orderEvent(tenantId,orderId,before,after,onlyKind=null){
  if(!ID.test(tenantId||"")||!ID.test(orderId||"")||!after||
    after.tenantId!==tenantId||after.orderType!=="delivery"||!["cod","promptpay","stripe_connect"].includes(after.paymentMethod))return null;
  const fresh=!before;
@@ -49,16 +53,24 @@ function orderEvent(tenantId,orderId,before,after){
    Boolean(after.paymentSlipPath)&&
    (fresh||before?.paymentReviewRequired!==true);
  const cod=fresh&&after.paymentMethod==="cod"&&after.paymentStatus==="unpaid";
+ const bankIntake=fresh&&after.paymentMethod==="promptpay"&&after.deliveryProvider==="lalamove"&&after.paymentQrMode!=="confirmed_order_5m"&&after.paymentStatus==="pending_verification";
  const rejected=after.status==="cancelled"&&before?.status!=="cancelled"&&after.cancellationSource==="cashier"&&after.slipCheckStatus==="cashier_rejected"&&after.financialReviewRequired===true;
- const kind=paid?"paid":rejected?"cashier_rejected":uat?"uat_kitchen":originalSlip?"original_slip":manual?"pending_slip":cod?"cod_created":null;
+ const ocr=after.companionAutoOCRReview?.status==="matched_unverified"&&before?.companionAutoOCRReview?.status!=="matched_unverified"&&after.paymentStatus==="pending_verification";
+ const codDelivered=after.paymentMethod==="cod"&&after.paymentStatus!=="paid"&&after.lalamoveOrderStatus==="COMPLETED"&&before?.lalamoveOrderStatus!=="COMPLETED";
+ const candidates=[paid&&"paid",rejected&&"cashier_rejected",uat&&"uat_kitchen",originalSlip&&"original_slip",manual&&!bankIntake&&"pending_slip",bankIntake&&"bank_intake",cod&&"cod_created",ocr&&"ocr_matched",codDelivered&&"cod_delivered"].filter(Boolean);
+ const kind=onlyKind?(candidates.includes(onlyKind)?onlyKind:null):candidates[0];
  if(!kind)return null;
  const amountSatang=satang(after.totalAmount);
  if(!amountSatang)return null;
  const reconciled=kind==="paid"&&before?.companionKitchenRelease?.status==="admitted_unverified"&&after.cashierManualBankReceiptAttested===true;
- const purposes=reconciled?["admin_store"]:kind==="original_slip"||kind==="pending_slip"
+ const approved=kind==="paid"&&after.bankManualReview?.status==="approve"&&after.cashierManualBankReceiptAttested===true;
+ const purposes=reconciled||kind==="cod_delivered"?["admin_store"]:approved?["admin_store","kitchen_delivery"]:kind==="paid"&&after.paymentMethod==="stripe_connect"?["cashier_delivery","kitchen_delivery"]:kind==="original_slip"||kind==="pending_slip"||kind==="bank_intake"||kind==="ocr_matched"
    ?["admin_store","cashier_delivery"]:kind==="cashier_rejected"?["admin_store"]:channels.PURPOSES;
  const bill=typeof after.billNo==="string"&&/^B[0-9]{6}-(?:[0-9]{5,10}|L[0-9A-F]{12})$/.test(after.billNo)?after.billNo:orderId;
- return {kind,tenantId,orderId,amountSatang,bill,purposes,reconciled,...(uat?{release:after.companionKitchenRelease}:{} )};
+ return {kind,tenantId,orderId,amountSatang,bill,purposes,reconciled,approved,method:after.paymentMethod,itemCount:Array.isArray(after.items)?after.items.length:0,review:after.bankManualReview||{},...(ocr?{ocr:after.companionAutoOCRReview}:{}),...(uat?{release:after.companionKitchenRelease}:{} )};
+}
+function orderEvents(tenantId,orderId,before,after){
+ return ["paid","cashier_rejected","uat_kitchen","original_slip","pending_slip","bank_intake","cod_created","ocr_matched","cod_delivered"].map(k=>orderEvent(tenantId,orderId,before,after,k)).filter(Boolean);
 }
 function financeEvent(tenantId,receiptId,kind,before,after){
  if(!ID.test(tenantId||"")||!ID.test(receiptId||"")||!after||
@@ -103,14 +115,32 @@ function admissionBody(entry){
 }
 async function withStoreName(db,entry,tenant){
  const store=(await db.collection("tenants").doc(entry.tenantId).collection("settings").doc("store").get()).data()||{};
- return {...entry,storeName:String(store.shopName||tenant?.name||entry.tenantId).trim().slice(0,150)};
+ let review=entry.review;
+ if(entry.kind==="cashier_rejected"){
+  const audit=(await db.collection("tenants").doc(entry.tenantId).collection("cashierLateSlipRejectionAudit").doc(entry.orderId).get()).data();
+  if(audit?.tenantId===entry.tenantId&&audit.orderId===entry.orderId&&audit.status==="reject")
+   review={reviewedBy:audit.reviewedByUid,reason:audit.reason};
+ }
+ return {...entry,review,storeName:String(store.shopName||tenant?.name||entry.tenantId).trim().slice(0,150)};
+}
+function sourceOrderBody(e,purpose){
+ const amount=(e.amountSatang/100).toFixed(2),store=e.storeName||e.tenantId,bill=e.bill;
+ if(e.kind==="raw_bank_notice")return e.body;
+ if(e.kind==="bank_intake")return ["🛵 ออร์เดอร์ Delivery ใหม่ • ตรวจสอบพร้อมเพย์/โอนเงิน","เลขที่บิล: "+bill,"จำนวนอาหาร: "+e.itemCount+" รายการ","ยอดรวม: "+amount+" บาท","หาก Android Alert จับคู่ไม่ได้ ลูกค้าต้องแนบสลิป และแคชเชียร์ต้องตรวจรับเงินจริงก่อนอนุมัติ"].join("\n");
+ if(e.kind==="original_slip"||e.kind==="pending_slip")return ["⚠️ พร้อมเพย์/โอนเงินรอแคชเชียร์ตรวจสอบ","ร้าน: "+store,"เลขที่บิล: "+bill,"ยอดคำสั่งซื้อ: "+amount+" บาท","แนบสลิปแล้ว รอแคชเชียร์ตรวจสอบ","แคชเชียร์ต้องตรวจเงินจริงและอนุมัติ/ไม่อนุมัติ • ห้ามส่งเข้าครัวก่อนอนุมัติ"].join("\n");
+ if(e.approved||e.kind==="cashier_rejected")return ["🧾 พร้อมเพย์/โอนเงิน • แคชเชียร์"+(e.approved?"อนุมัติ":"ไม่อนุมัติ"),"ร้าน: "+store,"เลขที่บิล: "+bill,"ยอดคำสั่งซื้อ: "+amount+" บาท","ผู้ตรวจสอบ: "+(e.review.reviewedBy||"-"),...(e.approved?["ตรวจบัญชีรับเงินจริงด้วยตนเองและแนบสลิปต้นฉบับแล้ว • ส่งเข้าครัว"]:["เหตุผล: "+(e.review.reason||"-"),"ออร์เดอร์ถูกยกเลิก • ไม่ส่งเข้าครัว"])].join("\n");
+ if(e.kind==="cod_created")return ["ออร์เดอร์ Delivery ใหม่ • COD ผ่าน Lalamove","เลขที่บิล: "+bill,"ยอดร้าน: "+amount+" บาท","ร้านต้องประสานการเก็บเงินกับ Lalamove เองก่อนจัดส่ง ยังไม่ยืนยันการชำระ"].join("\n");
+ if(e.kind==="cod_delivered")return ["PENGUIN | แจ้งเตือนตรวจสอบ COD","ร้าน: "+store,"เลขที่บิล: "+bill,"สถานะ: Lalamove แจ้งจัดส่ง COD สำเร็จ — ยังไม่มีหลักฐานเงินส่งคืนร้าน","การจัดส่งสำเร็จและผลตรวจสลิปไม่ใช่หลักฐานว่าเงินเข้าร้านแล้ว","Admin ร้านค้าตรวจสอบหลักฐานเงินเข้าบัญชีของร้านก่อนดำเนินการทางการเงิน"].join("\n");
+ if(e.kind==="paid"&&e.method==="stripe_connect")return purpose==="kitchen_delivery"?["🍳 ออร์เดอร์ Delivery ใหม่ • ครัว","เลขที่บิล: "+bill,"จำนวนอาหาร: "+e.itemCount+" รายการ","ชำระเงินสำเร็จแล้ว • กรุณาตรวจรายการอาหาร"].join("\n"):["🛵 ออร์เดอร์ Delivery ใหม่ • แคชเชียร์","เลขที่บิล: "+bill,"จำนวนอาหาร: "+e.itemCount+" รายการ","ยอดรวม: "+amount+" บาท","ชำระเงินสำเร็จแล้ว • ตรวจสอบออเดอร์ก่อนส่งครัว"].join("\n");
+ if(e.kind==="ocr_matched"){const r=e.ocr||{};return ["🔎 Google Vision OCR จับคู่หลักฐานอัตโนมัติ","ร้าน: "+store,"เลขที่บิล: "+bill,"จำนวนเงิน: "+amount+" บาท","บัญชีที่พบในสลิปและ Notification: "+(r.recipientSuffix||"-"),"เวลาใกล้เคียงกัน "+(r.timeDifferenceSeconds??"-")+" วินาที","ไม่พบภาพสลิปซ้ำหรือคำสั่งซื้อที่แย่งยอดเดียวกัน","สถานะ: ตรงตามเงื่อนไข OCR/Notification แต่ยังไม่ใช่ธนาคารยืนยันการชำระ","ให้เจ้าหน้าที่ตรวจรับชำระก่อนเริ่มทำอาหาร/เรียกผู้ส่ง"].join("\n");}
+ return "";
 }
 function textFor(entry,purpose,{includeLink=true}={}){
  if(!entry||!ALLOWED.has(purpose)||!entry.purposes.includes(purpose)||!kinds[entry.kind])return "";
  const amount=new Intl.NumberFormat("th-TH",{minimumFractionDigits:2,maximumFractionDigits:2}).format(entry.amountSatang/100);
  const path=purpose==="kitchen_delivery"?"kitchen":purpose==="cashier_delivery"?"cashier":"admin";
- const link=SITE+"/"+path+(purpose==="admin_store"?"":"?orderId="+encodeURIComponent(entry.orderId));
- const sourceBody=admissionBody(entry);
+ const link=SITE+"/"+path+(purpose==="admin_store"||entry.kind==="raw_bank_notice"?"":"?orderId="+encodeURIComponent(entry.orderId));
+ const sourceBody=admissionBody(entry)||sourceOrderBody(entry,purpose);
  if(sourceBody)return sourceBody+(includeLink?"\n"+link:"");
  return ["PENGUIN | "+kinds[entry.kind], "ร้าน: "+(entry.storeName||entry.tenantId),
    "เลขที่บิล/อ้างอิง: "+entry.bill,
@@ -153,7 +183,7 @@ async function deliver(db,tenantId,eventId,fetcher=fetch){
  const row=await db.runTransaction(async tx=>{
   const snap=await tx.get(ref),current=snap.data();
   if(!current||current.status!=="pending"||current.tenantId!==tenantId||
-    !ALLOWED.has(current.purpose)||!["cod_created","pending_slip","original_slip","uat_kitchen","paid","wallet_topup","revenue_share","hybrid_platform_fee"].includes(current.kind))
+    !ALLOWED.has(current.purpose)||!Object.hasOwn(kinds,current.kind))
     return null;
   tx.update(ref,{status:"dispatching",attemptedAt:FieldValue.serverTimestamp()});
   return current;
@@ -180,10 +210,10 @@ async function deliver(db,tenantId,eventId,fetcher=fetch){
 const snapshot=event=>({before:event.data?.before?.exists?event.data.before.data():null,
  after:event.data?.after?.exists?event.data.after.data():null});
 exports.notifyTenantTelegramDelivery=onDocumentWritten({
- document:"tenants/{tenantId}/orders/{orderId}",region:REGION,memory:"256MiB",cpu:"gcf_gen1",maxInstances:2,
+ document:"tenants/{tenantId}/orders/{orderId}",region:REGION,memory:"256MiB",cpu:"gcf_gen1",maxInstances:2,retry:true,
 },async event=>{
  const {tenantId,orderId}=event.params||{},row=snapshot(event);
- return queue(getFirestore(),orderEvent(tenantId,orderId,row.before,row.after));
+ return Promise.all(orderEvents(tenantId,orderId,row.before,row.after).map(entry=>queue(getFirestore(),entry)));
 });
 exports.notifyTenantTelegramWalletTopup=onDocumentWritten({
  document:"tenants/{tenantId}/lalamoveWalletTopups/{topupId}",region:REGION,
@@ -207,4 +237,4 @@ exports.deliverTenantTelegramEvent=onDocumentCreated({
  document:"tenants/{tenantId}/telegramOutbox/{eventId}",
  region:REGION,secrets:[telegramKey],timeoutSeconds:25,memory:"256MiB",cpu:"gcf_gen1",maxInstances:2,
 },async event=>deliver(getFirestore(),event.params.tenantId,event.params.eventId));
-exports._privateForTests={satang,orderEvent,financeEvent,textFor,admissionBody,withStoreName,eventRef,queue,deliver};
+exports._privateForTests={satang,orderEvent,orderEvents,financeEvent,textFor,admissionBody,sourceOrderBody,withStoreName,eventRef,queue,deliver};
