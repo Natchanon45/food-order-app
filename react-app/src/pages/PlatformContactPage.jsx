@@ -1,5 +1,8 @@
 import "@/ui/platform-contact-card-collapse.css";
+import "@/ui/react-port-platform-contact.css";
 import { useEffect, useMemo, useState } from "react";
+import { httpsCallable } from "firebase/functions";
+import { functions } from "@/firebase/client";
 import { Link, Navigate } from "react-router-dom";
 import { useAuth } from "@/auth/AuthProvider";
 import { LocaleSwitcher } from "@/components/LocaleSwitcher";
@@ -102,7 +105,7 @@ export function PlatformContactPage() {
   const stylesReady = useParityPage({
     title: t("platform_contact.meta.title"),
     bodyClass: "platform-contact-page",
-    styles: ["public-contact.css", "platform-contact-settings.css", "platform-google-login-settings.css", "telegram-notifications-port.css", "super-admin-header.css"],
+    styles: ["app.css", "icons.css", "public-contact.css", "platform-contact-settings.css", "platform-google-login-settings.css", "telegram-notifications-port.css", "super-admin-header.css"],
     attributes: { "data-roles": "super_admin" },
   });
 
@@ -134,6 +137,10 @@ export function PlatformContactPage() {
   const [googleStatusType, setGoogleStatusType] = useState("success");
   const [googleBusy, setGoogleBusy] = useState(true);
   const [initialGoogleReady, setInitialGoogleReady] = useState(false);
+  const [initialTelegramReady, setInitialTelegramReady] = useState(false);
+  const [initialLKShopReady, setInitialLKShopReady] = useState(false);
+  const [preloadedTelegram, setPreloadedTelegram] = useState(null);
+  const [preloadedLKShop, setPreloadedLKShop] = useState(null);
   const [googleSaving, setGoogleSaving] = useState(false);
   const [contactLoadError, setContactLoadError] = useState(false);
   const [googleLoadError, setGoogleLoadError] = useState(false);
@@ -193,11 +200,36 @@ export function PlatformContactPage() {
 
   useEffect(() => {
     if (profile?.role !== "super_admin") return undefined;
+    let alive = true;
     setInitialContactReady(false);
     setInitialGoogleReady(false);
+    setInitialTelegramReady(false);
+    setInitialLKShopReady(false);
+    setPreloadedTelegram(null);
+    setPreloadedLKShop(null);
     loadContact();
     loadGoogle();
-    return undefined;
+    httpsCallable(functions, "getPlatformTelegramSettings")({})
+      .then(res => {
+        if (!alive) return;
+        setPreloadedTelegram({ loaded: true, data: res?.data ?? null, error: null });
+      })
+      .catch(error => {
+        if (!alive) return;
+        setPreloadedTelegram({ loaded: true, data: null, error });
+      })
+      .finally(() => { if (alive) setInitialTelegramReady(true); });
+    httpsCallable(functions, "getLKShopPairingDevices")({ scope: "platform" })
+      .then(res => {
+        if (!alive) return;
+        setPreloadedLKShop({ loaded: true, data: res?.data ?? null, error: null });
+      })
+      .catch(error => {
+        if (!alive) return;
+        setPreloadedLKShop({ loaded: true, data: null, error });
+      })
+      .finally(() => { if (alive) setInitialLKShopReady(true); });
+    return () => { alive = false; };
   }, [profile?.role, defaults]);
 
   const normalizedContact = () => ({
@@ -336,7 +368,7 @@ export function PlatformContactPage() {
     previewContact.messengerEnabled && previewContact.messengerUrl ? { channel: "messenger", icon: "messenger", label: previewContact.messengerLabel, href: previewContact.messengerUrl } : null,
     previewContact.emailEnabled && previewContact.email ? { channel: "email", icon: "envelope-fill", label: previewContact.emailLabel, href: `mailto:${previewContact.email}` } : null,
   ].filter(Boolean);
-  const initialReady = initialContactReady && initialGoogleReady;
+  const initialReady = initialContactReady && initialGoogleReady && initialTelegramReady && initialLKShopReady;
   const googleReady = google.enabled === true && CLIENT_ID_PATTERN.test(String(google.clientId || "").trim());
   const origins = [location.origin, "http://127.0.0.1:8000", "http://localhost:8000"].filter((value, index, list) => list.indexOf(value) === index);
 
@@ -541,7 +573,7 @@ export function PlatformContactPage() {
             data-expanded={expandedCards.telegram} aria-labelledby="platformTelegramHeading">
             <ContactCornerToggle expanded={expandedCards.telegram} onToggle={() => toggleCard("telegram")}
               controls="platformContactTelegramPanel" label="การแจ้งเตือน Telegram" />
-            <span className="platform-telegram-header-reload-slot" id="platformTelegramReloadSlot" />
+            <span className="platform-telegram-header-reload-slot" id="platformTelegramReloadSlot" hidden={!expandedCards.telegram} />
             <div className="platform-telegram-settings-heading">
               <span className="platform-contact-heading-icon platform-contact-heading-icon-telegram" aria-hidden="true">
                 <i className="bi bi-telegram" />
@@ -552,9 +584,7 @@ export function PlatformContactPage() {
               </div>
             </div>
             <div id="platformContactTelegramPanel" className="platform-contact-collapsed-body" hidden={!expandedCards.telegram}>
-              {expandedCards.telegram && (
-                <TelegramSettingsPanel scope="platform" hideHeading reloadPortalId="platformTelegramReloadSlot" />
-              )}
+              <TelegramSettingsPanel scope="platform" hideHeading reloadPortalId="platformTelegramReloadSlot" initialLoad={preloadedTelegram} />
             </div>
           </section>
           <aside className="card platform-telegram-preview-card" aria-labelledby="platformTelegramPreviewHeading"
@@ -618,7 +648,7 @@ export function PlatformContactPage() {
             </div>
             <div id="platformContactLKShopPanel" className="platform-contact-collapsed-body"
               hidden={!expandedCards.lkShop}>
-              {expandedCards.lkShop && <LKShopPairingPanel scope="platform" embedded notify={showToast} />}
+              <LKShopPairingPanel scope="platform" embedded notify={showToast} initialLoad={preloadedLKShop} />
             </div>
           </section>
 

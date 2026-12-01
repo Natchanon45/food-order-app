@@ -1,0 +1,85 @@
+/* Existing Laravel quick order styles ported into Vite React workspace. */
+
+/* Preserve source quick-order desktop maximum width. */
+.container.quick-order-shell {width:min(var(--quick-desktop-max,1480px),100%);max-width:100%;margin-inline:auto;}
+
+/* G5 M6: customer-display sync state is operational, never a payment result.
+ * The pinned SOURCE Quick Order CSS remains untouched. */
+.quick-order-page .quick-display-sync-warning {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 13px;
+  margin: 0 0 16px;
+  padding: 13px 16px;
+  border: 1px solid #edc78b;
+  border-radius: 14px;
+  background: #fff8ed;
+  color: #84521e;
+  box-shadow: 0 6px 22px rgba(114, 77, 30, .06);
+}
+.quick-order-page .quick-display-sync-warning > .bi {
+  flex: 0 0 auto;
+  font-size: 21px;
+  color: #c17b24;
+}
+.quick-order-page .quick-display-sync-copy {
+  display: grid;
+  gap: 3px;
+  flex: 1 1 240px;
+  min-width: 0;
+  line-height: 1.55;
+  font-size: 12px;
+}
+.quick-order-page .quick-display-sync-copy strong { font-size: 13px; }
+.quick-order-page .quick-display-sync-retry {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 42px;
+  padding-inline: 15px;
+  border: 1px solid #c59a61;
+  border-radius: 11px;
+  color: #744617;
+  background: #fff;
+  font-weight: 700;
+  font-size: 12px;
+}
+.quick-order-page .quick-display-sync-retry:hover:not(:disabled) { background: #fff0d7; }
+.quick-order-page .quick-display-sync-retry:disabled { opacity: .65; cursor: progress; }
+.quick-order-page .quick-display-sync-retry:focus-visible { outline: 3px solid #e4ab62; outline-offset: 2px; }
+@media (max-width: 600px) {
+  .quick-order-page .quick-display-sync-warning { padding: 12px; align-items: flex-start; gap: 10px; }
+  .quick-order-page .quick-display-sync-warning > .bi { padding-top: 2px; }
+  .quick-order-page .quick-display-sync-copy { flex-basis: calc(100% - 40px); }
+  .quick-order-page .quick-display-sync-retry { width: 100%; }
+}
+
+/* Customer ordering pages use the existing genuine Kanit Regular face instead of
+ * inheriting the legacy SemiBold-only face. Delivery, table and takeaway product titles, category labels
+ * and basket items should read as weight 400; receipt/invoice print styles
+ * and important action buttons keep their existing weights. */
+@font-face {
+  font-family: "Kanit Customer Regular";
+  src: url("/assets/fonts/Kanit-Regular.ttf") format("truetype");
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+}
+body:is(.customer-order-page, .table-order-page) {
+  font-family: "Kanit Customer Regular", "Kanit", "Noto Sans Thai", sans-serif;
+  font-weight: 400;
+}
+body:is(.customer-order-page, .table-order-page) :is(
+  #menuGrid .menu-name,
+  #menuGrid .menu-category,
+  #menuGrid .price,
+  .category-tab,
+  .cart-list .cart-item-info strong,
+  .cart-list .menu-category
+) {
+  font-family: "Kanit Customer Regular", "Kanit", "Noto Sans Thai", sans-serif;
+  font-weight: 400 !important;
+}

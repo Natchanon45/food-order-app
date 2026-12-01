@@ -1,0 +1,9 @@
+/* Exact source platform UI styles from React MASTER. */
+
+/* Preserve the pinned React SOURCE page width despite the shared
+   .container 1120px rule after Vite combines all module CSS. */
+.container.platform-shell {
+  width: min(1220px, 100%);
+  max-width: 100%;
+  margin-inline: auto;
+}

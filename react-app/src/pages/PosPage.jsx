@@ -1,3 +1,4 @@
+import "@/ui/react-port-pos-main.css";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useAuth } from "@/auth/AuthProvider";
 import { canUseRetailPos, getRetailPosSession } from "@/auth/retailPosSession";
@@ -148,6 +149,7 @@ export function PosPage() {
   const [discount, setDiscount] = useState(0);
   const [vatMode, setVatMode] = useState("include");
   const [paymentMethod, setPaymentMethod] = useState("cash");
+  const [paymentDialogOpen, setPaymentDialogOpen] = useState(false);
   const [received, setReceived] = useState(0);
   const [numericTarget, setNumericTarget] = useState("received");
   const [paymentError, setPaymentError] = useState("");
@@ -470,7 +472,7 @@ export function PosPage() {
         sortIndex: index,
         touchedAt: now + index,
       })).reverse();
-      const paymentQr = paymentMethod === "promptpay" && paymentDialogRef.current?.open
+      const paymentQr = hasItems && totals.total > 0 && paymentMethod === "promptpay" && paymentDialogOpen
         ? {
             method: "promptpay",
             amount: totals.total,
@@ -531,7 +533,7 @@ export function PosPage() {
     }, 180);
     return () => window.clearTimeout(displayTimerRef.current);
   }, [
-    tenant?.id, tenant?.name, authUser?.uid, initialDataReady, readError, cart, itemCount, totals, paymentMethod,
+    tenant?.id, tenant?.name, authUser?.uid, initialDataReady, readError, cart, itemCount, totals, paymentMethod, paymentDialogOpen,
     paymentSettings, promptPayInfo, selectedCustomer, displayConfig, displaySessionId, t,
   ]);
 
@@ -764,12 +766,14 @@ export function PosPage() {
     setReceived(totals.total);
     setPaymentError("");
     paymentDialogRef.current?.showModal?.();
+    setPaymentDialogOpen(Boolean(paymentDialogRef.current?.open));
     window.setTimeout(() => receivedRef.current?.select?.(), 50);
   };
 
   const closePayment = () => {
     if (savingSale) return;
     paymentDialogRef.current?.close?.();
+    setPaymentDialogOpen(false);
     setSelectedCustomerId("");
     setCustomerSearch("");
     setRedeemPoints(0);
@@ -824,6 +828,7 @@ export function PosPage() {
       }
       if(!activeRef.current)return;
       paymentDialogRef.current?.close?.();
+      setPaymentDialogOpen(false);
       showToast(t("pos.runtime.sale_success", { number: sale?.saleNumber || sale?.id || "-" }));
       resetSaleState();
       if (receiptSettings.autoPrint && sale?.id) openReceiptForSale(sale, { auto: true });
@@ -999,7 +1004,7 @@ export function PosPage() {
           <div className="tw:min-w-0"><strong className="tw:block tw:truncate">{t("pos.header.title")}</strong><small className="tw:block tw:truncate">{t("pos.header.subtitle")}</small></div>
         </div>
         <div className="header-actions tw:shrink-0">
-          <a className="btn btn-secondary tw:inline-flex tw:size-10 tw:shrink-0 tw:items-center tw:justify-center tw:p-0" href={`/pos/customer-display?displayId=${encodeURIComponent(displayConfig.displayId)}`} target="_blank" rel="noopener" aria-label={t("pos.header.customer_display_aria")} title={t("pos.header.customer_display_aria")}><i className="bi bi-display" aria-hidden="true"></i></a>
+          <a className="btn btn-secondary tw:inline-flex tw:size-10 tw:shrink-0 tw:items-center tw:justify-center tw:p-0" href={`/pos/customer-display?displayId=${encodeURIComponent(displayConfig.displayId)}&registerId=${encodeURIComponent(displayConfig.registerId)}`} target="_blank" rel="noopener" aria-label={t("pos.header.customer_display_aria")} title={t("pos.header.customer_display_aria")}><i className="bi bi-display" aria-hidden="true"></i></a>
           <LocaleSwitcher style={{ marginLeft: 0, marginRight: 0 }} />
           <PosNavigation profile={posAccessProfile} currentKey="pos.sale" />
         </div>
@@ -1119,7 +1124,7 @@ export function PosPage() {
           </div>
           <div className="summary tw:min-w-0">
             <div><span>{t("pos.cart.subtotal")}</span><strong id="subtotal">{money(totals.subtotal)}</strong></div>
-            <label><span>{t("pos.cart.discount")}</span><input id="discountInput" type="number" min="0" step="0.01" value={discount} onChange={e => setDiscount(Math.max(0, Number(e.target.value || 0)))} /></label>
+            <label className="pos-cart-discount-row" data-lk-no-dynamic><span>{t("pos.cart.discount")}</span><input id="discountInput" type="number" min="0" step="0.01" value={discount} onChange={e => setDiscount(Math.max(0, Number(e.target.value || 0)))} /></label>
             <select id="vatMode" hidden aria-hidden="true" tabIndex="-1" value={vatMode} onChange={e => setVatMode(e.target.value)}><option value="include">include VAT</option><option value="exclude">exclude VAT</option></select>
             <div id="beforeVatWrap" hidden={!tax.vatRegistered}><span>{t("pos.cart.before_vat")}</span><strong id="beforeVatAmount">{money(totals.beforeVat)}</strong></div>
             <div id="vatAmountWrap" hidden={!tax.vatRegistered}><span id="vatAmountLabel">VAT {Number(tax.vatRate || 0)}%</span><strong id="vatAmount">{money(totals.vatAmount)}</strong></div>
@@ -1195,6 +1200,20 @@ export function PosPage() {
           )) : <div className="mobile-cart-empty">{t("pos.cart.empty")}</div>}
         </div>
         <footer className="mobile-cart-footer">
+          <label className="mobile-cart-discount" data-lk-no-dynamic>
+            <span>{t("pos.cart.discount")}</span>
+            <input
+              id="mobileDiscountInput"
+              type="number"
+              min="0"
+              step="0.01"
+              inputMode="decimal"
+              value={discount}
+              disabled={savingSale}
+              onChange={e => setDiscount(Math.max(0, Number(e.target.value || 0)))}
+              aria-label={t("pos.cart.discount")}
+            />
+          </label>
           <div className="mobile-cart-total">
             <span>{t("pos.cart.net_total")}</span>
             <strong data-mobile-cart-drawer-total>{t("pos.common.amount_thb", { amount: money(totals.total) })}</strong>
@@ -1222,7 +1241,7 @@ export function PosPage() {
         </div>
       </dialog>
 
-      <dialog id="paymentDialog" ref={paymentDialogRef} className="tw:max-w-[calc(100vw-1.25rem)] tw:sm:max-w-[calc(100vw-2rem)]" data-pos-tailwind-dialog>
+      <dialog id="paymentDialog" ref={paymentDialogRef} onClose={()=>setPaymentDialogOpen(false)} className="tw:max-w-[calc(100vw-1.25rem)] tw:sm:max-w-[calc(100vw-2rem)]" data-pos-tailwind-dialog>
         <form method="dialog" className="payment-form has-pos-pad tw:min-w-0" onSubmit={e => e.preventDefault()}>
           <div className="dialog-head"><h2><i className="bi bi-credit-card pos-context-icon" data-icon-tone="blue" aria-hidden="true"></i>{t("pos.payment.title")}</h2><button type="button" className="icon-btn" aria-label={t("pos.common.close")} disabled={savingSale} onClick={closePayment}><i className="bi bi-x-lg" aria-hidden="true"></i></button></div>
           <div className="payment-total tw:flex-col tw:gap-1 tw:sm:flex-row tw:sm:items-center"><span>{t("pos.payment.total_due")}</span><strong id="paymentTotal">{t("pos.common.amount_thb", { amount: money(totals.total) })}</strong></div>

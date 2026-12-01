@@ -60,3 +60,11 @@ test("P3.4 payment status still belongs to trusted Firebase QR state, not raw ba
  assert.match(server,/paymentStatus!=="pending_verification"/);
  assert.doesNotMatch(companion,/paymentStatus="paid"|paymentStatus:\s*"paid"/);
 });
+
+test("Source Nov26 WebKit text uses explicit center anchor without fillText maxWidth",()=>{
+ const component=file("react-app/src/components/ThaiPaymentQR.jsx");
+ assert.match(component,/ctx\.textAlign="left"/);
+ assert.match(component,/ctx\.translate\(\(W-width\*fit\)\/2,y\)/);
+ assert.match(component,/ctx\.fillText\(value,0,0\)/);
+ assert.doesNotMatch(component,/fillText\(value,W\/2,y,maxWidth\)/);
+});

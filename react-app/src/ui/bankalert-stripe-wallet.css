@@ -211,3 +211,7 @@
 .m7-stripe-invoice-actions .m7-stripe-invoice-close{border:1px solid #d9b6b6;background:#fff9f9;color:#a32a35;border-radius:9px;white-space:normal;}
 .m7-stripe-invoice-actions .m7-stripe-invoice-close:hover{background:#fceaea;border-color:#c98f93}
 @media(max-width:620px){.m7-stripe-invoice-actions .m7-stripe-invoice-close{flex:1 1 45%;min-width:0}}
+
+.lalamove-wallet-dialog .wallet-history-channel{display:inline-flex;align-items:center;gap:5px;flex-wrap:wrap;color:#567062;font-size:11px;font-weight:600}
+.lalamove-wallet-dialog .wallet-history-detail{display:block;margin-top:8px;color:#627168;overflow-wrap:anywhere;font-size:12px}
+.lalamove-wallet-dialog .wallet-history-actions{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end;margin-top:10px}

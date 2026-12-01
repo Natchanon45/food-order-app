@@ -688,13 +688,17 @@
   color:#75877e!important;
 }
 .history-card>.empty-state::before{
-  content:"⏱";
+  content:"";
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%234f46e5' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='9'/%3E%3Cpath d='M12 7v5l3 2'/%3E%3C/svg%3E");
+  background-repeat:no-repeat;
+  background-position:center;
+  background-size:26px 26px;
   display:grid;
   place-items:center;
   width:52px;height:52px;
   margin:0 auto 10px;
   border-radius:16px;
-  background:#eef2ff;
+  background-color:#eef2ff;
   color:#4f46e5;
   font-size:1.35rem;
 }

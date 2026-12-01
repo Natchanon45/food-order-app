@@ -20,8 +20,8 @@ final class SecureSettings {
     SecureSettings(Context context) {
         preferences = context.getApplicationContext().getSharedPreferences(PREF, Context.MODE_PRIVATE);
     }
-    boolean enabled() { return false; }
-    void setEnabled(boolean enabled) { preferences.edit().putBoolean("enabled", false).commit(); }
+    boolean enabled() { return preferences.getBoolean("enabled", false); }
+    void setEnabled(boolean enabled) { preferences.edit().putBoolean("enabled", enabled).commit(); }
     String server() {
         String saved = preferences.getString("server", "");
         return saved.isEmpty() ? BuildConfig.DEFAULT_SERVER_URL : saved;

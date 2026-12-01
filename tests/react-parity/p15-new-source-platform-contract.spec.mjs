@@ -17,13 +17,15 @@ test("new LUKKAJA Source Pricing hides only retired Slip2Go quota input and pres
  assert.match(pricing,/id="pricingDeliveryThreshold"[\s\S]{0,180}readOnly/);
  assert.match(pricing,/thresholdScheduleUnconfirmed/);
 });
-test("Source bank/Stripe collection is rendered but NEVER enables financial settlement without a verified Firebase provider",()=>{
- assert.match(methods,/value:"bank_transfer"/);
- assert.match(methods,/value:"stripe"/);
- assert.match(methods,/data-collection-readonly="true"/);
- assert.match(methods,/disabled aria-disabled="true"/);
- assert.match(methods,/paymentRoutingEnabled:false/);
- assert.doesNotMatch(methods,/updatePlatformPaymentCollection|setPaymentAsPaid|markInvoicePaid/);
+test("Source bank/Stripe collection supports confirmed live channel save with revision CAS and readback",()=>{
+ assert.match(methods,/value:\s*"bank_transfer"/);
+ assert.match(methods,/value:\s*"stripe"/);
+ assert.match(methods,/getPlatformPaymentCollection/);
+ assert.match(methods,/updatePlatformPaymentCollection/);
+ assert.match(methods,/expectedRevision/);
+ assert.match(methods,/await sweetConfirm/);
+ assert.match(methods,/COLLECTION_WRITE_UNCONFIRMED/);
+ assert.match(methods,/COLLECTION_READBACK_UNCONFIRMED/);
  assert.match(methods,/platformReceiverSettings/);
  assert.match(methods,/platformStripeSettings/);
 });

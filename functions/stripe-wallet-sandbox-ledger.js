@@ -2,6 +2,7 @@
 // All collections here are intentionally separate from the operational wallet.
 // Integer satang only; no application checkout can spend this balance.
 const { verifiedSandboxPayment, safeCheckoutURL } = require("./stripe-wallet-sandbox-policy");
+const {merchantProfile}=require("./stripe-wallet-sandbox-merchant");
 const UUID=/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 const SESSION=/^cs_test_[A-Za-z0-9]{8,240}$/;
 const TENANT=/^[A-Za-z0-9_-]{1,128}$/;
@@ -34,9 +35,9 @@ async function reserve({db,tenantId,referenceId,amount,accountId,uid,now=Date.no
  const value=amountSatang(amount),r=refs(db,tenantId,referenceId);
  return db.runTransaction(async tx=>{
   // Recheck active role and approved central mode in same reservation transaction.
-  const [user,tenant,settings,wallet,attempt]=await Promise.all([
+  const [user,tenant,settings,wallet,attempt,store]=await Promise.all([
    tx.get(db.collection("users").doc(uid)),tx.get(db.collection("tenants").doc(tenantId)),
-   tx.get(db.collection("tenants").doc(tenantId).collection("settings").doc("lalamove")),tx.get(r.root),tx.get(r.attempt)]);
+   tx.get(db.collection("tenants").doc(tenantId).collection("settings").doc("lalamove")),tx.get(r.root),tx.get(r.attempt),tx.get(db.collection("tenants").doc(tenantId).collection("settings").doc("store"))]);
   const u=user.data(),s=settings.data();
   if(u?.active!==true||u.tenantId!==tenantId||!["owner","admin"].includes(u.role)||!tenant.exists||tenant.data()?.active!==true||s?.accountMode!=="fod_central"||s.fodCentralApproved!==true)fail("SANDBOX_PERMISSION_REQUIRED");
   const w=wallet.data()||{},old=attempt.data();
@@ -46,7 +47,7 @@ async function reserve({db,tenantId,referenceId,amount,accountId,uid,now=Date.no
    return old;
   }
   if(w.pendingReference)fail("SANDBOX_PENDING_EXISTS");
-  const next={tenantId,referenceId,accountId,amountSatang:value,mode:"test",status:"created",createdAtMs:now,createdBy:uid};
+  const next={tenantId,referenceId,accountId,amountSatang:value,mode:"test",status:"created",checkoutRequestVersion:"endive-merchant-v3",merchantProfile:merchantProfile(tenant.data(),store.data()),createdAtMs:now,createdBy:uid};
   tx.create(r.attempt,next);tx.set(r.root,{mode:"test",pendingReference:referenceId},{merge:true});
   return next;
  });
@@ -102,4 +103,31 @@ async function expire({db,tenantId,referenceId,accountId,session}){
   tx.update(r.attempt,patch);tx.set(r.root,{pendingReference:null},{merge:true});return {...old,...patch};
  });
 }
-module.exports={refs,amountSatang,validSession,validAttempt,publicAttempt,reserve,attachSession,settle,expire,UUID,TENANT,SESSION,PURPOSE};
+// Only explicitly approved legacy attempts may migrate to the new Stripe
+// request schema. Search the configured TEST account before re-keying.
+async function findLegacyCheckout(attempt,approvedReference,readPage){
+ if(attempt.status!=="created"||attempt.mode!=="test"||attempt.sessionId||
+    !UUID.test(approvedReference||"")||attempt.referenceId!==approvedReference||
+    !Number.isSafeInteger(attempt.createdAtMs)||attempt.createdAtMs<=0)fail("SANDBOX_LEGACY_REVIEW_REQUIRED");
+ let cursor="",match=null;
+ const since=Math.max(0,Math.floor(attempt.createdAtMs/1000)-60);
+ for(let n=0;n<10;n++){
+  const page=await readPage(since,cursor);
+  if(!Array.isArray(page?.data)||typeof page.has_more!=="boolean"||page.data.length>100)fail("SANDBOX_LEGACY_LOOKUP_UNCONFIRMED");
+  for(const session of page.data){
+   if(session?.livemode!==false||!SESSION.test(session.id||""))fail("SANDBOX_LEGACY_LOOKUP_UNCONFIRMED");
+   if(session.metadata?.referenceId!==attempt.referenceId)continue;
+   if(match||!validSession(attempt,session))fail("SANDBOX_LEGACY_SESSION_CONFLICT");
+   match=session;
+  }
+  if(!page.has_more)return match;
+  const next=page.data.at(-1)?.id;
+  if(!next||next===cursor)fail("SANDBOX_LEGACY_LOOKUP_UNCONFIRMED");
+  cursor=next;
+ }
+ fail("SANDBOX_LEGACY_LOOKUP_UNCONFIRMED");
+}
+function checkoutIdempotencyKey(attempt){
+ return "penguin-wallet-test-"+(["endive-merchant-v2","endive-merchant-v3"].includes(attempt.checkoutRequestVersion)?attempt.checkoutRequestVersion:"endive-v1")+"-"+attempt.tenantId+"-"+attempt.referenceId;
+}
+module.exports={refs,amountSatang,validSession,validAttempt,publicAttempt,reserve,attachSession,settle,expire,findLegacyCheckout,checkoutIdempotencyKey,UUID,TENANT,SESSION,PURPOSE};

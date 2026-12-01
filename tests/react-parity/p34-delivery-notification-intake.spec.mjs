@@ -86,8 +86,13 @@ test("public submission forbids mixed QR/slip/COD and leaves legacy receipt gate
   assert.throws(()=>backend.validateSubmission({tenantId:id,order:{...order,...patch}}));
  assert.throws(()=>backend.validateSubmission({tenantId:id,order:{...order,bankTransferReviewFlow:undefined}}));
  const rules=readFileSync("firestore.rules","utf8");
- assert.match(rules,/allow update: if resource\.data\.get\('bankTransferReviewFlow', ''\) != 'notification_first'/);
- assert.match(rules,/allow delete: if resource\.data\.get\('bankTransferReviewFlow', ''\) != 'notification_first'/);
+ // Guard order is not significant. Require both actual restrictions on the
+ // tenant order rule, without relaxing the notification-first exclusion.
+ const tenantOrderRule=rules.split(/match \/orders\/\{orderId\}/).at(-1).split("match /customerProfiles/")[0];
+ assert.match(tenantOrderRule,/allow update: if [^;]*resource\.data\.get\('bankTransferReviewFlow', ''\) != 'notification_first'/);
+ const deleteGuard=tenantOrderRule.match(/allow delete: if ([^;]+);/)?.[1]||"";
+ assert.match(deleteGuard,/resource\.data\.get\('bankTransferReviewFlow', ''\) != 'notification_first'/);
+ assert.match(deleteGuard,/resource\.data\.get\('paymentQrMode', ''\) != 'confirmed_order_5m'/);
 });
 
 test("new flow cannot reuse legacy settlement, manual approval or advisory matching",()=>{

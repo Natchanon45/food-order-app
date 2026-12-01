@@ -5,15 +5,24 @@ import {generatePromptPayPayload} from "@/utils/promptPay";
 import {qrDataUrl} from "@/utils/localQr";
 import {ThaiPaymentQR,ThaiPaymentProgress} from "@/components/ThaiPaymentQR";
 import {uploadPublicPaymentSlip} from "@/data/publicStorefrontData";
+import {slipUploadPercent} from "@/utils/slipUploadProgress.mjs";
 import "@/ui/companion-qr.css";
 const qrStatus=httpsCallable(functions,"getPublicCompanionQrState");
 const submitLateSlip=httpsCallable(functions,"submitPublicCompanionLateSlip",{timeout:70000});
 const capKey=(tenantId,orderId)=>"penguin:companion-qr-cap:"+tenantId+":"+orderId;
 const validCap=token=>/^[a-f0-9]{64}$/.test(token||"");
-export function CompanionConfirmedQr({tenant,order,orderId,onToast=()=>{}}){
+export function CompanionConfirmedQr({tenant,order,orderId,onReviewStateChange,onToast=()=>{}}){
  const [server,setServer]=useState(null),[issue,setIssue]=useState(false),[now,setNow]=useState(Date.now());
  const [file,setFile]=useState(null),[busy,setBusy]=useState(false),[feedback,setFeedback]=useState("");
- const stagedPath=useRef(""),lock=useRef(false);
+ const stagedPath=useRef(""),lock=useRef(false),aliveRef=useRef(true);
+ const [phase,setPhase]=useState("idle"),[progress,setProgress]=useState(0);
+ const [preview,setPreview]=useState(""),[attempted,setAttempted]=useState(false),[submitted,setSubmitted]=useState(false);
+ useEffect(()=>{aliveRef.current=true;return()=>{aliveRef.current=false}},[]);
+ useEffect(()=>{
+  if(!file){setPreview("");return;}
+  const url=URL.createObjectURL(file);setPreview(url);
+  return()=>URL.revokeObjectURL(url);
+ },[file]);
  const [capability,setCapability]=useState("");
  const tenantId=tenant?.id||"";
  useEffect(()=>{
@@ -60,22 +69,41 @@ export function CompanionConfirmedQr({tenant,order,orderId,onToast=()=>{}}){
   if(!displayQr||!server?.recipientId||!Number.isFinite(order?.totalAmount)||order.totalAmount<=0)return "";
   try{return qrDataUrl(qrPayload,{size:320,margin:4});}catch{return "";}
  },[qrPayload]);
- const availableFallback=order?.paymentStatus==="pending_verification"&&server?.canUploadSlip===true&&!order?.paymentSlipPath;
- const submit=async()=>{
-  if(lock.current||!file||!availableFallback||!validCap(capability))return;
-  lock.current=true;setBusy(true);setFeedback("");
+ const availableFallback=!submitted&&order?.paymentStatus==="pending_verification"&&server?.canUploadSlip===true&&!order?.paymentSlipPath;
+ const showReview=availableFallback||submitted||Boolean(order?.paymentSlipPath);
+ useEffect(()=>{
+  onReviewStateChange?.({orderId,visible:showReview});
+ },[orderId,showReview,onReviewStateChange]);
+ const chooseFile=async selected=>{
+  if(!selected||lock.current||attempted||submitted||!availableFallback||!validCap(capability))return;
+  if(!/\.(?:jpe?g|png|webp)$/i.test(selected.name||"")||!["image/jpeg","image/png","image/webp"].includes(selected.type)||selected.size<=0||selected.size>8*1024*1024){
+   setFeedback("รองรับสลิป JPG, PNG หรือ WebP ขนาดไม่เกิน 8 MB");return;
+  }
+  lock.current=true;stagedPath.current="";setFile(selected);setFeedback("");
+  setProgress(0);setPhase("uploading");
   try{
-   if(!/\.(?:jpe?g|png|webp)$/i.test(file.name||"")||!["image/jpeg","image/png","image/webp"].includes(file.type)||file.size<=0||file.size>8*1024*1024)throw Error("COMPANION_SLIP_INVALID");
-   if(!stagedPath.current){
-    const uploaded=await uploadPublicPaymentSlip(tenant,file,orderId);
-    if(!uploaded.path)throw Error("COMPANION_SLIP_UPLOAD_UNCONFIRMED");
-    stagedPath.current=uploaded.path;
-   }
+   const upload=await uploadPublicPaymentSlip(tenant,selected,orderId,{
+    onUploadProgress:event=>{const n=slipUploadPercent(event);if(aliveRef.current&&n!==null)setProgress(v=>Math.max(v,n));}
+   });
+   if(!upload?.path)throw Error("COMPANION_SLIP_UPLOAD_UNCONFIRMED");
+   if(aliveRef.current){stagedPath.current=upload.path;setProgress(100);setPhase("finished");}
+  }catch{
+   if(aliveRef.current){setPhase("error");setFeedback("อัปโหลดไม่สำเร็จ กรุณาเลือกสลิปใหม่");}
+  }finally{lock.current=false;}
+ };
+ const clearFile=()=>{
+  if(lock.current||attempted)return;
+  stagedPath.current="";setFile(null);setProgress(0);setPhase("idle");setFeedback("");
+ };
+ const submit=async()=>{
+  if(lock.current||!file||phase!=="finished"||!stagedPath.current||!availableFallback||!validCap(capability))return;
+  lock.current=true;setBusy(true);setAttempted(true);setFeedback("");
+  try{
    const result=await submitLateSlip({tenantId,orderId,capability,slipPath:stagedPath.current});
    if(result?.data?.ok!==true||result?.data?.paymentVerified!==false||result?.data?.kitchenReleased!==false||result?.data?.status!=="pending_manual_review")throw Error("COMPANION_SLIP_REVIEW_UNCONFIRMED");
    setFeedback("รับสลิปต้นฉบับเพื่อรอตรวจสอบแล้ว ยังไม่ถือว่าชำระเงินสำเร็จ");
    onToast("ส่งสลิปเพื่อตรวจสอบเรียบร้อยแล้ว");
-   setServer(null);setFile(null);
+   setSubmitted(true);setServer(null);setFile(null);setPhase("idle");setProgress(0);
    try{sessionStorage.removeItem(capKey(tenantId,orderId));}catch{}
    setCapability("");
   }catch{
@@ -84,32 +112,77 @@ export function CompanionConfirmedQr({tenant,order,orderId,onToast=()=>{}}){
   }finally{lock.current=false;setBusy(false);}
  };
  if(!tenantId||order?.paymentQrMode!=="confirmed_order_5m")return null;
- return <section className="companion-qr-card" role="region" aria-label="ชำระเงินด้วย QR PromptPay หลังยืนยันออเดอร์" data-companion-confirmed-qr>
-  <h3><i className="bi bi-qr-code" aria-hidden="true"/> QR PromptPay · คำสั่งซื้อที่ยืนยันแล้ว</h3>
-  <strong>เลขที่รายการ {String(order?.billNo||orderId).slice(0,40)}</strong>
-  {!server&&<small role={issue?"alert":"status"}>{issue?"ยังไม่สามารถตรวจสอบสถานะ QR จากเซิร์ฟเวอร์ได้ กรุณาลองรีเฟรชอีกครั้ง":"กำลังตรวจสอบ QR จากเซิร์ฟเวอร์…"}</small>}
-  {displayQr&&qrImage&&<><div className="companion-qr-countdown" role="timer">{String(Math.floor(seconds/60)).padStart(2,"0")}:{String(seconds%60).padStart(2,"0")}</div>
-    <ThaiPaymentQR payload={qrPayload} imageId="confirmedOrderPromptPayQR"
+ const displayedBillNumber=/^B[0-9]{6}-(?:[0-9]{5,10}|L[0-9A-F]{12})$/.test(String(order?.billNo||""))
+  ?String(order.billNo):String(order?.billNo||order?.id||orderId||"").slice(0,12).toUpperCase();
+ return <>
+ {!showReview&&<section className="card" id="customerConfirmedPromptPayQR" role="region" aria-label="สแกนจ่าย PromptPay" data-companion-confirmed-qr>
+  <div className="confirmed-qr-header">
+   <span className="confirmed-qr-icon"><i className="bi bi-qr-code-scan" aria-hidden="true"/></span>
+   <div><h2>สแกนจ่าย PromptPay</h2><small>เลขที่บิล {displayedBillNumber}</small></div>
+  </div>
+  <div className="confirmed-qr-body">
+   {!server&&<small className="confirmed-qr-status" role={issue?"alert":"status"}>{issue?"ยังไม่สามารถตรวจสอบสถานะ QR จากเซิร์ฟเวอร์ได้ กรุณาลองรีเฟรชอีกครั้ง":"กำลังตรวจสอบ QR จากเซิร์ฟเวอร์…"}</small>}
+   {displayQr&&qrImage&&<ThaiPaymentQR payload={qrPayload} imageId="confirmedOrderPromptPayQR"
       amount={Number(order.totalAmount).toLocaleString("th-TH",
         {minimumFractionDigits:2,maximumFractionDigits:2})+" บาท"}
-      recipient={server.recipientName} alt="QR PromptPay สำหรับรายการที่ยืนยันแล้ว" />
-    <small>ผู้รับเงิน: {server.recipientName||"ร้านค้า"} · QR หมดอายุภายใน 5 นาทีจากเวลาที่บันทึกออเดอร์</small>
-    <small>โปรดตรวจสอบชื่อผู้รับก่อนชำระ ระบบยังไม่ยืนยันเงินเข้า และยังไม่ส่งครัว</small>
-  </>}
-  {server?.reason==="pilot_disabled"&&<small className="companion-qr-error" role="alert">ระบบ QR ทดสอบปิดใช้งานชั่วคราว กรุณาติดต่อร้านค้าเพื่อให้เจ้าหน้าที่ตรวจสอบ</small>}
-  {observedUnverified&&<ThaiPaymentProgress amount={Number(order?.totalAmount||0)
+      recipient={server.recipientName} alt="QR PromptPay ของร้านสำหรับคำสั่งซื้อนี้"
+      renderAfter={cardImage=><>
+        <div className="confirmed-qr-expiry">
+          <span><i className="bi bi-clock" aria-hidden="true"/> เวลาที่เหลือ</span>
+          <div id="customerScanQRCountdown" role="timer" aria-live="off">{String(Math.floor(seconds/60)).padStart(2,"0")}:{String(seconds%60).padStart(2,"0")}</div>
+        </div>
+        {cardImage?<a className="btn confirmed-qr-save" href={cardImage}
+          download={"promptpay-order-"+displayedBillNumber.replace(/[^a-zA-Z0-9_-]/g,"").slice(0,40)+".png"}><i className="bi bi-download app-icon" aria-hidden="true"/> บันทึกภาพ QR</a>:
+          <button className="btn confirmed-qr-save" type="button" disabled><i className="bi bi-download app-icon" aria-hidden="true"/> บันทึกภาพ QR</button>}
+      </>}/>}
+   {server?.reason==="pilot_disabled"&&<small className="companion-qr-error" role="alert">ระบบ QR ทดสอบปิดใช้งานชั่วคราว กรุณาติดต่อร้านค้าเพื่อให้เจ้าหน้าที่ตรวจสอบ</small>}
+   {observedUnverified&&<ThaiPaymentProgress amount={Number(order?.totalAmount||0)
     .toLocaleString("th-TH",{minimumFractionDigits:2,maximumFractionDigits:2})+" บาท"}/>}
-  {observedUnverified&&<small role="status">มีรายการแจ้งเงินเข้าและรับเข้าครัวเบื้องต้นแล้ว
+   {observedUnverified&&<small className="confirmed-qr-status" role="status">มีรายการแจ้งเงินเข้าและรับเข้าครัวเบื้องต้นแล้ว
     แต่ยังไม่ใช่ธนาคารยืนยันชำระ และยังไม่เรียกผู้จัดส่ง</small>}
-  {server?.mode==="resolved"&&<small role="status">สถานะการชำระเงินของรายการนี้เปลี่ยนแล้ว กรุณาตรวจสอบข้อมูลด้านล่าง</small>}
-  {!displayQr&&server?.mode==="confirmed_order_5m"&&!availableFallback&&<small role="status">อยู่ระหว่างตรวจหลักฐานการชำระเงิน กรุณาตรวจสอบกับร้านค้า</small>}
-  {availableFallback&&<div className="companion-qr-fallback">
-    <strong>ไม่พบผลยืนยันการชำระ หรือ QR ใช้งานไม่ได้แล้ว</strong>
-    <small>กรุณาแนบสลิปต้นฉบับเพื่อให้ร้านตรวจสอบ โดยไม่สร้างออเดอร์หรือ QR ใหม่</small>
-    {capability?<><input type="file" accept="image/jpeg,image/png,image/webp" aria-label="แนบสลิปต้นฉบับ" disabled={busy} onChange={event=>{setFile(event.target.files?.[0]||null);stagedPath.current="";setFeedback("");}}/>
-      <button type="button" className="btn btn-primary" disabled={!file||busy} onClick={submit}>{busy?"กำลังส่งข้อมูลเพื่อตรวจสอบ…":"ส่งสลิปต้นฉบับเพื่อตรวจสอบ"}</button></>:<small className="companion-qr-error">ไม่พบสิทธิ์แนบสลิปของรายการนี้ในเบราว์เซอร์ กรุณาติดต่อร้านค้าพร้อมเลขรายการ</small>}
-  </div>}
-  {feedback&&<small role="status">{feedback}</small>}
-  {server?.mode==="invalid"&&<small className="companion-qr-error">ข้อมูล QR ไม่ครบถ้วน กรุณาติดต่อร้านค้า</small>}
- </section>;
+   {server?.mode==="resolved"&&<small className="confirmed-qr-status" role="status">สถานะการชำระเงินของรายการนี้เปลี่ยนแล้ว กรุณาตรวจสอบข้อมูลด้านล่าง</small>}
+   {!displayQr&&server?.mode==="confirmed_order_5m"&&!availableFallback&&!observedUnverified&&<small className="confirmed-qr-status" role="status">อยู่ระหว่างตรวจหลักฐานการชำระเงิน กรุณาตรวจสอบกับร้านค้า</small>}
+   {server?.mode==="invalid"&&<small className="companion-qr-error">ข้อมูล QR ไม่ครบถ้วน กรุณาติดต่อร้านค้า</small>}
+  </div>
+ </section>}
+ {availableFallback&&<section className="card delivery-payment-review-card" id="customerOriginalSlipUpload">
+    <h3 style={{margin:"0 0 12px"}}>แนบสลิปการชำระเงิน</h3>
+    {capability?<div id="customerRetrySlipPanel">
+      <div className="payment-slip-wrap customer-retry-slip-wrap">
+        <label htmlFor="customerRetrySlipFile" className="customer-retry-slip-label">แนบสลิปต้นฉบับของการโอนครั้งนี้ (ไม่ต้องชำระซ้ำ) *</label>
+        <div className={"payment-slip-dropzone"+(file?" has-file":"")} id="customerRetrySlipDropzone"
+          onDragOver={event=>{if(!file&&!busy)event.preventDefault();}}
+          onDrop={event=>{event.preventDefault();if(!file&&!busy)void chooseFile(event.dataTransfer.files?.[0]);}}>
+          <input id="customerRetrySlipFile" type="file" accept="image/jpeg,image/png,image/webp" aria-label="แนบสลิปต้นฉบับ"
+            disabled={busy||Boolean(file)||attempted} onChange={event=>{const selected=event.target.files?.[0];event.target.value="";void chooseFile(selected);}}/>
+          {!file?<div className="payment-slip-content"><div className="payment-slip-icon">+</div>
+            <div className="payment-slip-title">แตะเพื่อแนบสลิป หรือวางไฟล์มาวาง</div>
+            <div className="payment-slip-help">รองรับรูปจากกล้องและคลังรูป · ไม่เกิน 8 MB</div></div>:
+            <div className="payment-slip-preview">{preview&&<img src={preview} alt="ตัวอย่างสลิปที่เลือกใหม่"/>}
+              <div className="payment-slip-meta"><span className="customer-retry-file-name">{file.name}</span><span>{(file.size/1024/1024).toFixed(2)} MB</span></div></div>}
+        </div>
+        {file&&phase==="finished"&&!attempted&&<button id="customerRetrySlipRemove" type="button" className="btn btn-sm payment-slip-remove-icon"
+          aria-label="ลบภาพสลิปที่เลือก" onClick={clearFile}><i className="bi bi-x-lg app-icon" aria-hidden="true"/></button>}
+      </div>
+      {file&&<div className="customer-retry-upload-progress" id="customerRetryUploadProgress">
+        <div className="customer-retry-upload-track" role="progressbar" aria-label="ความคืบหน้าอัปโหลดสลิป" aria-valuemin={0} aria-valuemax={100} aria-valuenow={progress}>
+          <div className={"customer-retry-upload-fill progress-bar-striped"+(progress===100?" full":"")} style={{width:progress+"%"}}/>
+          <span className={"customer-retry-upload-progress-text"+(progress===0?" is-zero":"")}>{progress}%</span>
+        </div>
+        {phase==="error"&&<button type="button" className="btn btn-sm" onClick={clearFile}>เลือกสลิปใหม่</button>}
+        <small>{phase==="finished"?"อัปโหลดไฟล์แล้ว ยังไม่ถือว่าชำระเงินสำเร็จ":"อัปโหลดสลิปต้นฉบับ"}</small>
+      </div>}
+      <div className="delivery-payment-review-actions">
+        <button id="customerRetrySlipSubmit" type="button" className="btn btn-primary" disabled={phase!=="finished"||busy} onClick={submit}>
+          <i className={"bi "+(busy?"bi-hourglass-split":"bi-send-check")+" app-icon"} aria-hidden="true"/>
+          <span>{busy?"กำลังส่งข้อมูลเพื่อตรวจสอบ…":"ยืนยันส่งสลิปที่อัปโหลดแล้วเพื่อตรวจสอบ"}</span>
+        </button>
+      </div>
+    </div>:<small className="companion-qr-error">ไม่พบสิทธิ์แนบสลิปของรายการนี้ในเบราว์เซอร์ กรุณาติดต่อร้านค้าพร้อมเลขรายการ</small>}
+   {feedback&&<small role="status">{feedback}</small>}
+   </section>}
+   {showReview&&!availableFallback&&<section className="card delivery-payment-review-card" role="status">
+     {feedback||"ได้รับหลักฐานแล้ว รอตรวจสอบการชำระเงิน"}
+   </section>}
+ </>;
 }

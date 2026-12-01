@@ -1,3 +1,5 @@
+import "@/ui/react-port-cashier.css";
+import "@/ui/react-port-order-header-compact.css";
 import { CompanionCashierReview } from "@/components/CompanionCashierReview";
 import { placeWithFreshLalamoveQuote, lalamoveFeeChanged } from "@/data/cashierLalamoveRequote.mjs";
 import { DeliveryOrderHeading } from "@/components/DeliveryOrderHeading";
@@ -387,6 +389,11 @@ function DeliveryCard({ order, t, money, formatTime, slipUrl, busy, busyKey, act
       {Number(order.deliveryPromotionDiscount || 0)>0 ? <div className="receipt-row delivery-promotion-discount-row"><span>ส่วนลดค่าจัดส่ง</span><strong>−{money(order.deliveryPromotionDiscount)} {t("cashier.common.baht")}</strong></div> : null}
     </div>
     <div className="order-head" style={{ marginTop: 10 }}><strong>{t("cashier.delivery.net_total")}</strong><strong className="price"><RevisedOrderNet order={order} current={order.totalAmount} money={money} unit={t("cashier.common.baht")} /></strong></div>
+    {actions.canRejectLateSlip(order) && <div className="order-actions cashier-bank-reject-actions" style={{marginTop:10}}>
+      <button className="btn btn-danger" type="button" disabled={busy} data-reject-late-slip={order.id}
+        onClick={()=>actions.rejectLateSlip(order)}><i className="bi bi-x-circle app-icon" aria-hidden="true"/><span>ไม่อนุมัติการชำระเงิน</span></button>
+      <small className="menu-category">ยกเลิกออเดอร์เท่านั้น ไม่ได้ยืนยันว่ามีการคืนเงิน</small>
+    </div>}
     {order.paymentStatus === "pending_verification" && order.paymentMethod === "promptpay" && <CompanionCashierReview key={order.id} orderId={order.id} notificationFirst={order.bankTransferReviewFlow==="notification_first"} notify={showToast} />}
     {order.companionKitchenRelease?.status==="admitted_unverified"&&order.paymentStatus!=="paid"&&
       <div className="card" role="status" style={{marginTop:10,padding:"10px 12px",background:"#fff8e9",border:"1px solid #efd9a8",boxShadow:"none"}}>
@@ -1048,6 +1055,38 @@ export function CashierPage() {
     }finally{setBusyKey("");}
   };
 
+  const canRejectLateSlip = order => ["owner","admin","cashier"].includes(profile?.role) &&
+    order?.orderType==="delivery" && order.deliveryProvider==="lalamove" &&
+    order.status==="pending" && order.paymentStatus==="pending_verification" &&
+    order.paymentMethod==="promptpay" && order.paymentQrMode==="confirmed_order_5m" &&
+    order.paymentQrSlipFallbackStatus==="submitted" && order.paymentReviewRequired===true &&
+    order.slipCheckStatus==="manual_review" && Boolean(order.paymentSlipPath) &&
+    !order.bankTransferReviewFlow && !order.companionKitchenRelease && !order.kitchenReleasedAt &&
+    !order.paidAt && !order.lalamoveOrderId && !order.lalamoveDispatchReservation?.id &&
+    order.lalamoveWalletDebitPending!==true && !["placing","confirmation_unknown","placed"].includes(String(order.lalamoveDispatchAttemptState||order.lalamoveDispatchStatus||"").toLowerCase());
+  const rejectLateSlip = async order => {
+    if(busyKey||!canRejectLateSlip(order))return;
+    const reason=await sweetPrompt("ระบุเหตุผลที่ไม่อนุมัติการชำระเงิน ออเดอร์จะถูกยกเลิกและยังต้องตรวจสอบยอดเงินจริง หากลูกค้าโอนเงินมาแล้วต้องดำเนินการแยกต่างหาก","",{
+      title:"ไม่อนุมัติการชำระเงิน",confirmText:"ยืนยันยกเลิกออเดอร์",cancelText:"กลับ",type:"warning",
+      placeholder:"เหตุผลในการไม่อนุมัติ (อย่างน้อย 5 ตัวอักษร)"
+    });
+    if(reason===null)return;
+    const trimmed=reason.trim();
+    if([...trimmed].length<5||[...trimmed].length>500){showToast("กรุณาระบุเหตุผล 5–500 ตัวอักษร","error");return;}
+    setBusyKey("reject-late-slip:"+order.id);
+    try{
+      const {data}=await httpsCallable(functions,"rejectCashierLateSlip")({orderId:order.id,reason:trimmed});
+      if(data?.id!==order.id||data.status!=="cancelled"||data.paymentStatus!=="pending_verification"||data.financialReviewRequired!==true)
+        throw Error("CASHIER_REJECT_UNCONFIRMED");
+      setOrders(current=>current.map(row=>row.id===order.id?{...row,status:"cancelled",paymentStatus:"pending_verification",
+        financialReviewRequired:true,cancellationSource:"cashier",paymentReviewRequired:false,slipCheckStatus:"cashier_rejected"}:row));
+      showToast("ยกเลิกออเดอร์แล้ว ยอดเงินยังอยู่ระหว่างตรวจสอบ");
+    }catch(error){
+      console.error("CASHIER_LATE_SLIP_REJECT_FAILED",error?.code||"UNKNOWN");
+      showToast("ยังไม่สามารถยืนยันการยกเลิกได้ กรุณาตรวจสอบข้อมูลล่าสุด","error");
+    }finally{setBusyKey("");}
+  };
+
   const cancelOrder = async order => {
     if (!order?.id || busyKey) return;
     // The live provider/attempt state is authoritative at cancellation time.
@@ -1370,6 +1409,8 @@ export function CashierPage() {
     callPickup,
     pickupDone,
     cancelOrder,
+    canRejectLateSlip,
+    rejectLateSlip,
     assignWalkIn: assignTable,
     quote: quoteLalamove,
     place: placeLalamove,

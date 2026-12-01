@@ -16,6 +16,10 @@ function exactSatang(value) {
   return Math.round(number*100);
 }
 function classifyChannel(topup={}) {
+  if(topup.paymentChannel==="stripe_promptpay"&&topup.status==="approved"&&
+    topup.verificationProvider==="stripe"&&topup.verificationStatus==="matched"&&
+    typeof topup.walletTransactionId==="string"&&topup.walletTransactionId.startsWith("stripe-"))
+    return "stripe_promptpay";
   if(topup.paymentChannel==="bank_transfer") return "bank_transfer";
   if(topup.paymentChannel==="slip_transfer" || BANK_CODE.test(String(topup.paymentChannel||"")))
     return "slip_transfer";

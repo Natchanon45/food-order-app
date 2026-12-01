@@ -1,5 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import "@/ui/react-port-delivery.css";
+import "@/ui/react-port-delivery-account.css";
 import "@/ui/companion-qr.css";
+import { showAppToast } from "@/ui/toast-top-layer";
 import { createPortal } from "react-dom";
 import { PageReadyOverlay } from "@/components/PageReadyOverlay";
 import { DeliveryCheckoutReviewDialog } from "@/components/DeliveryCheckoutReviewDialog";
@@ -25,6 +28,7 @@ import { functions } from "@/firebase/client";
 import { useI18n } from "@/i18n/I18nProvider";
 import { useParityPage } from "@/hooks/useParityPage";
 import { generatePromptPayPayload } from "@/utils/promptPay";
+import { calculateDeliveryDiscount } from "@/utils/deliveryDiscountTiers.mjs";
 import { qrDataUrl } from "@/utils/localQr";
 import { ThaiPaymentQR } from "@/components/ThaiPaymentQR";
 import { svgQrPngBlob } from "@/utils/downloadQrPng";
@@ -166,7 +170,7 @@ export function DeliveryPage() {
   const [manualZoneId, setManualZoneId] = useState("");
   const [freeGiftIds, setFreeGiftIds] = useState(new Set());
   const [orderNote, setOrderNote] = useState("");
-  const [paymentMethod, setPaymentMethod] = useState("promptpay");
+  const [paymentMethod, setPaymentMethod] = useState("");
   const [slipFile, setSlipFile] = useState(null);
   const [slipPreview, setSlipPreview] = useState("");
   const [slipUploadPercentValue, setSlipUploadPercentValue] = useState(0);
@@ -174,7 +178,8 @@ export function DeliveryPage() {
   const stagedCheckoutSlipRef = useRef(null);
   const stageAliveRef = useRef(true);
   const [paymentLocked, setPaymentLocked] = useState(false);
-  const [companionQrEnabled,setCompanionQrEnabled]=useState(false);
+  const [companionQrAvailability,setCompanionQrAvailability]=useState({tenantId:"",status:"loading"});
+  const [companionQrRevision,setCompanionQrRevision]=useState(0);
   const [notificationAvailability,setNotificationAvailability]=useState(null);
   const [lockedTotal, setLockedTotal] = useState(null);
   const [submitting, setSubmitting] = useState(false);
@@ -222,17 +227,23 @@ export function DeliveryPage() {
     return () => { alive = false; };
   }, [slug]);
 
-  // The original pay-first flow remains the default; no client flag may
-  // unlock scan-after-confirm until the active receiver is server-verified.
+  // QR availability is a server decision. A failed or denied request is
+  // not permission to switch the customer to the older pay-first workflow.
   useEffect(()=>{
-    let alive=true;setCompanionQrEnabled(false);
-    if(!tenant?.id)return()=>{alive=false};
-    publicCompanionQrAvailability({tenantId:tenant.id}).then(({data})=>{
-      if(alive)setCompanionQrEnabled(data?.enabled===true&&
-        data?.mode==="confirmed_order_5m"&&data.provider==="lalamove"&&data.paymentMethod==="promptpay");
-    }).catch(()=>{if(alive)setCompanionQrEnabled(false)});
+    let alive=true;
+    const tenantId=tenant?.id||"";
+    setCompanionQrAvailability({tenantId,status:"loading"});
+    if(!tenantId)return()=>{alive=false};
+    publicCompanionQrAvailability({tenantId}).then(({data})=>{
+      if(!alive)return;
+      const ready=data?.enabled===true&&data.mode==="confirmed_order_5m"&&
+        ["self","lalamove"].includes(String(data?.provider||""))&&data.paymentMethod==="promptpay";
+      setCompanionQrAvailability({tenantId,status:ready?"ready":"unavailable",provider:ready?data.provider:""});
+    }).catch(()=>{
+      if(alive)setCompanionQrAvailability({tenantId,status:"error"});
+    });
     return()=>{alive=false};
-  },[tenant?.id]);
+  },[tenant?.id,companionQrRevision]);
 
   useEffect(()=>{
     let alive=true;setNotificationAvailability(null);
@@ -383,6 +394,7 @@ export function DeliveryPage() {
   // COD policy is globally held until real wallet/bank settlement is enabled.
   // A legacy shop flag alone must never surface a payable COD checkout.
   const codEnabled = false;
+  const quotePaymentMethod = paymentMethod || "promptpay";
   const maxDistance = Number(settings.deliveryMaxDistanceKm) > 0 ? Number(settings.deliveryMaxDistanceKm) : null;
 
   const routeZone = routeState.route?.zone || null;
@@ -399,7 +411,13 @@ export function DeliveryPage() {
   const freeShippingApplied = freeShipping.enabled && freeShipping.minimumSubtotal > 0 && subtotal >= freeShipping.minimumSubtotal;
   const baseDeliveryFee = Math.max(0, Number(selectedZone?.fee || 0) || 0);
   const deliveryFee = freeShippingApplied ? 0 : baseDeliveryFee;
-  const total = subtotal + deliveryFee;
+  const matchedDeliveryDiscount = calculateDeliveryDiscount(settings?.deliveryPromotion?.deliveryDiscount, subtotal, { freeShippingApplied });
+  const deliveryDiscountAmount = matchedDeliveryDiscount.amount;
+  const total = Math.round((subtotal + deliveryFee - deliveryDiscountAmount) * 100) / 100;
+  const deliveryDiscountLabel = matchedDeliveryDiscount.tier
+    ? `ส่วนลดค่าจัดส่งเมื่อสั่งครบ ${money(matchedDeliveryDiscount.tier.minimumSubtotal)} บาท` : "";
+  const deliveryDiscountCompactLabel = matchedDeliveryDiscount.tier
+    ? `ลดค่าส่งเมื่อครบ ${money(matchedDeliveryDiscount.tier.minimumSubtotal)} บาท` : "";
 
   const giftConfig = normalizeDeliveryFreeGift(settings);
   const giftPromotionActive = deliveryFreeGiftActive(giftConfig);
@@ -431,7 +449,7 @@ export function DeliveryPage() {
             slug: tenant.slug || slug,
             latitude: deliveryLocation.latitude,
             longitude: deliveryLocation.longitude,
-            paymentMethod,
+            paymentMethod: quotePaymentMethod,
             address: deliveryAddress.trim(),
           });
           if (!alive) return;
@@ -455,7 +473,7 @@ export function DeliveryPage() {
       }
     }, 350);
     return () => { alive = false; window.clearTimeout(timer); };
-  }, [tenant?.id, deliveryLocation?.latitude, deliveryLocation?.longitude, paymentMethod, deliveryAddress, usesLalamove, manualMode]);
+  }, [tenant?.id, deliveryLocation?.latitude, deliveryLocation?.longitude, quotePaymentMethod, deliveryAddress, usesLalamove, manualMode]);
 
   const routeDistance = Number(routeState.quote?.distanceKm ?? routeState.route?.distanceKm);
   const routeReady = manualMode
@@ -721,12 +739,30 @@ export function DeliveryPage() {
     if (!settingsLiveReady) return;
     if ((paymentMethod === "promptpay" && promptPayEnabled)
       || (paymentMethod === "cod" && codEnabled)) return;
-    const fallback = promptPayEnabled ? "promptpay" : codEnabled ? "cod" : "";
-    setPaymentMethod(fallback);
+    if (!paymentMethod) return;
+    setPaymentMethod("");
     setPaymentLocked(false);
     setLockedTotal(null);
     clearSlip();
   }, [settingsLiveReady, promptPayEnabled, codEnabled, paymentMethod]);
+
+  const validateRecipientDetails = (focusField = false) => {
+    const missing = !recipientName.trim()
+      ? { id: "recipientName", key: "recipient_name_required" }
+      : !normalizePhone(recipientPhone) || !/^[+0-9\s()-]+$/.test(recipientPhone.trim())
+        ? { id: "recipientPhone", key: "recipient_phone_required" }
+        : !deliveryAddress.trim()
+          ? { id: "", key: "delivery_details_required" }
+          : null;
+    if (!missing) return true;
+    showAppToast(t("delivery.checkout.validation." + missing.key), "error");
+    if (focusField && missing.id) {
+      const input = document.getElementById(missing.id);
+      input?.focus({ preventScroll: true });
+      input?.scrollIntoView({ block: "center", behavior: "instant" });
+    }
+    return false;
+  };
 
   const validateBase = () => {
     if (!((paymentMethod === "promptpay" && promptPayEnabled)
@@ -739,9 +775,7 @@ export function DeliveryPage() {
       return false;
     }
     if (!cart.length) { showStorefrontToast(t("delivery.checkout.validation.add_items_first"), "error"); return false; }
-    if (!recipientName.trim() || !recipientPhone.trim() || !deliveryAddress.trim()) {
-      showStorefrontToast(t("delivery.checkout.validation.delivery_details_required"), "error"); return false;
-    }
+    if (!validateRecipientDetails()) return false;
     const saved = (profile.addresses || []).find(address => address.id === selectedAddressId);
     const point = normalizeLocation(saved);
     if (addressEditor || !saved || !point || !deliveryLocation
@@ -771,10 +805,11 @@ export function DeliveryPage() {
     return true;
   };
 
-  const confirmedQrFlow=companionQrEnabled&&usesLalamove&&paymentMethod==="promptpay"&&
-    !paymentLocked&&
-    !freeShippingApplied&&freeGiftIds.size===0&&
-    Math.abs(Number(baseDeliveryFee||0)-Number(deliveryFee||0))<0.009;
+  const qrAvailabilityStatus=companionQrAvailability.tenantId===tenant?.id
+    ? companionQrAvailability.status : "loading";
+  const companionQrEnabled=qrAvailabilityStatus==="ready"&&
+    companionQrAvailability.provider===(usesLalamove?"lalamove":"self");
+  const confirmedQrFlow=companionQrEnabled&&paymentMethod==="promptpay"&&!paymentLocked;
   const notificationFirstFlow=notificationAvailability?.tenantId===tenant?.id&&
     notificationAvailability?.provider===(usesLalamove?"lalamove":"self")&&
     notificationAvailability?.recipientId===String(settings.promptPayId||"").replace(/[ -]/g,"")&&
@@ -784,6 +819,10 @@ export function DeliveryPage() {
   const submit = async () => {
     if (!tenant || submitting) return;
     if (!validateBase()) return;
+    if (paymentMethod==="promptpay" && !confirmedQrFlow) {
+      showStorefrontToast("ยังไม่สามารถยืนยันการเปิด QR ชำระเงินของร้านได้ กรุณาลองตรวจสอบอีกครั้ง", "error");
+      return;
+    }
     // Server-side read before payment lock, and again before upload/verify.
     try { await checkDeliveryStoreIsOpen(tenant); }
     catch (error) {
@@ -796,21 +835,18 @@ export function DeliveryPage() {
         {title:"ยืนยันคำสั่งซื้อ",confirmText:"สร้างออเดอร์",cancelText:"กลับ",type:"warning"});
       if(!confirmed)return;
     }
-    if (confirmedQrFlow) {
-      const confirmed=await sweetConfirm(
-        "ยืนยันคำสั่งซื้อตามยอดที่แสดงหรือไม่? ระบบจะสร้างออเดอร์ก่อน แล้วแสดง QR PromptPay อายุ 5 นาที ไม่ตัดยอดหรือแจ้งครัวจนกว่ามีหลักฐานที่ตรวจผ่าน",
-        {title:"ยืนยันคำสั่งซื้อ",confirmText:"สร้างออเดอร์และแสดง QR",cancelText:"กลับ",type:"warning"});
-      if(!confirmed)return;
-    }
     if (paymentMethod === "promptpay" && !createBeforeSlip && !paymentLocked) {
       setLockedTotal({
-        subtotal, deliveryFee, total,
+        subtotal, deliveryFee, deliveryDiscountAmount, deliveryDiscountLabel, total,
         recipientId: String(settings.promptPayId || "").replace(/\D/g, ""),
         recipientName: String(settings.promptPayName
           || settings.promptPayAccountName || settings.shopName || "").trim(),
       });
       setPaymentLocked(true);
       showStorefrontToast(t("delivery.checkout.payment_lock.locked_done", { total: money(total) }));
+      window.requestAnimationFrame(() => {
+        document.getElementById("promptPaySection")?.scrollIntoView({ behavior: "smooth", block: "center" });
+      });
       return;
     }
     // Source payment-receiver guard: reject changing the bank account after
@@ -954,6 +990,9 @@ export function DeliveryPage() {
         deliveryZone: selectedZone.id, deliveryZoneLabel: selectedZone.label,
         deliveryBaseFee: baseDeliveryFee, deliveryFee,
         deliveryFeeDiscount: Math.max(0, baseDeliveryFee - deliveryFee),
+        deliveryPromotionDiscount: deliveryDiscountAmount,
+        discountAmount: deliveryDiscountAmount,
+        ...(matchedDeliveryDiscount.tier ? { deliveryPromotionDiscountTier: matchedDeliveryDiscount.tier } : {}),
         freeShippingApplied, deliveryFeeMode: usesLalamove ? "lalamove_quotation" : manualMode ? "manual_fallback" : "google_routes",
         freeGiftMenuIds: [...freeGiftIds],
         subtotalAmount: subtotal, totalAmount: total,
@@ -1125,39 +1164,37 @@ export function DeliveryPage() {
             </section>
 
             <section className="card delivery-account-card" style={{ marginTop: 18 }}>
-              <div className="section-title"><h2><i className="bi bi-person-vcard app-icon" aria-hidden="true"></i><span>{t("delivery.checkout.customer.section_title")}</span></h2></div>
-              <div className="grid grid-2" style={{ alignItems: "center" }}>
-                <div>
-                  <div className="delivery-account-user-row">
-                    <div id="customerAccount" hidden={!customerUser}>
-                      <strong id="customerAccountName">{customerUser?.displayName || t("delivery.checkout.customer.google_account")}</strong>
-                    </div>
-                    {customerUser ? <button
-                      type="button"
-                      className="delivery-account-logout"
-                      id="customerLogoutButton"
-                      aria-label={t("delivery.checkout.customer.logout")}
-                      title={t("delivery.checkout.customer.logout")}
-                      disabled={Boolean(customerBusy)}
-                      onClick={logoutGoogle}
-                    ><i className={customerBusy === "logout" ? "bi bi-hourglass-split app-icon" : "bi bi-box-arrow-right app-icon"} aria-hidden="true"></i></button> : null}
-                  </div>
-                  <div id="customerModeText" className="menu-category">{t(customerUser ? "delivery.checkout.customer.signed_in_mode" : "delivery.checkout.customer.guest_mode")}</div>
-                </div>
-                <div className="delivery-google-button-slot" style={{ display: "flex", gap: 8, justifyContent: "flex-end", flexWrap: "wrap" }}>
-                  {!customerUser ? <button type="button" className="google-login-button delivery-google-login-button" id="googleLoginButton" disabled={Boolean(customerBusy)} onClick={loginGoogle}>
-                    <img src="/assets/images/google-logo.svg" alt="" width="20" height="20" aria-hidden="true" />
-                    <span>{t(customerBusy === "login" ? "delivery.checkout.customer.google_login_busy" : "delivery.checkout.customer.google_login")}</span>
-                  </button> : null}
-                </div>
+              <div className="section-title delivery-account-title-row">
+                <h2><i className="bi bi-person-vcard app-icon" aria-hidden="true"></i><span>{t("delivery.checkout.customer.section_title")}</span></h2>
+                {customerUser ? <button
+                  type="button"
+                  className="delivery-account-logout"
+                  id="customerLogoutButton"
+                  aria-label={t("delivery.checkout.customer.logout")}
+                  title={t("delivery.checkout.customer.logout")}
+                  disabled={Boolean(customerBusy)}
+                  onClick={logoutGoogle}
+                ><i className={customerBusy === "logout" ? "bi bi-hourglass-split app-icon" : "bi bi-box-arrow-right app-icon"} aria-hidden="true"></i></button> : null}
               </div>
+              {customerUser ? <div className="delivery-account-user-row" id="customerAccount">
+                {/^https:\/\/[a-z0-9.-]+\.googleusercontent\.com\//i.test(String(customerUser.photoUrl || customerUser.photoURL || ""))
+                  ? <img className="delivery-account-google-avatar" src={String(customerUser.photoUrl || customerUser.photoURL)} alt="" referrerPolicy="no-referrer" width="34" height="34" />
+                  : <span className="delivery-account-avatar-fallback"><i className="bi bi-person-circle" aria-hidden="true"></i></span>}
+                <strong id="customerAccountName">{customerUser.displayName || t("delivery.checkout.customer.google_account")}</strong>
+              </div> : <div className="delivery-google-button-slot">
+                <button type="button" className="google-login-button delivery-google-login-button" id="googleLoginButton" disabled={Boolean(customerBusy)} onClick={loginGoogle}>
+                  <img src="/assets/images/google-logo.svg" alt="" width="20" height="20" aria-hidden="true" />
+                  <span>{t(customerBusy === "login" ? "delivery.checkout.customer.google_login_busy" : "delivery.checkout.customer.google_login")}</span>
+                </button>
+              </div>}
             </section>
 
             <section className="card" style={{ marginTop: 18 }}>
               <div className="section-title delivery-shipping-title"><h2 className="delivery-shipping-title-row"><StoreBrandMark settings={settings} className="store-hero-brand-mark-section" /><span>{t("delivery.checkout.address.section_title")}</span></h2></div>
               <div className="grid grid-2 delivery-contact-grid">
-                <div className="field"><label>{t("delivery.checkout.address.recipient_name")} *</label><input className="input" id="recipientName" required maxLength={120} value={recipientName} disabled={submitting} onChange={event => setRecipientName(event.target.value)} /><div className="address-lookup-status" aria-hidden="true">&nbsp;</div></div>
-                <div className="field"><label>{t("delivery.checkout.address.phone")} *</label><input className="input" id="recipientPhone" type="tel" inputMode="tel" required maxLength={20} value={recipientPhone} disabled={submitting} onChange={event => setRecipientPhone(event.target.value)} /><div id="addressLookupStatus" className="address-lookup-status">{profileLoading ? t("delivery.checkout.address.loading") : (profile.addresses || []).length ? t("delivery.checkout.address.found", { count: (profile.addresses || []).length }) : t("delivery.checkout.address.none_for_store")}</div></div>
+                <div className="field"><label>{t("delivery.checkout.address.recipient_name")} *</label><input className="input" id="recipientName" required maxLength={120} value={recipientName} disabled={submitting} onChange={event => setRecipientName(event.target.value)} /></div>
+                <div className="field"><label>{t("delivery.checkout.address.phone")} *</label><input className="input" id="recipientPhone" type="tel" inputMode="tel" required maxLength={20} value={recipientPhone} disabled={submitting} onChange={event => setRecipientPhone(event.target.value)} /></div>
+                <div id="addressLookupStatus" className="address-lookup-status" role="status">{profileLoading ? t("delivery.checkout.address.loading") : (profile.addresses || []).length ? t("delivery.checkout.address.found", { count: (profile.addresses || []).length }) : t("delivery.checkout.address.none_for_store")}</div>
               </div>
 
               <section id="addressBook" className="address-book">
@@ -1325,23 +1362,21 @@ export function DeliveryPage() {
                 <div id="deliveryFreeGiftStatus" className={"delivery-free-gift-status" + (!freeGiftIds.size ? " is-required" : "")}>{freeGiftIds.size ? t("delivery.checkout.promotion.gift_selection", { selected: freeGiftIds.size, max: giftConfig.maxSelectableItems }) : t("delivery.checkout.promotion.gift_required")}</div>
               </section> : null}
 
-              <div className="card" style={{ marginTop: 12, boxShadow: "none", background: "#f8fbf9" }}>
+              <div className="card delivery-checkout-price-summary" style={{ marginTop: 12, boxShadow: "none", background: "#f8fbf9" }}>
                 <div className="receipt-row"><span>{t("delivery.checkout.summary.food_subtotal")}</span><strong><span id="deliverySubtotal">{money(subtotal)}</span> {t("delivery.checkout.units.baht")}</strong></div>
                 <div className="receipt-row"><span>{t("delivery.checkout.summary.delivery_fee")}</span><strong><span id="deliveryFeeDisplay">{money(deliveryFee)}</span> {t("delivery.checkout.units.baht")}</strong></div>
+                <div className="receipt-row delivery-before-discount-total" id="deliveryBeforeDiscountTotalRow"><span>ยอดรวมก่อนส่วนลด</span><strong><span id="deliveryBeforeDiscountTotal">{money(Math.round((subtotal + deliveryFee) * 100) / 100)}</span> {t("delivery.checkout.units.baht")}</strong></div>
+                {deliveryDiscountAmount > 0 ? <div className="receipt-row delivery-promotion-discount-row" id="deliveryPromotionDiscountRow">
+                  <span className="delivery-discount-label"><span className="delivery-discount-label-full">{deliveryDiscountLabel}</span><span className="delivery-discount-label-compact">{deliveryDiscountCompactLabel}</span></span><strong>−{money(deliveryDiscountAmount)} {t("delivery.checkout.units.baht")}</strong>
+                </div> : null}
                 {freeShipping.enabled && subtotal > 0 ? <div id="deliveryFreeShippingStatus" className={"delivery-free-shipping-status" + (!freeShippingApplied ? " is-progress" : "")}>{freeShippingApplied ? t("delivery.checkout.promotion.free_shipping_applied", { minimum: money(freeShipping.minimumSubtotal) }) : t("delivery.checkout.promotion.free_shipping_progress", { remaining: money(Math.max(0, freeShipping.minimumSubtotal - subtotal)) })}</div> : null}
               </div>
               <div className="field" style={{ marginTop: 12 }}><label>{t("delivery.checkout.summary.order_note")}</label><textarea className="input" id="orderNote" maxLength={300} value={orderNote} disabled={submitting} onChange={event => setOrderNote(event.target.value)} /></div>
-              <div className="field" style={{ marginTop: 12 }}><label>{t("delivery.checkout.summary.payment_method")} *</label><select className="input" id="paymentMethod" value={paymentMethod} disabled={submitting || slipUploadPhase === "uploading" ||
-                  (!promptPayEnabled && !codEnabled)} onChange={event => { setPaymentMethod(event.target.value); setPaymentLocked(false); setLockedTotal(null); clearSlip(); }}>
-                  {!promptPayEnabled && !codEnabled ? <option value="">{t("admin.delivery_settings.payment_method_unavailable")}</option> : null}
-                  {promptPayEnabled ? <option value="promptpay">{t("delivery.checkout.payment.promptpay_option")}</option> : null}
-                  {codEnabled ? <option value="cod">{t("delivery.checkout.payment.cod_option")}</option> : null}
-                </select></div>
 
-              {paymentMethod === "promptpay" ? <div id="promptPaySection" className="card" style={{ marginTop: 12, textAlign: "center" }}>
+              {paymentMethod === "promptpay" && paymentLocked && !createBeforeSlip ? <div id="promptPaySection" className="card" style={{ marginTop: 12, textAlign: "center" }}>
                 <h3 style={{ marginTop: 0 }}><i className="bi bi-qr-code app-icon"></i><span>{t("delivery.checkout.payment.promptpay_title")}</span></h3>
-                {!paymentLocked && !promptPayQr.src && !createBeforeSlip ? <div id="promptPayPlaceholder" className="empty" style={{ padding: "24px 12px" }}>{promptPayQr.error || t("delivery.checkout.payment.add_items_for_qr")}</div> : null}
-                {paymentLocked && !createBeforeSlip && promptPayQr.payload
+                {!paymentLocked && !promptPayQr.src ? <div id="promptPayPlaceholder" className="empty" style={{ padding: "24px 12px" }}>{promptPayQr.error || t("delivery.checkout.payment.add_items_for_qr")}</div> : null}
+                {paymentLocked && promptPayQr.payload
                   ? <ThaiPaymentQR payload={promptPayQr.payload}
                       imageId="promptPayQr" amountId="promptPayAmount"
                       recipientId="promptPayName"
@@ -1350,14 +1385,16 @@ export function DeliveryPage() {
                       title={t("delivery.checkout.payment.promptpay_title")}
                       alt={t("delivery.checkout.payment.qr_alt")} />
                   : null}
-                {paymentLocked && !createBeforeSlip && promptPayQr.error ? <div className="empty">{promptPayQr.error}</div> : null}
+                {paymentLocked && promptPayQr.error ? <div className="empty">{promptPayQr.error}</div> : null}
 
-                {notificationFirstFlow?<div className="companion-qr-preview-note" role="status" data-notification-first-checkout><i className="bi bi-shield-check" aria-hidden="true"/><div><strong>ยืนยันออเดอร์ก่อนแนบสลิป</strong><small>โหมดทดสอบ: สร้างรายการและส่งหลักฐานภายหลังได้ ไม่ต้องโอนเงินจริง</small></div></div>:null}
-                {confirmedQrFlow?<div className="companion-qr-preview-note" role="status"><i className="bi bi-shield-check" aria-hidden="true"/><div><strong>ยืนยันออเดอร์ก่อน แล้วค่อยสแกน QR</strong><small>QR จะสร้างจากข้อมูลรับเงินที่ร้านยืนยัน เริ่มนับ 5 นาทีหลังบันทึกออเดอร์ ไม่ต้องแนบสลิปก่อนยืนยันคำสั่งซื้อ หากตรวจแจ้งเงินเข้าไม่ได้ สามารถแนบสลิปต้นฉบับหลัง QR หมดอายุ</small></div></div>:null}
-                {!createBeforeSlip?<><div id="paymentLockPanel" className="payment-lock-panel">
+                <div id="paymentLockPanel" className="payment-lock-panel">
                   {!paymentLocked ? <div className="payment-lock-state" id="paymentLockState"><strong>{t("delivery.checkout.payment_lock.unlocked_title")}</strong><span>{t("delivery.checkout.payment_lock.unlocked_help")}</span></div> : <div className="payment-lock-summary" id="paymentLockSummary">
                     <div><span>{t("delivery.checkout.summary.food_subtotal")}</span><strong id="lockedSubtotal">{money(lockedTotal?.subtotal ?? subtotal)}</strong></div>
                     <div><span>{t("delivery.checkout.summary.delivery_fee")}</span><strong id="lockedDeliveryFee">{money(lockedTotal?.deliveryFee ?? deliveryFee)}</strong></div>
+                    <div id="lockedDeliveryBeforeDiscountTotal"><span>ยอดรวมก่อนส่วนลด</span><strong>{money(Math.round(((lockedTotal?.subtotal ?? subtotal) + (lockedTotal?.deliveryFee ?? deliveryFee)) * 100) / 100)}</strong></div>
+                    {(lockedTotal?.deliveryDiscountAmount ?? deliveryDiscountAmount) > 0 ? <div id="lockedDeliveryPromotionDiscount" className="delivery-promotion-discount-row">
+                      <span className="delivery-discount-label"><span className="delivery-discount-label-full">{lockedTotal?.deliveryDiscountLabel || deliveryDiscountLabel}</span><span className="delivery-discount-label-compact">{deliveryDiscountCompactLabel}</span></span><strong>−{money(lockedTotal?.deliveryDiscountAmount ?? deliveryDiscountAmount)} {t("delivery.checkout.units.baht")}</strong>
+                    </div> : null}
                     <div className="payment-lock-total"><span>{t("delivery.checkout.payment_lock.locked_total")}</span><strong id="lockedTotal">{money(lockedTotal?.total ?? total)}</strong></div>
                   </div>}
                   <div className="payment-lock-actions">
@@ -1394,25 +1431,25 @@ export function DeliveryPage() {
                       <i className="bi bi-x-lg app-icon" aria-hidden="true" /></button> : null}
                   </div>
                   {slipFile && <div className="customer-retry-upload-progress" id="checkoutSlipUploadProgress">
-                    <div className="customer-retry-upload-progress-header">
-                      <strong>{slipUploadPhase === "finished" ? "อัปโหลดไฟล์ครบแล้ว" :
-                        slipUploadPhase === "error" ? "อัปโหลดไม่สำเร็จ" : "กำลังอัปโหลดไฟล์"}</strong>
-                    </div>
+                    {slipUploadPhase !== "finished" ? <div className="customer-retry-upload-progress-header">
+                      {slipUploadPhase === "uploading" ? "กำลังอัปโหลดไฟล์" :
+                        slipUploadPhase === "error" ? "อัปโหลดไม่สำเร็จ กรุณาเลือกไฟล์ใหม่" : "กำลังเตรียมสลิป"}
+                    </div> : null}
                     <div className="customer-retry-upload-track" role="progressbar"
                       aria-label="ความคืบหน้าอัปโหลดสลิป" aria-valuemin={0} aria-valuemax={100}
                       aria-valuenow={slipUploadPercentValue}>
-                      <div className="customer-retry-upload-fill progress-bar-striped"
+                      <div className={"customer-retry-upload-fill progress-bar-striped" + (slipUploadPercentValue >= 100 ? " full" : "")}
                         style={{width:slipUploadPercentValue+"%"}} />
-                      <span className="customer-retry-upload-progress-text">{slipUploadPercentValue}%</span>
+                      <span className={"customer-retry-upload-progress-text" + (slipUploadPercentValue === 0 ? " is-zero" : "")}>{slipUploadPercentValue}%</span>
                     </div>
                     <small>{slipUploadPhase === "finished"
                       ? "อัปโหลดครบ 100% ไม่ได้หมายความว่ารับชำระเงินแล้ว"
-                      : "ความคืบหน้าเป็นการส่งไฟล์ ไม่ใช่การตรวจยอดเงิน"}</small>
+                      : "เปอร์เซ็นต์แสดงความคืบหน้าในการส่งไฟล์จริง"}</small>
                   </div>}
                   {slipUploadPhase === "error" && <button type="button" className="btn btn-sm"
                     id="checkoutSlipRetry" onClick={clearSlip} disabled={submitting}>
                     เลือกสลิปใหม่</button>}
-                  <small className="menu-category delivery-payment-slip-review-note" id="paymentSlipReviewNote">{t("delivery.checkout.payment.review_note")}</small></> : null}</>:null}
+                  <small className="menu-category delivery-payment-slip-review-note" id="paymentSlipReviewNote">{t("delivery.checkout.payment.review_note")}</small></> : null}
               </div> : null}
             </section>
           </div>
@@ -1423,22 +1460,33 @@ export function DeliveryPage() {
     <DeliveryCheckoutReviewDialog
       open={checkoutReviewOpen} onClose={() => setCheckoutReviewOpen(false)}
       onConfirm={() => {
-        if (submitting || !tenant || !validateBase()) return;
+        if (submitting || !tenant || !companionQrEnabled || !validateBase()) return;
         setCheckoutReviewOpen(false);
         void submit();
       }}
       busy={submitting} uploadPending={slipUploadPhase === "uploading"}
-      cart={cart} subtotal={subtotal} fee={deliveryFee} total={total}
+      cart={cart} subtotal={subtotal} fee={deliveryFee}
+      discount={deliveryDiscountAmount} discountLabel={deliveryDiscountLabel}
+      total={total}
       money={money} paymentMethod={paymentMethod}
-      paymentEnabled={paymentMethod === "promptpay" && promptPayEnabled}
-      routeReady={routeReady} storeReady={storeAcceptingOrders}
+      paymentEnabled={promptPayEnabled}
+      paymentLocked={paymentLocked}
+      onPaymentMethodChange={method => {
+        if (submitting || paymentLocked || method !== "promptpay" || !promptPayEnabled) return;
+        setPaymentMethod(method);
+      }}
+      routeReady={routeReady && !routeState.pending} storeReady={storeAcceptingOrders}
+      qrReady={companionQrEnabled}
+      qrStatus={qrAvailabilityStatus==="ready"&&!companionQrEnabled?"unavailable":qrAvailabilityStatus}
+      onRetryQr={()=>setCompanionQrRevision(v=>v+1)}
     />
     <div className="cart-bar">
       <div><small>{t("delivery.checkout.summary.total_with_delivery")}</small><div style={{ fontSize: 20, fontWeight: 800 }}><span id="cartTotal">{money(total)}</span> {t("delivery.checkout.units.baht")}</div></div>
       <button className="btn btn-primary" id="submitOrder" type="button" disabled={!tenant || !cart.length || submitting || !storeAcceptingOrders ||
         slipUploadPhase === "uploading" || !selectedAddressId || !deliveryLocation ||
         Boolean(addressEditor)} onClick={() => {
-          if (submitting || !tenant || !validateBase()) return;
+          if (submitting || !tenant || !validateRecipientDetails(true)) return;
+          if (!paymentLocked) setPaymentMethod("");
           setCheckoutReviewOpen(true);
         }}>
         <i className={"bi bi-" + (submitting ? "hourglass-split" : "credit-card") + " app-icon"}></i>

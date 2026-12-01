@@ -35,6 +35,9 @@ test("P3.4 Source checkout review modal retains readonly cart, recipient choice,
     assert.equal(await page.locator("#deliveryReviewItems .cart-row").count(),2);
     assert.equal(await page.locator("#deliveryReviewItems button:disabled").count(),4);
     assert.equal(await page.locator("#deliveryReviewItems input[readonly]").count(),2);
+    assert.equal(await modal.locator('input[name="reviewPaymentMethod"]:checked').count(),0);
+    assert.equal(await page.locator("#confirmCheckoutOrder").isEnabled(),false);
+    await modal.locator('input[value="promptpay"]').check();
     assert.equal(await modal.locator('input[name="reviewPaymentMethod"]:checked').getAttribute("value"),"promptpay");
     assert.ok((await modal.textContent()).includes("140.00"));
     assert.equal(await page.locator("#confirmCheckoutOrder").isEnabled(),true);
@@ -44,8 +47,18 @@ test("P3.4 Source checkout review modal retains readonly cart, recipient choice,
     await modal.waitFor({state:"detached"});
     assert.equal(await page.evaluate(()=>document.documentElement.style.overflow),"");
     await page.locator("#open-review").click();
+    await modal.locator('input[value="promptpay"]').check();
     await page.locator("#confirmCheckoutOrder").click();
     assert.equal(await page.locator("#confirmed-count").innerText(),"1");
+    await page.goto("http://127.0.0.1:"+server.httpServer.address().port+
+      "/"+basename(dir)+"/index.html?qrError=1");
+    await page.locator("#open-review").click();
+    await modal.locator('input[value="promptpay"]').check();
+    await modal.getByText("ยังไม่สามารถเปิด QR ชำระเงินของร้านได้").waitFor();
+    assert.equal(await page.locator("#confirmCheckoutOrder").isEnabled(),false);
+    assert.equal(await page.locator("#confirmed-count").innerText(),"0");
+    await modal.getByRole("button",{name:"ตรวจสอบอีกครั้ง"}).click();
+    assert.equal(await page.locator("#confirmCheckoutOrder").isEnabled(),true);
     assert.deepEqual(errors,[]);
    }finally{await page.close();}
   }

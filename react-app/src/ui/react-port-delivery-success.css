@@ -1,0 +1,907 @@
+
+/* The bundled Waiting Queue mobile body rule centers and shrink-wraps the
+   React mount. Restore the full-width storefront shell on this route only;
+   the receipt-page keeps its own content width and padding. */
+@media screen and (max-width: 520px) {
+  body.delivery-success-page {
+    padding: 0;
+    place-items: normal;
+  }
+  body.delivery-success-page #root,
+  body.delivery-success-page #root {
+    width: 100%;
+    min-width: 0;
+    max-width: 100%;
+  }
+}
+
+/* The shared Retail Sales stylesheet adds a dashed border to .receipt-header.
+ * Delivery Success already has its own <hr class="receipt-rule"> directly
+ * below the heading. Keep that one rule and remove only the duplicate here. */
+body.delivery-success-page #customerReceipt > .receipt-header:first-child {
+  border-bottom: 0;
+}
+
+/* The verification QR/footer is also a .receipt-header. Do not let the
+ * shared receipt stylesheet draw a bottom rule after the last text line.
+ * This applies to browser, print and downloaded receipt images. */
+body.delivery-success-page #customerReceipt > .receipt-header:last-child {
+  border-bottom: 0;
+}
+
+/* Same slip attachment control as Delivery checkout, with a real byte-based
+   HTTP upload indicator. 100% only signifies staged file upload, not payment. */
+body.delivery-success-page #customerRetrySlipPanel .customer-retry-slip-wrap { position: relative; margin-top: 10px; }
+body.delivery-success-page #customerRetrySlipPanel .customer-retry-slip-label { display:block; margin-bottom:8px; font-size:13px; font-weight:700; }
+body.delivery-success-page #customerRetrySlipPanel .payment-slip-dropzone { width:100%; box-sizing:border-box; }
+body.delivery-success-page #customerRetrySlipPanel .payment-slip-meta { min-width:0; overflow-wrap:anywhere; }
+body.delivery-success-page #customerRetrySlipPanel .customer-retry-file-name { min-width:0; flex:1; text-align:left; overflow-wrap:anywhere; }
+body.delivery-success-page #customerRetrySlipPanel #customerRetrySlipRemove { position:absolute; z-index:7; right:8px; top:34px; background:white; color:#274634; border:1px solid #b3c6b9; border-radius:50%; width:34px; height:34px; padding:0; display:grid; place-items:center; }
+/* Exact supplied color / stripe timing, applied ONLY inside the receipt
+   re-upload card. The existing page layout and checkout UI are untouched. */
+body.delivery-success-page #customerRetrySlipPanel .customer-retry-upload-progress { margin-top:14px; }
+body.delivery-success-page #customerRetrySlipPanel .customer-retry-upload-progress-header { display:flex; justify-content:center; color:#2e7d32; font-size:13px; font-weight:700; margin-bottom:9px; }
+body.delivery-success-page #customerRetrySlipPanel .customer-retry-upload-track {
+  position:relative; width:80%; max-width:600px; height:16px; margin:0 auto;
+  background-color:#e0e0e0; border-radius:999px; overflow:hidden;
+  box-shadow:inset 0 1px 3px rgba(0,0,0,.2);
+}
+body.delivery-success-page #customerRetrySlipPanel .customer-retry-upload-fill.progress-bar-striped {
+  height:16px; border-radius:999px; background-color:#2e7d32;
+  background-image:linear-gradient(45deg,#4caf50 25%,transparent 25%,transparent 50%,#4caf50 50%,#4caf50 75%,transparent 75%,transparent);
+  background-size:40px 40px; transition:width .1s linear,background .3s ease;
+  animation:customer-retry-upload-stripes 1s linear infinite;
+}
+body.delivery-success-page #customerRetrySlipPanel .customer-retry-upload-fill.progress-bar-striped.full {
+  background-color:#4caf50 !important; background-image:none !important; animation:none !important;
+}
+body.delivery-success-page #customerRetrySlipPanel .customer-retry-upload-progress-text {
+  position:absolute; z-index:1; inset:0; display:flex; align-items:center; justify-content:center;
+  color:#fff; font-family:sans-serif; font-size:11px; font-weight:bold;
+  text-shadow:1px 1px 2px rgba(0,0,0,.6); white-space:nowrap;
+  pointer-events:none;
+}
+/* With an empty 0%-width fill, keep the number visible on the grey track. */
+body.delivery-success-page #customerRetrySlipPanel .customer-retry-upload-progress-text.is-zero {
+  color:#2e7d32; text-shadow:none;
+}
+body.delivery-success-page #customerRetrySlipPanel .customer-retry-upload-progress small { display:block; margin-top:8px; color:#53685b; line-height:1.5; text-align:center; }
+@keyframes customer-retry-upload-stripes { from { background-position:0 0; } to { background-position:40px 0; } }
+@media (prefers-reduced-motion:reduce) { body.delivery-success-page #customerRetrySlipPanel .customer-retry-upload-fill { animation:none !important; transition:none; } }
+@media(max-width:460px) { body.delivery-success-page #customerRetrySlipPanel .customer-retry-upload-track { width:100%; } }
+
+/* Delivery tracking: adaptive Chart.js-style 0–90 degree labels.
+   The timeline measures its six translated labels and chooses the smallest
+   upward rotation that fits the available space without manual buttons. */
+body.delivery-success-page .delivery-tracking-card {
+  box-sizing:border-box;min-width:0;
+}
+body.delivery-success-page .delivery-tracking-head h2 {
+  flex:0 0 auto;white-space:nowrap;
+}
+body.delivery-success-page .delivery-tracking-badge {
+  flex:0 1 auto;max-width:65%;min-width:0;
+  text-align:center;white-space:normal;overflow-wrap:break-word;
+  text-wrap:balance;line-height:1.4;
+}
+@media(max-width:440px) {
+  body.delivery-success-page .delivery-tracking-head h2 {
+    font-size:clamp(12px,3.15vw,16px);
+  }
+  body.delivery-success-page .delivery-tracking-badge {
+    padding:5px 7px;font-size:11px;
+  }
+}
+body.delivery-success-page .delivery-tracking-timeline-viewport {
+  box-sizing:border-box;display:block;position:relative;
+  min-width:0;width:100%;max-width:100%;
+  height:auto;margin:0 auto;overflow-x:hidden;overflow-y:visible;
+}
+body.delivery-success-page .delivery-tracking-timeline {
+  --tracking-dot-top:165px;
+  --tracking-dot-size:18px;
+  --tracking-label-size:12px;
+  --tracking-height:193px;
+  --tracking-label-rotation:-90deg;
+  box-sizing:border-box;display:grid;
+  grid-template-columns:repeat(6,minmax(0,1fr));
+  gap:0;position:relative;min-width:0;width:100%;height:var(--tracking-height);
+  margin:0;padding:0 24px 0 12px;list-style:none;
+}
+body.delivery-success-page .delivery-tracking-step {
+  /* The legacy mobile rule sets --tracking-dot-top:9px on each child.
+     Force the calculated parent geometry to win at every breakpoint. */
+  --tracking-dot-top:inherit;
+  --tracking-dot-left:50%;
+  --tracking-dot-size:18px;
+  display:block;position:relative;
+  box-sizing:border-box;min-width:0;height:var(--tracking-height);min-height:0;
+  margin:0;padding:0;
+  color:#7b9081;text-align:center;
+}
+body.delivery-success-page .delivery-tracking-step::before {
+  top:var(--tracking-dot-top);
+  border-width:3px;
+}
+body.delivery-success-page .delivery-tracking-step:not(:last-child)::after {
+  top:calc(var(--tracking-dot-top) + 10px);
+  left:50%;width:100%;height:3px;transform:none;
+}
+/* Leaders remain below the glyphs at every angle and end at the dot. */
+body.delivery-success-page .delivery-tracking-leader {
+  display:block;position:absolute;z-index:1;
+  left:50%;top:calc(var(--tracking-dot-top) - 11px);height:10px;width:2px;
+  transform:translateX(-50%);
+  background:#bfcfc3;border-radius:2px;
+}
+body.delivery-success-page .delivery-tracking-step.is-done .delivery-tracking-leader,
+body.delivery-success-page .delivery-tracking-step.is-current .delivery-tracking-leader {
+  background:#168c48;
+}
+body.delivery-success-page .delivery-tracking-label {
+  display:block;position:absolute;z-index:3;
+  left:calc(50% + 2px);top:calc(var(--tracking-dot-top) - 27px);
+  width:max-content;max-width:none;height:auto;
+  padding:0;margin:0;
+  color:inherit;font-size:var(--tracking-label-size);line-height:1.25;
+  font-weight:650;white-space:nowrap;text-align:left;
+  transform-origin:0 100%;
+  transform:rotate(var(--tracking-label-rotation));
+}
+body.delivery-success-page .delivery-tracking-actions {margin-top:0;}
+@media(max-width:640px) {
+  body.delivery-success-page .receipt-page {
+    width:100%;max-width:100%;min-width:0;box-sizing:border-box;
+  }
+  body.delivery-success-page .delivery-tracking-card {
+    max-width:calc(100% - 24px);
+    box-sizing:border-box;min-width:0;
+  }
+  body.delivery-success-page .delivery-tracking-timeline {
+    --tracking-label-size:11.5px;
+  }
+}
+@media(min-width:641px) {
+  body.delivery-success-page .delivery-tracking-timeline-viewport {
+    max-width:680px;
+  }
+}
+/* Payment review is a read-only status summary; no payment acceptance or
+   cashier verification is performed here. Keep the panel visually compact. */
+body.delivery-success-page #customerPaymentReviewNotice.delivery-payment-review-card {
+  box-sizing: border-box;
+  min-width: 0;
+  margin: 0 0 14px;
+  padding: 0 0 16px;
+  overflow: hidden;
+  border: 1px solid #d9e7de;
+  border-radius: 16px;
+  background: #fff;
+  box-shadow: 0 9px 28px rgba(14, 67, 37, .055);
+  color: #163926;
+}
+body.delivery-success-page .delivery-payment-review-header {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  padding: 15px 15px 13px;
+  background: linear-gradient(110deg, #f5faf6, #fff 82%);
+}
+body.delivery-success-page .delivery-payment-review-icon {
+  display: grid;
+  flex: 0 0 37px;
+  place-items: center;
+  width: 37px;
+  height: 37px;
+  border-radius: 12px;
+  background: #e1f1e8;
+  color: #16834a;
+  font-size: 19px;
+}
+body.delivery-success-page .delivery-payment-review-heading {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  justify-content: center;
+  gap: 2px;
+  min-width: 0;
+}
+body.delivery-success-page .delivery-payment-review-eyebrow {
+  color: #6a8b76;
+  font-size: 10.5px;
+  font-weight: 700;
+  line-height: 1.35;
+}
+body.delivery-success-page .delivery-payment-review-heading h3 {
+  margin: 0;
+  color: #193b2a;
+  font-size: clamp(13px, 3.2vw, 16px);
+  font-weight: 800;
+  line-height: 1.35;
+}
+body.delivery-success-page .delivery-payment-review-chip {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  max-width: 38%;
+  border: 1px solid #efdba9;
+  border-radius: 999px;
+  padding: 6px 9px;
+  background: #fff7e7;
+  color: #916010;
+  font-size: 10.5px;
+  font-weight: 750;
+  line-height: 1.3;
+  white-space: nowrap;
+}
+body.delivery-success-page .delivery-payment-review-chip .bi {
+  flex: 0 0 auto;
+  font-size: 12px;
+}
+body.delivery-success-page #customerPaymentReviewNotice .delivery-payment-review-state {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  box-sizing: border-box;
+  margin: 0 15px;
+  max-width: calc(100% - 30px);
+  min-width: 0;
+  padding: 12px 13px;
+  border: 1px solid #f1dfb9;
+  border-radius: 12px;
+  background: linear-gradient(105deg, #fff9ed, #fffdf7);
+}
+body.delivery-success-page .delivery-payment-review-state-icon {
+  display: grid;
+  place-items: center;
+  flex: 0 0 35px;
+  width: 35px;
+  height: 35px;
+  border-radius: 11px;
+  background: #f9e9c6;
+  color: #a06c18;
+  font-size: 17px;
+}
+body.delivery-success-page .delivery-payment-review-state-text {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+body.delivery-success-page .delivery-payment-review-state-text > span {
+  font-size: 10.5px;
+  font-weight: 650;
+  line-height: 1.35;
+  color: #937c53;
+}
+body.delivery-success-page .delivery-payment-review-state-text > strong {
+  color: #81540c;
+  font-size: clamp(15px, 3.8vw, 18px);
+  font-weight: 800;
+  line-height: 1.4;
+  overflow-wrap: break-word;
+}
+body.delivery-success-page .delivery-payment-review-state[data-review-state="review"] {
+  background: linear-gradient(105deg, #f2f8fb, #fff);
+  border-color: #dbeaf0;
+}
+body.delivery-success-page .delivery-payment-review-state[data-review-state="review"] .delivery-payment-review-state-icon {
+  background: #e1eff6;
+  color: #346d8b;
+}
+body.delivery-success-page .delivery-payment-review-state[data-review-state="review"] .delivery-payment-review-state-text > strong {
+  color: #255d79;
+}
+body.delivery-success-page #customerPaymentReviewNotice .delivery-payment-review-message {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  box-sizing: border-box;
+  margin: 12px 15px 0;
+  max-width: calc(100% - 30px);
+  min-width: 0;
+  padding: 0 2px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: #50695b;
+  font-size: 12.5px;
+  line-height: 1.7;
+  overflow-wrap: anywhere;
+}
+body.delivery-success-page .delivery-payment-review-message > .bi {
+  flex: 0 0 auto;
+  margin-top: 2px;
+  color: #5d9873;
+  font-size: 14px;
+}
+body.delivery-success-page .delivery-payment-review-message p {
+  min-width: 0;
+  margin: 0;
+}
+body.delivery-success-page #customerPaymentReviewNotice .delivery-payment-review-advice {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  box-sizing: border-box;
+  margin: 11px 15px 0;
+  max-width: calc(100% - 30px);
+  padding: 9px 10px;
+  border: 1px solid #f2e5c8;
+  border-radius: 10px;
+  background: #fffbf2;
+  color: #826934;
+  font-size: 11.5px;
+  line-height: 1.6;
+}
+body.delivery-success-page .delivery-payment-review-advice > .bi {
+  flex: 0 0 auto;
+  margin-top: 1px;
+}
+body.delivery-success-page #customerPaymentReviewNotice > small,
+body.delivery-success-page #customerPaymentReviewNotice > p,
+body.delivery-success-page #customerPaymentReviewNotice > button,
+body.delivery-success-page #customerPaymentReviewNotice > div:not(.delivery-payment-review-header):not(.delivery-payment-review-state):not(.delivery-payment-review-message):not(.delivery-payment-review-advice) {
+  box-sizing: border-box;
+  max-width: calc(100% - 30px);
+  margin-left: 15px;
+  margin-right: 15px;
+}
+body.delivery-success-page #customerPaymentReviewNotice > small {
+  display: block;
+  margin-top: 11px;
+  color: #66796b;
+  font-size: 11.5px;
+  line-height: 1.65;
+  overflow-wrap: anywhere;
+}
+body.delivery-success-page #customerPaymentReviewNotice > #customerBankSlipRecheck {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 12px;
+  padding: 9px 12px;
+  border: 1px solid #cfe2d5;
+  border-radius: 10px;
+  background: #f3f8f5;
+  color: #19693c;
+  font-size: 12px;
+  font-weight: 750;
+  line-height: 1.5;
+  text-align: center;
+  white-space: normal;
+  overflow-wrap: break-word;
+}
+body.delivery-success-page #customerPaymentReviewNotice > #customerBankSlipRecheck:hover:not(:disabled) {
+  background: #e7f4eb;
+  border-color: #8abda0;
+}
+body.delivery-success-page #customerPaymentReviewNotice > #customerBankSlipRecheck:focus-visible {
+  outline: 2px solid #187e45;
+  outline-offset: 2px;
+}
+body.delivery-success-page #customerBankSlipRecheck .app-icon {
+  flex: 0 0 auto;
+  font-size: 14px;
+}
+body.delivery-success-page #customerPaymentReviewNotice #customerRetrySlipPanel {
+  box-sizing: border-box;
+  min-width: 0;
+  margin-top: 14px !important;
+  padding: 13px;
+  border: 1px solid #e0ece4;
+  border-radius: 12px;
+  background: #fbfdfb;
+}
+body.delivery-success-page #customerRetrySlipPanel .delivery-payment-review-actions {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  margin-top: 12px;
+  min-width: 0;
+}
+body.delivery-success-page #customerRetrySlipPanel .delivery-payment-review-actions .btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  max-width: 100%;
+  min-width: 0;
+  margin: 0;
+  padding: 10px 13px;
+  line-height: 1.5;
+  white-space: normal;
+  text-align: center;
+  font-size: 12px;
+  font-weight: 750;
+}
+body.delivery-success-page #customerRetrySlipPanel .delivery-payment-review-actions .btn .app-icon {
+  flex: 0 0 auto;
+}
+body.delivery-success-page #customerRetrySlipPanel > p {
+  margin: 12px 0 0;
+  color: #67766a;
+  font-size: 11.5px;
+  line-height: 1.7;
+}
+@media(max-width:460px) {
+  body.delivery-success-page .delivery-payment-review-header {
+    padding: 12px 11px 11px;
+    gap: 8px;
+  }
+  body.delivery-success-page .delivery-payment-review-icon {
+    width: 33px;
+    height: 33px;
+    flex-basis: 33px;
+    border-radius: 10px;
+    font-size: 17px;
+  }
+  body.delivery-success-page .delivery-payment-review-chip {
+    padding: 5px 7px;
+    font-size: 9.5px;
+    gap: 4px;
+  }
+  body.delivery-success-page .delivery-payment-review-chip .bi {
+    font-size: 10px;
+  }
+  body.delivery-success-page #customerPaymentReviewNotice .delivery-payment-review-state {
+    margin: 0 11px;
+    max-width: calc(100% - 22px);
+    padding: 11px 12px;
+    gap: 10px;
+  }
+  body.delivery-success-page .delivery-payment-review-state-icon {
+    flex-basis: 32px;
+    width: 32px;
+    height: 32px;
+  }
+  body.delivery-success-page #customerPaymentReviewNotice .delivery-payment-review-message {
+    margin: 11px 11px 0;
+    max-width: calc(100% - 22px);
+    font-size: 12px;
+  }
+  body.delivery-success-page #customerPaymentReviewNotice .delivery-payment-review-advice {
+    margin: 10px 11px 0;
+    max-width: calc(100% - 22px);
+  }
+  body.delivery-success-page #customerPaymentReviewNotice > small,
+  body.delivery-success-page #customerPaymentReviewNotice > p,
+  body.delivery-success-page #customerPaymentReviewNotice > button,
+  body.delivery-success-page #customerPaymentReviewNotice > div:not(.delivery-payment-review-header):not(.delivery-payment-review-state):not(.delivery-payment-review-message):not(.delivery-payment-review-advice) {
+    margin-left: 11px;
+    margin-right: 11px;
+    max-width: calc(100% - 22px);
+  }
+  body.delivery-success-page #customerPaymentReviewNotice #customerRetrySlipPanel {
+    padding: 10px;
+  }
+}
+
+
+/* A customer sees either an active five-minute QR or the eligible original
+   slip fallback, never both. When the fallback is present, separate it from
+   the printable receipt at mobile and desktop widths. */
+body.delivery-success-page #customerOriginalSlipUpload.delivery-payment-review-card {
+  box-sizing: border-box;
+  margin: 0 0 26px;
+}
+
+/* Confirmed-order QR presentation only. Preserve the generated QR image,
+   original expiry, download payload and mutually exclusive slip fallback. */
+body.delivery-success-page #customerConfirmedPromptPayQR {
+  box-sizing:border-box;padding:0;margin:0 0 16px;overflow:hidden;
+  background:#fff;border:1px solid #badcc6;border-radius:17px;
+  box-shadow:0 7px 22px #185f2f12;
+}
+#customerConfirmedPromptPayQR .confirmed-qr-header {
+  display:flex;align-items:center;gap:12px;padding:17px 20px;
+  background:linear-gradient(110deg,#103f2d,#107b40);color:#fff;
+}
+#customerConfirmedPromptPayQR .confirmed-qr-icon {
+  display:grid;place-items:center;width:44px;height:44px;flex:0 0 44px;
+  border-radius:12px;background:#ffffff20;font-size:23px;
+}
+#customerConfirmedPromptPayQR .confirmed-qr-header h2 {color:#fff;margin:0 0 3px;font-size:clamp(17px,4.5vw,22px);line-height:1.35}
+#customerConfirmedPromptPayQR .confirmed-qr-header small {color:#d4f1de;font-size:12px}
+#customerConfirmedPromptPayQR .confirmed-qr-body {display:grid;justify-items:center;gap:14px;padding:20px}
+#customerConfirmedPromptPayQR .confirmed-qr-amount {display:grid;text-align:center;gap:3px;color:#52685a;font-size:13px}
+#customerConfirmedPromptPayQR .confirmed-qr-amount strong {font-size:clamp(27px,7vw,36px);color:#104e30;font-weight:800;line-height:1.2;font-variant-numeric:tabular-nums}
+#customerConfirmedPromptPayQR .confirmed-qr-amount strong small {font-size:14px;font-weight:600}
+#customerConfirmedPromptPayQR .confirmed-qr-frame {box-sizing:border-box;width:min(100%,266px);padding:10px;border:1px solid #c5e1cd;border-radius:15px;background:#fff;box-shadow:0 0 0 5px #eef6f0}
+#customerConfirmedPromptPayQR #confirmedOrderPromptPayQR {display:block;width:100%;height:auto;max-width:100%;margin:auto;background:#fff;padding:0;image-rendering:auto}
+#customerConfirmedPromptPayQR .confirmed-qr-expiry {display:flex;align-items:center;justify-content:space-between;gap:16px;width:min(100%,280px);box-sizing:border-box;padding:9px 14px;background:#f1f8f3;border:1px solid #d6e9db;border-radius:10px;color:#366749}
+#customerConfirmedPromptPayQR .confirmed-qr-expiry span {font-size:13px;font-weight:600}
+#customerConfirmedPromptPayQR #customerScanQRCountdown {font-size:22px;font-weight:800;line-height:1.25;color:#126b3b;font-variant-numeric:tabular-nums}
+#customerConfirmedPromptPayQR .confirmed-qr-save {display:flex;align-items:center;justify-content:center;gap:8px;box-sizing:border-box;width:min(100%,280px);padding:11px 15px;min-height:44px;background:#e7f3eb;border:1px solid #a8d4b7;color:#115c34;font-weight:700;border-radius:10px}
+#customerConfirmedPromptPayQR .confirmed-qr-save:hover {background:#d5ebdc}
+@media(max-width:480px){
+ #customerConfirmedPromptPayQR .confirmed-qr-header {padding:14px}
+ #customerConfirmedPromptPayQR .confirmed-qr-body {padding:17px 14px;gap:12px}
+}
+
+
+body.delivery-success-page .customer-qr-progress {
+  box-sizing:border-box;display:grid;justify-items:center;text-align:center;
+  gap:12px;padding:34px 18px;margin:0 0 16px;background:#fff;
+  border:1px solid #c7e1d0;border-radius:17px;box-shadow:0 7px 22px #185f2f12;
+}
+.customer-qr-progress h2 {margin:0;color:#12472d;font-size:clamp(19px,5vw,24px)}
+.customer-qr-progress p {margin:0;color:#5b7164;font-size:14px}
+.customer-qr-progress > small {color:#5b7164;font-size:12px}
+.customer-qr-progress-spinner {
+  width:58px;height:58px;box-sizing:border-box;border:5px solid #e1efe6;
+  border-top-color:#168344;border-radius:50%;animation:customerQrSpin .85s linear infinite;margin:6px 0 10px;
+}
+@keyframes customerQrSpin {to{transform:rotate(360deg)}}
+.customer-qr-progress-amount {font-size:29px;font-weight:800;color:#105631;font-variant-numeric:tabular-nums}
+.customer-qr-progress-amount small {font-size:14px;font-weight:600}
+.customer-qr-success-icon {display:grid;place-items:center;width:58px;height:58px;border-radius:50%;background:#e5f5eb;color:#147a40;font-size:32px}
+@media(prefers-reduced-motion:reduce){.customer-qr-progress-spinner{animation:none}}
+
+/* Compact persistent confirmation: distinct from the transient shared alert. */
+body.delivery-success-page #customerQROrderReceived {
+  position:relative;isolation:isolate;overflow:hidden;box-sizing:border-box;
+  display:flex;align-items:center;gap:14px;text-align:left;
+  padding:14px 18px;margin:0 0 16px;border:1px solid #b9ddc6;border-radius:15px;
+  background:linear-gradient(115deg,#e6f5eb 0%,#f7fcf8 72%);
+  box-shadow:0 4px 16px #185f2f0d;
+}
+#customerQROrderReceived::before {
+  content:"";position:absolute;inset:0 auto 0 0;width:4px;background:#168344;z-index:-1;
+}
+#customerQROrderReceived::after {
+  content:"";position:absolute;right:-26px;top:-58px;width:140px;height:140px;
+  border:20px solid #cbe9d633;border-radius:50%;z-index:-1;pointer-events:none;
+}
+#customerQROrderReceived .customer-order-received-icon {
+  flex:0 0 43px;width:43px;height:43px;display:grid;place-items:center;
+  border-radius:50%;background:#138044;color:white;font-size:23px;
+  box-shadow:0 0 0 5px #d5ecdc;
+}
+#customerQROrderReceived .customer-order-received-copy {min-width:0;display:grid;gap:3px}
+#customerQROrderReceived h2 {margin:0;color:#104a2f;font-size:clamp(16px,4.2vw,19px);line-height:1.3}
+#customerQROrderReceived p {margin:0;color:#426650;font-size:clamp(12px,3.2vw,14px);line-height:1.4}
+#customerQROrderReceived small {color:#527461;font-size:11px;overflow-wrap:anywhere}
+body.delivery-success-page #sweetDialogRoot .sweet-dialog {box-sizing:border-box}
+@media(max-width:480px){
+ body.delivery-success-page #customerQROrderReceived {padding:12px 13px;gap:12px}
+ #customerQROrderReceived .customer-order-received-icon {flex-basis:37px;width:37px;height:37px;font-size:20px}
+}
+
+
+/* SweetAlert-style pending verification modal: preserve the actual green
+   storefront header and receipt page beneath a DIM backdrop. While QR is
+   being checked, the QR itself remains hidden to prevent a second transfer.
+   The spinner remains exactly centered on the viewport in both axes. */
+body.delivery-success-page #customerQRProcessing.customer-qr-progress-overlay {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100vh;
+  height: 100dvh;
+  z-index: 70;
+  display: block;
+  background: rgba(14, 34, 24, .53);
+  backdrop-filter: blur(2px);
+  -webkit-backdrop-filter: blur(2px);
+  pointer-events: auto;
+}
+body.delivery-success-page #customerQRProcessing .customer-qr-progress-viewport {
+  position: absolute;
+  box-sizing: border-box;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  width: min(370px, calc(100% - 32px));
+  height: min(400px, calc(100% - 52px));
+  min-height: min(320px, calc(100% - 16px));
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid #e4ebe6;
+  border-radius: 19px;
+  background: #fff;
+  box-shadow: 0 22px 80px rgba(11, 30, 18, .3);
+  text-align: center;
+  color: #11432b;
+}
+body.delivery-success-page #customerQRProcessing .customer-qr-progress-head {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+  padding: 22px 18px 0;
+  border-bottom: 0;
+  background: #fff;
+  text-align: center;
+}
+body.delivery-success-page #customerQRProcessing .customer-qr-progress-head-icon {
+  display: grid;
+  flex: 0 0 52px;
+  place-items: center;
+  width: 52px;
+  height: 52px;
+  border: 2px solid #d5eee0;
+  border-radius: 50%;
+  background: #e9f7ee;
+  color: #159447;
+  font-size: 25px;
+}
+body.delivery-success-page #customerQRProcessing .customer-qr-progress-head-title {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+  justify-items: center;
+}
+body.delivery-success-page #customerQRProcessing .customer-qr-progress-head-title > span {
+  color: #54916c;
+  font-size: 11px;
+  line-height: 1.3;
+  font-weight: 700;
+}
+body.delivery-success-page #customerQRProcessing .customer-qr-progress-head-title h2 {
+  margin: 0;
+  color: #13442b;
+  font-size: clamp(16px, 4.3vw, 20px);
+  font-weight: 800;
+  line-height: 1.35;
+  text-wrap: balance;
+}
+body.delivery-success-page #customerQRProcessing .customer-qr-progress-spinner {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  display: block;
+  box-sizing: border-box;
+  width: 58px;
+  height: 58px;
+  margin: 0;
+  border: 5px solid #e1efe6;
+  border-top-color: #168344;
+  border-radius: 50%;
+  box-shadow: 0 0 0 12px #f0f8f2;
+  transform: translate(-50%, -50%);
+  animation: customerQrViewportSpin .85s linear infinite;
+}
+body.delivery-success-page #customerQRProcessing .customer-qr-progress-copy {
+  position: absolute;
+  box-sizing: border-box;
+  top: calc(50% + 48px);
+  left: 0;
+  right: 0;
+  display: grid;
+  gap: 16px;
+  width: 100%;
+  padding: 0 20px 16px;
+  justify-items: stretch;
+  text-align: center;
+}
+body.delivery-success-page #customerQRProcessing .customer-qr-progress-copy p {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  margin: 0;
+  color: #547363;
+  font-size: 13px;
+  line-height: 1.5;
+  font-weight: 600;
+}
+body.delivery-success-page #customerQRProcessing .customer-qr-progress-copy p .bi {
+  color: #168344;
+  font-size: 15px;
+}
+body.delivery-success-page #customerQRProcessing .customer-qr-progress-summary {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 0;
+  border: 1px solid #d8e9de;
+  border-radius: 13px;
+  background: #f5faf6;
+  padding: 14px 4px;
+  min-width: 0;
+}
+body.delivery-success-page #customerQRProcessing .customer-qr-progress-summary > div {
+  display: grid;
+  align-content: center;
+  gap: 5px;
+  min-width: 0;
+  padding: 0 8px;
+}
+body.delivery-success-page #customerQRProcessing .customer-qr-progress-summary > div + div {
+  border-left: 1px solid #d7e7dc;
+}
+body.delivery-success-page #customerQRProcessing .customer-qr-progress-summary span {
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1.25;
+  color: #638273;
+}
+body.delivery-success-page #customerQRProcessing .customer-qr-progress-summary strong {
+  font-size: clamp(12px, 3.35vw, 15px);
+  line-height: 1.35;
+  color: #244d38;
+  overflow-wrap: anywhere;
+}
+body.delivery-success-page #customerQRProcessing .customer-qr-progress-summary .customer-qr-progress-amount {
+  color: #126d40;
+  font-size: clamp(21px, 5.3vw, 27px);
+  font-variant-numeric: tabular-nums;
+}
+body.delivery-success-page #customerQRProcessing .customer-qr-progress-summary .customer-qr-progress-amount small {
+  font-size: 12px;
+  font-weight: 650;
+}
+@keyframes customerQrViewportSpin {
+  from { transform: translate(-50%, -50%) rotate(0deg); }
+  to { transform: translate(-50%, -50%) rotate(360deg); }
+}
+@media(max-width:380px) {
+  body.delivery-success-page #customerQRProcessing .customer-qr-progress-viewport {
+    width: calc(100% - 24px);
+    border-radius: 18px;
+  }
+  body.delivery-success-page #customerQRProcessing .customer-qr-progress-head {
+    padding: 18px 12px 0;
+    gap: 7px;
+  }
+  body.delivery-success-page #customerQRProcessing .customer-qr-progress-head-icon {
+    width: 45px;
+    height: 45px;
+    flex-basis: 45px;
+    font-size: 22px;
+  }
+  body.delivery-success-page #customerQRProcessing .customer-qr-progress-copy {
+    padding: 0 12px 12px;
+    gap: 12px;
+  }
+}
+@media(max-height:620px) {
+  body.delivery-success-page #customerQRProcessing .customer-qr-progress-head {
+    padding-top: 13px;
+    padding-bottom: 13px;
+  }
+  body.delivery-success-page #customerQRProcessing .customer-qr-progress-copy {
+    top: calc(50% + 40px);
+    gap: 10px;
+  }
+  body.delivery-success-page #customerQRProcessing .customer-qr-progress-summary {
+    padding: 9px 4px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  body.delivery-success-page #customerQRProcessing .customer-qr-progress-spinner {
+    animation: none;
+  }
+}
+
+/* Customer action panel: first card directly below the green storefront header.
+   Use the same three equal icon-first actions on desktop and mobile. */
+body.delivery-success-page .receipt-toolbar.delivery-receipt-actions {
+  display:grid;grid-template-columns:repeat(3,minmax(0,1fr));align-items:stretch;
+  gap:0;width:100%;min-width:0;box-sizing:border-box;
+  margin:0 0 15px;padding:6px 8px;
+  border:1px solid #dfe9e3;border-radius:16px;background:#fff;
+  box-shadow:0 5px 20px rgba(18,67,40,.055);
+}
+body.delivery-success-page .delivery-receipt-actions :is(
+  .delivery-mobile-order-again, #saveImageButton, #verifyLatestLink
+) {
+  display:flex;flex:1 1 auto;align-items:center;justify-content:center;
+  width:100%;min-width:0;min-height:58px;margin:0;padding:4px;
+  border:0;border-radius:12px;background:transparent;color:#4c6358;
+  box-shadow:none;text-decoration:none;-webkit-tap-highlight-color:transparent;
+  touch-action:manipulation;transition:background .15s ease,color .15s ease;
+}
+body.delivery-success-page .delivery-receipt-actions :is(
+  .delivery-mobile-order-again, #saveImageButton, #verifyLatestLink
+):hover {background:#f1f7f3;color:#126d40}
+body.delivery-success-page .delivery-receipt-actions :is(
+  .delivery-mobile-order-again, #saveImageButton, #verifyLatestLink
+):active {background:#e0f2e7}
+body.delivery-success-page .delivery-receipt-actions :is(
+  .delivery-mobile-order-again, #saveImageButton, #verifyLatestLink
+):focus-visible {outline:3px solid #268958;outline-offset:-3px}
+body.delivery-success-page .delivery-receipt-actions .delivery-receipt-action-icon {
+  display:grid;place-items:center;width:44px;height:44px;box-sizing:border-box;
+  border-radius:50%;background:#f1f5f2;color:#456555;
+  font-size:21px;line-height:1;
+  transition:transform .14s ease,background .14s ease;
+}
+body.delivery-success-page .delivery-receipt-actions .delivery-mobile-order-again .delivery-receipt-action-icon {
+  background:#0f8a49;color:#fff;
+}
+body.delivery-success-page .delivery-receipt-actions #saveImageButton .delivery-receipt-action-icon {
+  background:#e7f4ec;color:#127846;
+}
+body.delivery-success-page .delivery-receipt-actions :is(
+  .delivery-mobile-order-again, #saveImageButton, #verifyLatestLink
+):active .delivery-receipt-action-icon {transform:scale(.94)}
+body.delivery-success-page .delivery-receipt-actions #saveImageButton:disabled {
+  opacity:.4;cursor:not-allowed;
+}
+body.delivery-success-page .delivery-receipt-actions .delivery-receipt-action-label {display:none}
+
+/* The successful Stripe webhook and confirmed PromptPay share the exact same
+   green order-received card. Payment method and environment are badges only. */
+body.delivery-success-page #customerQROrderReceived .customer-order-received-copy {
+  flex:1;min-width:0;
+}
+body.delivery-success-page .customer-payment-badges {
+  display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:6px;
+}
+body.delivery-success-page .customer-payment-badge {
+  display:inline-flex;align-items:center;gap:5px;max-width:100%;min-width:0;
+  padding:4px 9px;border:1px solid #cbe7d5;border-radius:999px;
+  background:#e5f4ea;color:#155c34;font-size:11px;font-weight:700;
+  line-height:1.35;white-space:normal;
+}
+body.delivery-success-page .customer-payment-badge-sandbox {
+  border-color:#dae2e0;background:#edf1f0;color:#536762;
+}
+/* Unpaid / failed Stripe orders must never reuse the green success state. */
+body.delivery-success-page #customerStripePaymentStatus {
+  display:flex;align-items:flex-start;gap:14px;box-sizing:border-box;
+  margin:0 0 16px;padding:15px 18px;border:1px solid #e7d9ae;border-radius:15px;
+  background:linear-gradient(115deg,#fff8e8,#fffdf7 78%);
+  box-shadow:0 4px 16px #533d160b;
+}
+body.delivery-success-page #customerStripePaymentStatus[data-payment-state="failed"] {
+  border-color:#ebc7c7;background:linear-gradient(115deg,#fff0f0,#fffafa 78%);
+}
+body.delivery-success-page .customer-stripe-payment-status-icon {
+  flex:0 0 43px;display:grid;place-items:center;
+  width:43px;height:43px;border-radius:50%;
+  background:#f5e5b9;color:#885f0c;font-size:22px;
+}
+body.delivery-success-page #customerStripePaymentStatus[data-payment-state="failed"] .customer-stripe-payment-status-icon {
+  background:#f6d8d8;color:#aa3636;
+}
+body.delivery-success-page .customer-stripe-payment-status-copy {
+  display:grid;gap:7px;min-width:0;flex:1;
+}
+body.delivery-success-page .customer-stripe-payment-status-copy h2 {
+  margin:0;color:#725417;font-size:clamp(16px,4.2vw,19px);line-height:1.3;
+}
+body.delivery-success-page #customerStripePaymentStatus[data-payment-state="failed"] h2 {color:#963636}
+body.delivery-success-page .customer-stripe-payment-status-copy p {
+  margin:0;font-size:clamp(12px,3.2vw,14px);line-height:1.55;color:#5c594d;
+}
+body.delivery-success-page .customer-stripe-payment-status-copy .btn {
+  width:fit-content;max-width:100%;margin-top:4px;
+}
+body.delivery-success-page .customer-stripe-payment-status-copy .customer-stripe-resume-error {
+  color:#aa3030;
+}
+@media(max-width:480px) {
+  body.delivery-success-page #customerStripePaymentStatus {
+    padding:12px 13px;gap:12px;
+  }
+  body.delivery-success-page .customer-stripe-payment-status-icon {
+    flex-basis:37px;width:37px;height:37px;font-size:20px;
+  }
+}
+@media(prefers-reduced-motion:reduce) {
+  body.delivery-success-page .delivery-receipt-actions :is(
+    .delivery-mobile-order-again,#saveImageButton,#verifyLatestLink,.delivery-receipt-action-icon
+  ) {transition:none}
+}
+
+/* One vertical card column, one left/right edge, one compact section gap.
+   Earlier tracking/mobile styles added an extra 12px inset on each side;
+   override that only for the three top-of-page customer cards. */
+body.delivery-success-page .receipt-page > .receipt-toolbar.delivery-receipt-actions,
+body.delivery-success-page .receipt-page > #customerQROrderReceived,
+body.delivery-success-page .receipt-page > #customerStripePaymentStatus,
+body.delivery-success-page .receipt-page > #deliveryTrackingCard {
+  box-sizing:border-box;
+  width:100%;
+  max-width:100%;
+  margin:0 0 8px;
+}

@@ -1,7 +1,8 @@
+import "@/ui/react-port-tenant-control-panel.css";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Link } from "react-router-dom";
 import { getPlatformTenantSavedPaymentAccount } from "@/data/platformTenantService";
 import { TenantFinanceSourceEvidence } from "@/components/TenantFinanceSourceEvidence";
-import { TenantDeliveryManualReview } from "@/components/TenantDeliveryManualReview";
 import { TenantAccessEvidencePanel } from "@/components/TenantAccessEvidencePanel";
 import { tenantCalendarLabel } from "@/data/tenantActivationCalendar.mjs";
 import { tenantAccessReasonLabel, SIGNED_TENANT_ACCESS_REASONS } from "@/data/tenantAccessReason.mjs";
@@ -44,29 +45,30 @@ function useLegacyOperationalSnapshot(tenantId, enabled) {
 }
 function useSavedStoreAccount(tenantId, enabled) {
   const [state, setState] = useState({ tenantId: "", status: "idle", account: null });
+  const [revision, setRevision] = useState(0);
+  const reload = useCallback(() => setRevision(value => value + 1), []);
   useEffect(() => {
     if (!enabled || !tenantId) return undefined;
     let cancelled = false;
     setState({ tenantId, status: "loading", account: null });
-    getPlatformTenantSavedPaymentAccount({ tenantId }).then(response => {
+    getPlatformTenantSavedPaymentAccount({ tenantId }).then(result => {
       if (cancelled) return;
-      if (response?.ok !== true || response.tenantId !== tenantId ||
-        response.readOnly !== true || response.source !== "firebase_saved_store_settings" ||
-        response.account?.ownershipVerified !== false ||
-        typeof response.account?.bankAccountMasked !== "string" ||
-        typeof response.account?.promptPayMasked !== "string" ||
-        !/^((•••• [0-9]{4})?)$/.test(response.account.bankAccountMasked) ||
-        !/^((•••• [0-9]{4})?)$/.test(response.account.promptPayMasked)) {
+      const account = result?.account;
+      if (result?.ok !== true || result.readOnly !== true || result.tenantId !== tenantId ||
+          result.source !== "firebase_saved_store_settings" || !account ||
+          account.ownershipVerified !== false ||
+          !["bankName","bankAccountName","bankAccountMasked","promptPayMasked","promptPayName"].every(k => typeof account[k] === "string") ||
+          !["bankConfigured","promptPayConfigured","deliveryPromptPayEnabled"].every(k => typeof account[k] === "boolean") ||
+          !["bankAccountMasked","promptPayMasked"].every(k => account[k] === "" || /^•••• [0-9]{4}$/.test(account[k])))
         throw new Error("TENANT_BANK_ACCOUNT_SOURCE_UNVERIFIED");
-      }
-      setState({ tenantId, status: "ready", account: response.account });
+      setState({ tenantId, status: "ready", account });
     }).catch(() => {
       if (!cancelled) setState({ tenantId, status: "error", account: null });
     });
     return () => { cancelled = true; };
-  }, [tenantId, enabled]);
-  return state.tenantId === tenantId ? state :
-    { tenantId, status: "idle", account: null };
+  }, [tenantId, enabled, revision]);
+  return { ...(enabled && state.tenantId === tenantId ? state :
+    { tenantId, status: "idle", account: null }), reload };
 }
 
 function Stat({ label, value, note, icon, accent = "", field }) {
@@ -97,12 +99,16 @@ function LedgerNotice({ state, refresh, operational }) {
     : state.status === "idle" ? "เปิดรายละเอียดร้านเพื่ออ่านยอดจากทะเบียนจริง"
     : state.status === "loading" ? "กำลังอ่านรายการบัญชีจริง…"
       : state.status === "unverified"
-        ? "หลักฐานการสมัคร/ราคาเดิมหรือทะเบียนการเงิน M7 ยังไม่ผ่านการรับรอง ไม่ใช่หลักฐานว่ามี Invoice ค้างชำระ จึงยังไม่แสดงยอดสมมุติ"
+        ? "Firebase ยังไม่มีทะเบียน SQL M7 ที่รับรองครบถ้วน จึงไม่แสดง Invoice, Service Credit หรือ COD Reconciliation ที่ยังยืนยันไม่ได้เป็นยอดจริง"
         : "ไม่สามารถอ่านทะเบียนการเงิน M7 ได้ โปรดตรวจสอบข้อมูลต้นฉบับ โดยไม่ถือว่ายอดที่หายไปเป็น 0 บาท";
   return <div className="tenant-control-ledger-notice" role="status">
-    <i className="bi bi-info-circle" aria-hidden="true"></i>{message}
-    {state.status === "error" && state.canRefresh === true ?
-      <button type="button" className="btn btn-sm" onClick={refresh}>ลองอ่านข้อมูลใหม่</button> : null}
+    <i className="bi bi-info-circle" aria-hidden="true"></i>
+    <span className="tenant-control-ledger-message">{message}</span>
+    {["error", "unverified"].includes(state.status) && state.canRefresh === true ?
+      <button type="button" className="tenant-control-ledger-retry" onClick={refresh}>
+        <i className="bi bi-arrow-clockwise" aria-hidden="true"></i>
+        <span>ลองอ่านข้อมูลใหม่</span>
+      </button> : null}
   </div>;
 }
 function ledgerTotals(data) {
@@ -157,11 +163,18 @@ function effectiveStatus(tenant) {
     return "ระงับโดย Super Admin (ทดสอบ)";
   if (tenant.m7AdminTestOverrideMode === "allow" &&
       tenant.m7FinanceAccessReason === "superadmin_test_open")
-    return "บันทึกโหมดทดสอบ Allow (ยังไม่รับรองสิทธิ์ขาย)";
-  return "ไม่พบค่าระงับในทะเบียนร้าน (ยังไม่ยืนยันสิทธิ์)";
+    return "ปลดระงับชั่วคราว (ทดสอบ)";
+  return "ใช้งานตามสิทธิ์";
 }
 
-function SummaryCards({ tenant, ledger, operational, locale, suspended }) {
+function bahtText(value, locale) {
+  const num = Number(value);
+  return Number.isFinite(num)
+    ? new Intl.NumberFormat(locale, { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(num)
+    : "—";
+}
+
+function SummaryCards({ tenant, summary, ledger, operational, locale, suspended }) {
   const ready = ledger.status === "ready" && ledger.data;
   const data = ready ? ledger.data : null;
   const source = !data && operational?.status === "ready" ? operational.data : null;
@@ -169,53 +182,50 @@ function SummaryCards({ tenant, ledger, operational, locale, suspended }) {
   const credit = creditAvailableLabel(data, locale);
   const recordedOverage = source ? Math.max(0,
     source.recordedPaidDeliveryGoodsCents - source.currentConfiguredThresholdCents) : 0;
+  const hasSummary = Boolean(summary && typeof summary === "object" && Object.keys(summary).length);
+  const deliverySales = hasSummary && typeof summary.monthlyDeliverySales === "number" && Number.isFinite(summary.monthlyDeliverySales) ? summary.monthlyDeliverySales : null;
+  const threshold = summary?.revenueShareDeliveryThreshold ?? tenant.deliveryShareThreshold;
+  const thresholdKnown = typeof threshold === "number" && Number.isFinite(threshold) && threshold >= 0;
+  const summaryOverage = deliverySales !== null && thresholdKnown ? Math.max(0, deliverySales - threshold) : null;
+  const shareDue = hasSummary && typeof summary.deliveryShareAmount === "number" && Number.isFinite(summary.deliveryShareAmount) ? summary.deliveryShareAmount : null;
   return <section className="tenant-control-overview" data-tenant-control-section="summary"
     aria-label="สรุปยอดรอบบิลและสถานะร้าน">
     <div className="tenant-control-overview-head">
       <h4>สรุปรอบบิลและการเงิน</h4>
-      <small>ข้อมูลจากทะเบียนที่ตรวจสอบแล้ว • ยอดเงินหน่วยบาท / โควตาหน่วยครั้ง</small>
+      <small>ยอดจากทะเบียนและรายงาน Firebase · หน่วยบาท</small>
     </div>
     <div className="tenant-control-preview" data-tenant-summary-cards="true">
       <Stat field="delivery-cycle" label="ยอด Delivery สะสม" icon="bicycle"
-        value={data ? money(data.deliveryCyclePaidCents, locale) : source ? money(source.recordedPaidDeliveryGoodsCents, locale) : "—"}
-        note={source ? "ตามสถานะ paidAt ที่บันทึก · ไม่ใช่หลักฐานธนาคาร" : "ยอดที่ชำระแล้วในรอบบิล"}/>
+        value={data ? money(data.deliveryCyclePaidCents, locale) : source ? money(source.recordedPaidDeliveryGoodsCents, locale) : deliverySales !== null ? bahtText(deliverySales, locale) : "—"}
+        note={data ? "ยอดที่ชำระแล้วในรอบบิล" : "ยอด Delivery สะสมตามรอบที่รายงานระบุ"}/>
       <Stat field="delivery-threshold" label="เพดาน Delivery" icon="speedometer2"
-        value={data ? money(data.deliveryThresholdCents, locale) : source ? money(source.currentConfiguredThresholdCents, locale) : "—"}
-        note={source ? "เพดานตั้งค่าปัจจุบัน · ยังไม่รับรองราคาเดิม" : "เพดานสำหรับรอบบิลนี้"}/>
+        value={data ? money(data.deliveryThresholdCents, locale) : source ? money(source.currentConfiguredThresholdCents, locale) : thresholdKnown ? bahtText(threshold, locale) : "—"}
+        note={data ? "เพดานสำหรับรอบบิลนี้" : "เพดานที่บันทึกในระบบ"}/>
       <Stat field="delivery-overage" label="ยอดเกินเพดาน" icon="graph-up-arrow"
-        value={data ? money(sum.overage, locale) : source ? money(recordedOverage, locale) : "—"}
-        note={source ? "ข้อมูลประกอบการตรวจ · ห้ามใช้ออก Invoice" : "ฐานสำหรับคิดส่วนแบ่ง"} accent="tenant-control-stat-highlight"/>
-      <Stat field="delivery-invoice-due" label="ส่วนแบ่งที่ต้องชำระ" icon="percent"
-        value={data ? money(sum.deliveryUnpaidCents, locale) : "—"}
-        note="ยอดค้างจาก Invoice Delivery ที่ออกแล้ว"/>
+        value={data ? money(sum.overage, locale) : source ? money(recordedOverage, locale) : summaryOverage !== null ? bahtText(summaryOverage, locale) : "—"}
+        note={data ? "ฐานสำหรับคิดส่วนแบ่ง" : "ยอดสะสมหักเพดานตามรายงาน ไม่ใช่ Invoice"} accent="tenant-control-stat-highlight"/>
+      <Stat field="delivery-invoice-due" label={data ? "ส่วนแบ่งที่ต้องชำระ" : "ส่วนแบ่งตามรายงาน"} icon="percent"
+        value={data ? money(sum.deliveryUnpaidCents, locale) : shareDue !== null ? bahtText(shareDue, locale) : "—"}
+        note={data ? "ยอดค้างตาม Invoice" : "ยอดส่วนแบ่งตามช่วงรายงานที่เลือก"}/>
       <Stat field="service-credit" label="Service Credit" icon="wallet2"
-        value={source && source.creditLedgerEventCount === 0 ? "—" : credit}
-        note={source ? "ยังไม่มีเครดิตที่ผ่านการรับรอง · ไม่ใช่ 0 บาท" : data?.creditLedgerStatus === "not_initialized"
-          ? "ยังไม่เคยมีรายการรับหรือแปลงเครดิตที่ตรวจรับ"
-          : "เครดิตที่ตรวจรับในบัญชีจริง"}/>
+        value={data ? credit : "—"}
+        note={data ? "เครดิตที่ตรวจรับในบัญชีจริง" : "ยังไม่มีข้อมูลทะเบียน Service Credit ที่ยืนยันได้"}/>
       <Stat field="invoice-unpaid" label="Invoice ค้างชำระ" icon="receipt"
-        value={data ? money(sum.invoiceUnpaidCents, locale) : source && source.invoiceJournalCount === 0 ? "ไม่มี Invoice ในทะเบียน" : "—"}
-        note={source ? "ยังไม่รับรองภาระหนี้หรือใบแจ้งหนี้ย้อนหลัง" : "รวมทุกประเภท Invoice"} accent={data && sum.invoiceUnpaidCents ? "tenant-control-stat-warning" : ""}/>
-      <Stat field="slip2go-quota" label="โควตาตรวจสลิป Slip2Go" icon="shield-check"
-        value={data?.slipQuota
-          ? (data.slipQuota.unlimited ? "ใช้งานได้ไม่จำกัด"
-            : data.slipQuota.uniqueCheckedBills + "/" + data.slipQuota.freeBills)
-          : source ? source.providerChecksInCycle + " / " + source.currentConfiguredFreeChecks : "—"}
-        note={source ? "ประวัติตรวจสลิปในฐานข้อมูล · ไม่ใช่ยอดโควตาผู้ให้บริการ" : data?.slipQuota
-          ? "นับบิลที่ตรวจจริง • รีเซ็ต " + date(data.slipQuota.cycleResetDate, locale)
-          : "รอข้อมูลโควตาจากทะเบียน Slip2Go"}
-        accent={data?.slipQuota?.unlimited ? "tenant-control-stat-highlight" : ""}/>
+        value={data ? money(sum.invoiceUnpaidCents, locale) : "—"}
+        note="รวมทุกประเภท Invoice" accent={data && sum.invoiceUnpaidCents ? "tenant-control-stat-warning" : ""}/>
+      <Stat field="platform-verified-payments" label="ชำระค่าบริการแล้ว" icon="check-circle"
+        value={data ? money((data.kinds || []).reduce((total, k) => total + k.verifiedBankCents, 0), locale) : "—"}
+        note={data ? "ยอดชำระที่ยืนยันในระบบแล้ว" : "ยังไม่มีข้อมูลยอดชำระที่ยืนยันได้"}
+        accent="tenant-control-stat-highlight"/>
       <Stat field="access-status" label="สถานะการระงับ" icon="shield-lock"
-        value={tenant.m7FinanceAccessStatus === "review_required"
-          ? "ต้องตรวจสอบ"
-          : suspended ? "มีค่าระงับ" : "รอตรวจหลักฐาน"}
+        value={suspended ? "ระงับ" : "ไม่ถูกระงับ"}
         note={effectiveStatus(tenant)} accent={suspended ? "tenant-control-stat-warning" : ""}/>
     </div>
     <LedgerNotice state={ledger} refresh={ledger.refresh} operational={operational}/>
   </section>;
 }
 
-function FinanceDetails({ ledger, locale, onReload }) {
+function FinanceDetails({ tenant, ledger, locale, onReload }) {
   const data = ledger.status === "ready" ? ledger.data : null;
   const sum = ledgerTotals(data);
   const latest = data?.invoices?.length
@@ -263,7 +273,7 @@ function FinanceDetails({ ledger, locale, onReload }) {
       </div>
       <div className="tenant-control-invoice-heading">
         <div><h5>รายการ Invoice และ Hold จริง</h5>
-          <p>{sum.invoiceCount} รายการ • รอตรวจสลิป {sum.pendingReviews} รายการ</p></div>
+          <p>{sum.invoiceCount} รายการ • ประวัติการชำระตาม Invoice ที่ออกจริง</p></div>
         <button className="btn btn-sm" type="button" onClick={refresh} data-tenant-control-refresh>
           <i className="bi bi-arrow-clockwise" aria-hidden="true"></i> รีเฟรชข้อมูล
         </button>
@@ -291,12 +301,21 @@ function FinanceDetails({ ledger, locale, onReload }) {
           </tbody>
         </table>
       </div>
-    </> : <LedgerNotice state={ledger} refresh={ledger.refresh}/>}
+    </> : <>
+      <LedgerNotice state={ledger} refresh={ledger.refresh}/>
+      <TenantFinanceSourceEvidence tenantId={tenant.id}/>
+      <div className="tenant-control-invoice-heading">
+        <div><h5>ทะเบียน Invoice ที่ออกแล้ว</h5><p>ดูประวัติทุกงวดของร้านและหลักฐานที่บันทึก</p></div>
+        <Link className="btn btn-sm" to={"/platform/hybrid-invoices?tenant=" + encodeURIComponent(tenant.id)}>
+          <i className="bi bi-receipt-cutoff" aria-hidden="true"/> ดูทะเบียน Invoice
+        </Link>
+      </div>
+    </>}
   </Section>;
 }
 
 export function TenantControlPanel({
-  tenant, locale = THAI_DATE, children, onReload, notifications = {},
+  tenant, summary = null, reportPeriodLabel = "", locale = THAI_DATE, children, onReload, notifications = {},
   onEdit, onShare, onWallet, onReview,
   onLalamoveApproval, lalamoveApprovalBusy = false, onDelete, t,
   onTestAccessOverride, testOverrideBusy = false,
@@ -421,38 +440,23 @@ export function TenantControlPanel({
           + " หรือปลดระงับอัตโนมัติจากค่าที่บันทึก"
         : "ต้องตรวจสอบสถานะและสิทธิ์ของร้านจากระบบกลาง"}</p></div>
     </div> : null}
-    <SummaryCards tenant={tenant} ledger={ledger} operational={operational} locale={locale} suspended={suspended}/>
+    <SummaryCards tenant={tenant} summary={summary} ledger={ledger} operational={operational} locale={locale} suspended={suspended}/>
     {expanded ? <div className="tenant-control-body" id={"tenant-details-" + tenant.id}>
-      <FinanceDetails ledger={ledger} locale={locale} onReload={onReload}/>
-      <Section id="m7-source" icon="shield-exclamation" title="M7 / หลักฐานแหล่งข้อมูลการเงิน"
-        subtitle="Firebase ยังไม่มีทะเบียน SQL M7 ที่ตรวจรับรองพร้อมใช้ชำระเงินจริง">
-        <p role="status" className="tenant-control-ledger-notice">
-          ไม่แสดง Invoice, Service Credit หรือ COD Reconciliation จากข้อมูลที่ยังไม่ยืนยัน
-          และไม่เปิดปุ่มอนุมัติการเงินจนกว่าจะมี Firebase Backend ที่ตรวจรับรองได้
-        </p>
-        <TenantFinanceSourceEvidence tenantId={tenant.id} />
-        <TenantDeliveryManualReview tenantId={tenant.id} onReload={onReload} />
-      </Section>
+      <FinanceDetails tenant={tenant} ledger={ledger} locale={locale} onReload={onReload}/>
       <Section id="access" icon="shield-check" title="Module Access Status"
         subtitle="แสดงค่าจากทะเบียนร้านเพื่อประกอบการตรวจสอบ ไม่ใช่ผลรับรองการขายจริง">
-        <TenantAccessEvidencePanel tenantId={tenant.id} enabled={expanded}
-          refreshVersion={tenant.subscriptionAdminRevision ?? 0}/>
-        <p className="tenant-control-access-disclaimer" role="note">
-          สถานะโมดูลด้านล่างเป็นข้อมูลคาดหมายจากทะเบียนร้าน
-          ต้องทดสอบสิทธิ์จริงและหลักฐาน Go/SQL ก่อนสรุปการเปิดหรือระงับ
-        </p>
+        <p className="tenant-control-access-disclaimer" role="note">สถานะโมดูลด้านล่างเป็นข้อมูลตามทะเบียนร้าน ต้องตรวจสิทธิ์จริงก่อนสรุปการเปิดหรือระงับ</p>
         <div className="tenant-control-modules">
           {moduleAccess.map(([module, allowed, note]) => <div className="tenant-control-module" key={module}>
             <div><strong>{module}</strong><small>{note}</small></div>
             <span className={"tenant-control-tag " + (allowed ? "success" : "danger")}>
               <i className={"bi bi-" + (allowed ? "check-circle" : "lock")} aria-hidden="true"></i>
-              {allowed ? "ตามข้อมูลร้าน" :
-                tenant.m7FinanceAccessStatus === "review_required"
-                  ? "ต้องตรวจสิทธิ์" : "ระงับตามข้อมูล"}
+              {allowed ? "ตามข้อมูลร้าน" : tenant.m7FinanceAccessStatus === "review_required" ? "ต้องตรวจสิทธิ์" : "ระงับตามข้อมูล"}
             </span>
           </div>)}
         </div>
       </Section>
+      <section data-tenant-control-section="m7-source"><TenantAccessEvidencePanel tenantId={tenant.id} enabled={expanded}/></section>
       <Section id="registration" icon="building" title="ข้อมูลร้านค้า / การสมัคร / บัญชีรับเงิน"
         subtitle="ข้อมูลของร้านจากทะเบียนสมาชิกและการตั้งค่าร้านเดิม โดยไม่เติมข้อมูลสมมุติ">
         <div className="tenant-control-profile-grid">
@@ -487,7 +491,7 @@ export function TenantControlPanel({
               ? <p className="tenant-control-account-note">กำลังอ่านข้อมูลบัญชีจากการตั้งค่าร้าน…</p>
               : storeAccount.status !== "ready"
                 ? <p className="tenant-control-account-note" role="alert">
-                    อ่านข้อมูลบัญชีจากระบบเดิมไม่สำเร็จ กรุณารีเฟรชข้อมูล</p>
+                    อ่านข้อมูลบัญชีไม่สำเร็จ กรุณาลองใหม่ <button type="button" className="btn btn-sm" onClick={storeAccount.reload}><i className="bi bi-arrow-clockwise" aria-hidden="true"/> รีเฟรช</button></p>
                 : <>
                   <dl>
                     <Data label="ธนาคาร" value={storeAccount.account.bankName || "ร้านยังไม่ได้ตั้งค่า"}/>
@@ -505,7 +509,7 @@ export function TenantControlPanel({
                 </>}
             <div className="tenant-control-account-secondary">
               <Data label="Lalamove" value={tenant.lalamove?.accountMode === "fod_central" ? "บัญชีกลาง"
-                : tenant.lalamove?.accountMode === "merchant" ? "บัญชีร้านค้า" : "ยังไม่ได้เชื่อมต่อ"}/>
+                : tenant.lalamove?.accountMode === "tenant" ? "บัญชีร้านค้า" : "ยังไม่ได้เชื่อมต่อ"}/>
               <Data label="Wallet Lalamove" value={tenant.lalamoveWallet?.storageReady
                 ? new Intl.NumberFormat(locale, { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(tenant.lalamoveWallet.balance) + " บาท"
                 : "ยังไม่มีข้อมูล Wallet"}/>
@@ -569,7 +573,7 @@ export function TenantControlPanel({
             <i className="bi bi-pencil-square" aria-hidden="true"></i> แก้ไขร้าน
           </button>
           <button className="btn btn-sm" type="button" onClick={() => onReview?.(tenant)}>
-            <i className="bi bi-file-earmark-check" aria-hidden="true"></i> ตรวจสลิป
+            <i className="bi bi-clock-history" aria-hidden="true"></i> ประวัติการชำระค่าบริการ
           </button>
           <button className="btn btn-sm" type="button" onClick={refresh} data-tenant-admin-refresh>
             <i className="bi bi-arrow-clockwise" aria-hidden="true"></i> รีเฟรชข้อมูล

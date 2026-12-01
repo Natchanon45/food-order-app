@@ -190,7 +190,7 @@ exports.getPlatformTenantSavedPaymentAccount = onCall(
  * This response is NEVER a M7 finance certification or a payment action.
  */
 exports.getPlatformTenantHybridInvoiceEvidence = onCall(
-  { region: "asia-southeast1", timeoutSeconds: 25 }, async request => {
+  { region: "asia-southeast1", timeoutSeconds: 25, memory: "256MiB", cpu: "gcf_gen1", concurrency: 1, maxInstances: 3 }, async request => {
     await assertSuperAdmin(request.auth);
     const tenantId = String(request.data?.tenantId || "").trim();
     if (!/^[A-Za-z0-9_-]{1,128}$/.test(tenantId))

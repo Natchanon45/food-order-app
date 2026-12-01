@@ -49,7 +49,10 @@ export function HybridBillingReviewPage() {
   const [tenants, setTenants] = useState([]);
   const [tenantCursor, setTenantCursor] = useState(null);
   const [moreTenants, setMoreTenants] = useState(false);
-  const [selectedId, setSelectedId] = useState("");
+  const [selectedId, setSelectedId] = useState(() => {
+    const id = new URLSearchParams(window.location.search).get("tenant") || "";
+    return /^[A-Za-z0-9_-]{3,160}$/.test(id) ? id : "";
+  });
   const [invoices, setInvoices] = useState([]);
   const [attempts, setAttempts] = useState([]);
   const [reviewEvents, setReviewEvents] = useState([]);
@@ -73,6 +76,7 @@ export function HybridBillingReviewPage() {
   const [error, setError] = useState("");
   const [revision, setRevision] = useState(0);
   const [loadedDetailScope, setLoadedDetailScope] = useState("");
+  const [detailFailures, setDetailFailures] = useState([]);
   const [pageBusyScope, setPageBusyScope] = useState("");
   const detailScope = selectedId + ":" + revision;
   const detailScopeRef = useRef(detailScope);
@@ -80,7 +84,8 @@ export function HybridBillingReviewPage() {
   detailScopeRef.current = detailScope;
   // Never display a prior tenant or refresh generation's finance records.
   const detailsReady = Boolean(selectedId) && loadedDetailScope === detailScope;
-  const visibleInvoices = detailsReady ? invoices : [];
+  const detailReady = kind => detailsReady && !detailFailures.includes(kind);
+  const visibleInvoices = detailReady("invoices") ? invoices : [];
   const visibleAttempts = detailsReady ? attempts : [];
   const visibleReviewEvents = detailsReady ? reviewEvents : [];
   const visibleAdjustments = detailsReady ? adjustments : [];
@@ -146,34 +151,36 @@ export function HybridBillingReviewPage() {
     setAdjustments([]);
     setAdjustmentEvents([]);
     setRefundCandidates([]);
-    Promise.all([
+    Promise.allSettled([
       listPlatformIssuedHybridInvoices(selectedId),
       listHybridPaymentAttempts(selectedId),
       listHybridPaymentReviewEvents(selectedId),
       listHybridAdjustments(selectedId),
       listHybridAdjustmentReviewEvents(selectedId),
       listHybridRefundCandidates(selectedId),
-    ]).then(([invoicePage, attemptPage, eventPage,
-      adjustmentPage, adjustmentEventPage, refundCandidatePage]) => {
+    ]).then(results => {
         if (cancelled) return;
-        setInvoices(invoicePage.items);
-        setAttempts(attemptPage.items);
-        setReviewEvents(eventPage.items);
-        setEventCursor(eventPage.cursor);
-        setMoreEvents(eventPage.hasMore);
-        setAdjustments(adjustmentPage.items);
-        setAdjustmentCursor(adjustmentPage.cursor);
-        setMoreAdjustments(adjustmentPage.hasMore);
-        setAdjustmentEvents(adjustmentEventPage.items);
-        setAdjustmentEventCursor(adjustmentEventPage.cursor);
-        setMoreAdjustmentEvents(adjustmentEventPage.hasMore);
-        setRefundCandidates(refundCandidatePage.items);
-        setRefundCandidateCursor(refundCandidatePage.cursor);
-        setMoreRefundCandidates(refundCandidatePage.hasMore);
-        setInvoiceCursor(invoicePage.cursor);
-        setAttemptCursor(attemptPage.cursor);
-        setMoreInvoices(invoicePage.hasMore);
-        setMoreAttempts(attemptPage.hasMore);
+        const groups = [
+          ["invoices", setInvoices, setInvoiceCursor, setMoreInvoices],
+          ["attempts", setAttempts, setAttemptCursor, setMoreAttempts],
+          ["events", setReviewEvents, setEventCursor, setMoreEvents],
+          ["adjustments", setAdjustments, setAdjustmentCursor, setMoreAdjustments],
+          ["adjustment-events", setAdjustmentEvents, setAdjustmentEventCursor, setMoreAdjustmentEvents],
+          ["refund-candidates", setRefundCandidates, setRefundCandidateCursor, setMoreRefundCandidates],
+        ];
+        const failed = [];
+        groups.forEach(([kind, setRows, setCursor, setMore], index) => {
+          const result = results[index];
+          if (result.status === "fulfilled" && Array.isArray(result.value?.items)) {
+            setRows(result.value.items);
+            setCursor(result.value.cursor);
+            setMore(result.value.hasMore);
+          } else {
+            failed.push(kind);
+            setRows([]); setCursor(null); setMore(false);
+          }
+        });
+        setDetailFailures(failed);
         setLoadedDetailScope(detailScope);
       })
       .catch(err => { if (!cancelled) setError(err.message || "BILLING_LIST_FAILED"); })
@@ -182,7 +189,7 @@ export function HybridBillingReviewPage() {
   }, [selectedId, auth.profile?.role, revision]);
 
   function loadMoreDetails(kind, cursor, getPage, setRows, setCursor, setMore) {
-    if (!detailsReady || !cursor || loadingDetails
+    if (!detailReady(kind) || !cursor || loadingDetails
       || pageBusyScope || pageInFlightRef.current) return;
     const expectedScope = detailScope;
     const requestScope = expectedScope + ":" + kind;
@@ -248,6 +255,7 @@ export function HybridBillingReviewPage() {
           <select id="hybridReviewTenant" value={selectedId}
             onChange={event => setSelectedId(event.target.value)}>
             <option value="">{label("เลือกร้านค้า", "Select store", thai)}</option>
+            {selectedId && !selected ? <option value={selectedId}>{selectedId}</option> : null}
             {tenants.map(store => (
               <option key={store.id} value={store.id}>
                 {store.name || store.shopName || store.businessName || store.slug || store.id}
@@ -270,17 +278,17 @@ export function HybridBillingReviewPage() {
         {selectedId && loadingDetails && !detailsReady ? (
           <p role="status" className="card hybrid-report-status">{label("กำลังโหลดรายการ…","Loading records…",thai)}</p>
         ):null}
-        {selectedId && selected && detailsReady ? (
+        {selectedId && detailsReady ? (
           <section className="hybrid-report-metrics" aria-label={title}>
             {[
               [label("ร้านค้า", "Store", thai),
-                selected.name || selected.shopName || selected.slug || selectedId],
-              [label("จำนวนบิลที่โหลด", "Invoices loaded", thai), visibleInvoices.length],
-              [label("สลิปรอตรวจที่โหลด", "Pending slips loaded", thai), unreviewed],
+                selected?.name || selected?.shopName || selected?.slug || selectedId],
+              [label("จำนวนบิลที่โหลด", "Invoices loaded", thai), detailReady("invoices") ? visibleInvoices.length : "—"],
+              [label("สลิปรอตรวจที่โหลด", "Pending slips loaded", thai), detailReady("attempts") ? unreviewed : "—"],
               [label("ยอดบันทึก Paid ใน Firebase (รอเทียบ Source)",
           "Firebase recorded Paid (Source unverified)", thai),
-                money(visibleInvoices.filter(row => row.paymentStatus === "recorded_paid")
-                  .reduce((sum, row) => sum + Number(row.amount || 0), 0), intlLocale)],
+                detailReady("invoices") ? money(visibleInvoices.filter(row => row.paymentStatus === "recorded_paid")
+                  .reduce((sum, row) => sum + Number(row.amount || 0), 0), intlLocale) : "—"],
             ].map(([key, value]) => (
               <div key={key} className="card hybrid-report-metric">
                 <small>{key}</small><strong>{value}</strong>
@@ -290,6 +298,10 @@ export function HybridBillingReviewPage() {
         ) : null}
         {selectedId && detailsReady ? (
           <>
+            {detailFailures.length ? <p role="alert" className="card hybrid-report-status error">
+              {label("โหลดข้อมูลบางส่วนไม่สำเร็จ กรุณารีเฟรช รายการที่โหลดสำเร็จยังแสดงอยู่", "Some records could not be loaded. Refresh to retry; successful sections remain visible.", thai)}
+            </p> : null}
+            {detailReady("invoices") ? (
             <section className="card hybrid-report-details">
               <h2>{label("รายการบิลที่ออกแล้ว", "Issued invoices", thai)}</h2>
               <div className="hybrid-report-table-scroll">
@@ -318,6 +330,8 @@ export function HybridBillingReviewPage() {
                 {label("โหลดบิลเพิ่มเติม", "Load more invoices", thai)}
               </button> : null}
             </section>
+            ) : null}
+            {detailReady("attempts") ? (
             <section className="card hybrid-report-details">
               <h2>{label("รายการสลิปและผลตรวจสอบ", "Slip submission and review history", thai)}</h2>
               <div className="hybrid-report-table-scroll">
@@ -359,6 +373,8 @@ export function HybridBillingReviewPage() {
                   "Review controls remain locked until callable UAT and explicit financial release approval.", thai)}
               </p>
             </section>
+            ) : null}
+            {detailReady("events") ? (
             <section className="card hybrid-report-details hybrid-review-audit" aria-label={
               label("ประวัติการตรวจสอบการเงิน", "Finance review audit trail", thai)
             }>
@@ -405,7 +421,9 @@ export function HybridBillingReviewPage() {
                 {label("โหลดประวัติเพิ่มเติม", "Load more audit events", thai)}
               </button> : null}
             </section>
+            ) : null}
 
+            {detailReady("adjustments") ? (
             <section className="card hybrid-report-details hybrid-review-audit hybrid-adjustment-history" aria-label={
               label("คำขอปรับยอดการเงิน", "Financial adjustment proposals", thai)
             }>
@@ -461,6 +479,8 @@ export function HybridBillingReviewPage() {
                 {label("โหลดคำขอเพิ่มเติม", "Load more proposals", thai)}
               </button> : null}
             </section>
+            ) : null}
+            {detailReady("adjustment-events") ? (
             <section className="card hybrid-report-details hybrid-review-audit hybrid-adjustment-history" aria-label={
               label("ประวัติการอนุมัติปรับยอด", "Adjustment review history", thai)
             }>
@@ -507,7 +527,9 @@ export function HybridBillingReviewPage() {
                 {label("โหลดประวัติเพิ่มเติม", "Load more decisions", thai)}
               </button> : null}
             </section>
+            ) : null}
 
+            {detailReady("refund-candidates") ? (
             <section className="card hybrid-report-details hybrid-review-audit hybrid-refund-candidate-history"
               aria-label={label("หลักฐานคืนเงินที่รอตรวจธนาคาร", "Unverified refund evidence", thai)}>
               <h2>{label("หลักฐานคืนเงินที่รอตรวจธนาคาร", "Unverified refund evidence", thai)}</h2>
@@ -554,6 +576,7 @@ export function HybridBillingReviewPage() {
                 {label("โหลดหลักฐานเพิ่มเติม", "Load more evidence candidates", thai)}
               </button> : null}
             </section>
+            ) : null}
           </>
         ) : null}
       </main>

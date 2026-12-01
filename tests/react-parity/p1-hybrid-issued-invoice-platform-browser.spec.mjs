@@ -28,7 +28,7 @@ test("Platform Hybrid review uses same server-paid proof as merchant, ignores un
      submittedAt:new Date("2026-11-20T10:00:00Z"),
    }],cursor:null,hasMore:false});
    export const listHybridPaymentReviewEvents=async()=>empty();
-   export const listHybridAdjustments=async()=>empty();
+   export const listHybridAdjustments=async()=>{if(new URLSearchParams(location.search).has("failAdjustments"))throw Error("FIXTURE_ADJUSTMENTS_UNAVAILABLE");return empty();};
    export const listHybridAdjustmentReviewEvents=async()=>empty();
    export const listHybridRefundCandidates=async()=>empty();`);
   await writeFile(resolve(dir,"functions.js"),`
@@ -111,6 +111,20 @@ test("Platform Hybrid review uses same server-paid proof as merchant, ignores un
      "overflow "+width);
    }finally{await page.close();}
   }
+  // A direct link from a shop card must preselect the correct shop even
+  // when one independent ledger query fails. Never render a failed query as empty.
+  const linked=await browser.newPage({viewport:{width:390,height:920}});
+  try{
+   await linked.route("**/*",r=>new URL(r.request().url()).hostname==="127.0.0.1"?r.continue():r.abort());
+   await linked.goto(url+"?tenant="+tenantId+"&failAdjustments=1");
+   await linked.getByText("โหลดข้อมูลบางส่วนไม่สำเร็จ",{exact:false}).waitFor();
+   assert.equal(await linked.locator("#hybridReviewTenant").inputValue(),tenantId);
+   await linked.getByText("บันทึก Paid ใน Firebase (รอเทียบ Source)",{exact:true}).first().waitFor();
+   assert.equal(await linked.getByRole("heading",{name:"คำขอปรับยอดการเงิน",exact:true}).count(),0);
+   await linked.getByRole("button",{name:"โหลดบิลเพิ่มเติม"}).click();
+   await linked.getByText("ออกบิลแล้ว",{exact:true}).first().waitFor();
+   assert.ok(await linked.evaluate(()=>document.documentElement.scrollWidth)<=392);
+  }finally{await linked.close();}
  }finally{await browser?.close();await vite?.close();await rm(dir,{recursive:true,force:true});}
 });
 test("Superadmin invoice reads no longer use raw Firestore invoice collection for paid totals",async()=>{

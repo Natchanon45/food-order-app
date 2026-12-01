@@ -1,0 +1,52 @@
+/*
+ * Stable Vite entry loads receipt-printing CSS even on the Settings screen.
+ * SOURCE uses "receipt" as the icon's color modifier; global .receipt from
+ * app.css applies a receipt paper's 80mm min-height and padding to this icon.
+ * Isolate only this Settings heading icon, without changing pinned JSX/CSS
+ * or disabling receipt print styles for real receipt documents.
+ */
+body.pos-settings-page[data-module="retail-pos-settings"]
+  .settings-section-heading > .settings-section-icon.receipt {
+  min-height: 0;
+  padding: 0;
+  margin: 0;
+  box-shadow: none;
+}
+
+/*
+ * The independently pinned retail-sales.css uses ".receipt, .receipt *"
+ * with color:#000 on descendants. The SOURCE receipt icon is an <i> child,
+ * so that explicit child color beats its orange inherited heading color.
+ * Restore inheritance on this Settings icon only. Printed receipts remain
+ * governed by the untouched SOURCE receipt styles.
+ */
+body.pos-settings-page[data-module="retail-pos-settings"]
+  .settings-section-heading > .settings-section-icon.receipt > i.bi {
+  color: inherit;
+}
+
+/* Theme radios are native 18px controls. Shared form input decoration was
+ * painting a tall oval background around each circle on /pos/settings. */
+body.pos-settings-page[data-module="retail-pos-settings"]
+  .pos-theme-choice > input[type="radio"] {
+  -webkit-appearance: radio !important;
+  appearance: auto !important;
+  width: 18px !important;
+  height: 18px !important;
+  min-width: 0 !important;
+  min-height: 0 !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  border: 0 !important;
+  border-radius: 50% !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  outline: none;
+  opacity: 1;
+  accent-color: #159447;
+}
+body.pos-settings-page[data-module="retail-pos-settings"]
+  .pos-theme-choice > input[type="radio"]:focus-visible {
+  outline: 2px solid #159447;
+  outline-offset: 3px;
+}

@@ -23,7 +23,7 @@ test("Delivery Success uses newest Source top-action/green-card layout, Firebase
    new Intl.NumberFormat("th-TH",opts).format(n)});`);
   await writeFile(resolve(dir,"hook.js"),`import{useEffect}from"react";
    export const useParityPage=({bodyClass})=>{useEffect(()=>{document.body.className=bodyClass},[bodyClass]);return true;};`);
-  await writeFile(resolve(dir,"components.jsx"),`import React from"react";
+  await writeFile(resolve(dir,"components.jsx"),`import React,{useEffect} from"react";
    export const PageReadyOverlay=()=> <div role="status">loading</div>;
    export const PublicStorefrontHeader=({title,action})=>
     <header className="app-header">
@@ -32,9 +32,11 @@ test("Delivery Success uses newest Source top-action/green-card layout, Firebase
     </header>;
    export const PublicStorefrontFooter=()=> <footer>Footer</footer>;
    export const showStorefrontToast=()=>{};
-   export const CompanionConfirmedQr=()=> <section data-firebase-confirmed-qr>
-    QR PromptPay จาก Firebase · สถานะจากเซิร์ฟเวอร์
-   </section>;
+   export const CompanionConfirmedQr=({order,orderId,onReviewStateChange})=>{
+    const expired=order.paymentQrExpiresAtUTC==="fixture-expired";
+    useEffect(()=>{onReviewStateChange?.({orderId,visible:expired});},[expired,orderId,onReviewStateChange]);
+    return expired?<section id="customerOriginalSlipUpload">แนบสลิปการชำระเงิน</section>:<section data-firebase-confirmed-qr>QR PromptPay จาก Firebase · สถานะจากเซิร์ฟเวอร์</section>;
+   };
    export const DeliveryPaymentCorrection=()=> <section data-firebase-original-slip-correction>
      การส่งสลิปแก้ไขต้องได้รับสิทธิ์จาก Firebase Server ก่อน
    </section>;`);
@@ -149,6 +151,45 @@ test("Delivery Success uses newest Source top-action/green-card layout, Firebase
     assert.equal(await toolbar.count(),0);
     assert.equal(await page.locator("#customerReceipt").count(),0);
 
+    await page.evaluate(()=>window.__emit({
+      paymentStatus:"pending_verification",paymentQrMode:"confirmed_order_5m",
+      paymentQrExpiresAtUTC:"fixture-expired",status:"pending"}));
+    await page.locator("#customerOriginalSlipUpload").waitFor();
+    await toolbar.waitFor();
+    await page.locator("#customerReceipt").waitFor();
+    assert.equal(await green.count(),0);
+    assert.equal(await page.locator("[data-firebase-confirmed-qr]").count(),0);
+    assert.equal(await page.locator("#receiptNumber").innerText(),"B261123-00045");
+    assert.ok(await page.evaluate(()=>{
+      const a=document.querySelector(".receipt-toolbar").getBoundingClientRect();
+      const b=document.querySelector("#customerOriginalSlipUpload").getBoundingClientRect();
+      const c=document.querySelector("#customerReceipt").getBoundingClientRect();
+      return a.top<b.top&&b.top<c.top;
+    }));
+
+    // Fixture snapshot only: a cancelled order is not a payment or refund receipt.
+    await page.evaluate(()=>window.__emit({
+      paymentStatus:"pending_verification",paymentQrMode:"confirmed_order_5m",
+      status:"cancelled",financialReviewRequired:true,cancellationSource:"cashier",
+      slipCheckStatus:"cashier_rejected"}));
+    const cancelled=page.locator("[data-cashier-rejected-payment]");
+    await cancelled.getByRole("heading",{name:"คำสั่งซื้อถูกยกเลิก"}).waitFor();
+    assert.equal(await cancelled.getByText("ร้านค้าไม่อนุมัติการชำระเงินของรายการนี้").count(),1);
+    assert.match(await cancelled.innerText(),/ระบบยังไม่ได้ยืนยันการคืนเงิน/);
+    for(const selector of ["[data-firebase-confirmed-qr]","[data-firebase-original-slip-correction]",
+      "#customerPaymentReviewNotice","#customerReceipt","#customerQROrderReceived",
+      ".receipt-toolbar.delivery-receipt-actions"]){
+      assert.equal(await page.locator(selector).count(),0,selector);
+    }
+    assert.equal(await page.locator("#orderAgainLink").count(),1);
+    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2));
+    // Generic cancellation must not falsely attribute the reason to a cashier.
+    await page.evaluate(()=>window.__emit({
+      status:"cancelled",financialReviewRequired:true,paymentStatus:"pending_verification",
+      paymentQrMode:"confirmed_order_5m",cancellationSource:"kitchen"}));
+    await cancelled.getByRole("heading",{name:"คำสั่งซื้อถูกยกเลิก"}).waitFor();
+    await cancelled.getByText("ร้านค้าไม่อนุมัติการชำระเงินของรายการนี้").waitFor({state:"detached"});
+
     // Stripe pending/failed uses amber/red separate card, not green Paid.
     await page.evaluate(()=>window.__emit({
       paymentMethod:"stripe_connect",paymentStatus:"unpaid",status:"pending",
@@ -186,7 +227,7 @@ test("Delivery Success uses newest Source top-action/green-card layout, Firebase
 test("Firebase success page retains existing server-backed QR/receipt behavior and the new Source-only visual controls", async()=>{
  const jsx=await readFile("react-app/src/pages/DeliverySuccessPage.jsx","utf8");
  const css=await readFile("public/react/parity/css/delivery-success-customer-actions.css","utf8");
- assert.match(jsx,/CompanionConfirmedQr tenant=\{tenant\} order=\{order\}/);
+ assert.match(jsx,/<CompanionConfirmedQr[^>]*tenant=\{tenant\} order=\{order\}/);
  assert.match(jsx,/watchPublicOrder\(nextTenant, orderId/);
  assert.match(jsx,/deliveryReceiptPaymentLabel\(order, t\)/);
  assert.match(jsx,/deliveryReceiptItemLabel\(item\)/);

@@ -1,3 +1,4 @@
+import "@/ui/react-port-home.css";
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { doc, getDoc, onSnapshot } from "firebase/firestore";

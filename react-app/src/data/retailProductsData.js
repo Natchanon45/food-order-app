@@ -5,6 +5,7 @@ import {
 } from "firebase/firestore";
 import { deleteObject, getDownloadURL, ref as storageRef, uploadBytes } from "firebase/storage";
 import { auth, db, storage } from "@/firebase/client";
+import { categoryMetadata } from "./retailCategoryMetadata.mjs";
 
 const PRODUCT_CODE_PATTERN = /^P\d{9}$/;
 const tenantCollection = (tenantId, name) => collection(db, "tenants", tenantId, name);
@@ -224,6 +225,7 @@ export async function saveRetailCategory(tenantId, category = {}, sourceCategory
     .filter(value => nameKey(value) !== nameKey(name))
     .slice(0, 20);
 
+  const metadata = categoryMetadata(category, existing || {}, categories.length * 10);
   const now = Date.now();
   const payload = {
     ...(existing || {}),
@@ -233,8 +235,7 @@ export async function saveRetailCategory(tenantId, category = {}, sourceCategory
     shopId: id,
     name,
     aliases,
-    active: category.active !== false,
-    sortOrder: Number(category.sortOrder ?? existing?.sortOrder ?? categories.length * 10),
+    ...metadata,
     updatedBy: auth.currentUser.uid,
     updatedAt: now,
     updatedAtServer: serverTimestamp(),
@@ -246,7 +247,7 @@ export async function saveRetailCategory(tenantId, category = {}, sourceCategory
   }
   await setDoc(tenantDoc(id, "categories", categoryId), payload, { merge: true });
 
-  if (source) {
+  if (source && (sourceIsDerived || cleanName(source.name) !== name || (existing && cleanName(existing.name) !== name))) {
     const sourceNames = [source.name, ...(source.aliases || [])].map(cleanName).filter(Boolean);
     const sourceKeys = new Set(sourceNames.map(nameKey).filter(Boolean));
     const affected = products.filter(product => {

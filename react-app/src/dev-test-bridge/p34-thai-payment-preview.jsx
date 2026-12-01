@@ -10,7 +10,7 @@ function App(){
   {cases.map(([id,amount],i)=><div data-case={i} key={id}>
    <ThaiPaymentQR payload={generatePromptPayPayload(id,amount)}
     imageId={"p34-thai-"+i} amount={amount.toFixed(2)+" บาท"}
-    recipient={"ทดสอบ ร้าน "+(i+1)} /></div>)}
+    recipient={i===0?"ทดสอบ ร้าน 1":"ชื่อผู้รับเงินสำหรับทดสอบความยาว ".repeat(8)} /></div>)}
   <button id="detect" type="button" onClick={()=>setObserved(true)}>Detected</button>
   <div data-observation={masked?"masked":"active"}>
    <ThaiPaymentQR payload={generatePromptPayPayload(cases[0][0],cases[0][1])}

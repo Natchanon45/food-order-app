@@ -1,0 +1,199 @@
+/* SOURCE cashier workspace JSX over the existing checked-in Laravel CSS.
+ * Financial/provider mutations intentionally remain on canonical Cashier.
+ */
+
+/* Pinned SOURCE cashier is 1180px, despite shared .container 1120px. */
+.container.cashier-shell {width:min(1180px,100%);max-width:100%;margin-inline:auto;}
+
+
+/* SOURCE runs Kitchen and Cashier styles on separate page loads.
+   The shared Laravel Vite entry bundles both at once. Neutralize ONLY
+   the Kitchen editor row padding outside Kitchen, restoring SOURCE app.css
+   .order-items li padding without changing the SOURCE Kitchen stylesheet. */
+body.cashier-page .order-items > li { padding-right: 0; }
+
+/* Theme's generic green .badge must not erase an unpaid/abnormal payment's
+   existing warning semantic. Cashier only; completed/paid badges stay green. */
+body.order-delivery-workspace.cashier-page .badge.warning {
+  background: #fff0d7;
+  color: #935900;
+  border-color: #f3d188;
+}
+
+/* Keep cashier bank-transfer decisions in their own full-width card, not in
+   the compact print/view/cancel icon toolbar. This also prevents the source
+   40px mobile .order-actions rule from stacking Thai button text vertically. */
+body.cashier-page .order-card > .cashier-bank-review-card {
+  box-sizing: border-box;
+  display: block;
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  margin: 14px 0 6px;
+  padding: 14px;
+  border-radius: 15px;
+  border: 1px solid #f0dcb6;
+  background: linear-gradient(155deg,#fffaf0 0%,#fff6e7 100%);
+  box-shadow: 0 5px 16px rgba(104,76,26,.055);
+  color: #50391a;
+  container-name: cashier-bank-review;
+  container-type: inline-size;
+}
+body.cashier-page .order-card > .cashier-bank-alert-reconciliation {
+  border-color: #c4dfe9;
+  background: linear-gradient(155deg,#f3fbff,#eaf7fc);
+  color: #164257;
+}
+body.cashier-page .cashier-bank-review-title {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  min-width: 0;
+  font-size: 14px;
+  font-weight: 800;
+  line-height: 1.5;
+}
+body.cashier-page .cashier-bank-review-title > .bi {
+  flex: 0 0 auto;
+  font-size: 16px;
+  line-height: 1.5;
+}
+body.cashier-page .cashier-bank-review-card > p {
+  margin: 8px 0 13px;
+  color: inherit;
+  font-size: 12.5px;
+  line-height: 1.7;
+  overflow-wrap: break-word;
+}
+body.cashier-page .cashier-bank-review-actions {
+  display: grid;
+  width: 100%;
+  min-width: 0;
+  grid-template-columns: minmax(0,1fr);
+  gap: 9px;
+}
+body.cashier-page .cashier-bank-review-actions > .btn {
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  width: 100%;
+  min-width: 0;
+  min-height: 43px;
+  margin: 0;
+  padding: 10px 9px;
+  border-radius: 11px;
+  font-size: 12.5px;
+  font-weight: 750;
+  line-height: 1.25;
+  white-space: nowrap;
+  text-align: center;
+}
+body.cashier-page .cashier-bank-review-actions > .btn .app-icon {
+  flex: 0 0 auto;
+  display: inline-grid;
+  place-items: center;
+  margin: 0;
+  font-size: 15px;
+}
+body.cashier-page .cashier-bank-review-actions > .btn > span {
+  display: inline;
+  position: static;
+  width: auto;
+  height: auto;
+  margin: 0;
+  padding: 0;
+  overflow: visible;
+  clip: auto;
+  clip-path: none;
+  white-space: nowrap;
+}
+@container cashier-bank-review (min-width: 440px) {
+  body.cashier-page .cashier-bank-review-actions {
+    grid-template-columns: repeat(2,minmax(0,1fr));
+  }
+}
+@container cashier-bank-review (max-width: 290px) {
+  body.cashier-page .cashier-bank-review-actions > .btn {
+    gap: 5px;
+    padding: 9px 5px;
+    font-size: 11px;
+  }
+}
+body.cashier-page .cashier-delivery-fee-summary {
+  min-width: 0;
+}
+body.cashier-page .cashier-delivery-fee-summary .receipt-row {
+  display: grid;
+  grid-template-columns: minmax(0,1fr) max-content;
+  align-items: baseline;
+  gap: 6px;
+  min-width: 0;
+}
+body.cashier-page .cashier-delivery-fee-summary .receipt-row > span {
+  min-width: 0;
+  line-height: 1.45;
+}
+body.cashier-page .cashier-delivery-fee-summary .receipt-row > strong {
+  min-width: 0;
+  white-space: nowrap;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+body.cashier-page .cashier-delivery-fee-summary #cashierDeliveryPromotionDiscount {
+  color: #13713f;
+  font-weight: 700;
+}
+@media (max-width: 600px) {
+  body.cashier-page .order-card > .cashier-bank-review-card {
+    padding: 11px;
+    border-radius: 13px;
+  }
+  body.cashier-page .cashier-bank-review-title {font-size: 13px;}
+  body.cashier-page .cashier-bank-review-card > p {font-size: 12px;}
+}
+
+/* On small phones a queue badge plus payment badge cannot share the same
+   line with the recipient name. Keep each complete label readable. */
+@media (max-width: 600px) {
+  body.cashier-page .cashier-delivery-order-card > .order-head:first-child {
+    display: grid;
+    grid-template-columns: minmax(0,1fr);
+    gap: 8px;
+  }
+  body.cashier-page .cashier-delivery-order-card > .order-head:first-child > .badge {
+    justify-self: start;
+    max-width: 100%;
+    white-space: normal;
+  }
+  body.cashier-page .cashier-delivery-order-card > .order-head:first-child .order-heading-with-queue {
+    min-width: 0;
+    flex-wrap: wrap;
+  }
+  body.cashier-page .cashier-delivery-order-card > .order-head:first-child .order-heading-with-queue > div {
+    flex: 1 1 140px;
+    min-width: 0;
+  }
+}
+@media (max-width: 360px) {
+  body.cashier-page .cashier-delivery-order-card > .order-head:first-child .order-heading-with-queue {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+  body.cashier-page .cashier-delivery-order-card > .order-head:first-child .order-heading-with-queue > div {
+    flex: 0 1 auto;
+    width: 100%;
+  }
+}
+
+/* Warning badge uses the shared vector icon font, not Unicode emoji. */
+body.cashier-page .cashier-delivery-order-card > p > .badge.warning .app-icon {
+  display: inline-block;
+  width: 1em;
+  height: 1em;
+  font-size: .94em;
+  line-height: 1;
+  margin-right: 5px;
+  vertical-align: -.07em;
+}

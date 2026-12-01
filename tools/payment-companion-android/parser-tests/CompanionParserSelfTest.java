@@ -223,8 +223,14 @@ public final class CompanionParserSelfTest {
        CompanionLineRecovery.eligible("line-group","different",CompanionParser.LINE_PACKAGE,false,now,now)||
        CompanionLineRecovery.eligible("line-group","line-group",CompanionParser.LINE_PACKAGE,true,now,now)||
        CompanionLineRecovery.eligible("line-group","line-group","other.app",false,now,now)||
-       CompanionLineRecovery.eligible("line-group","line-group",CompanionParser.LINE_PACKAGE,false,now,now-61000))
+       CompanionLineRecovery.eligible("line-group","line-group",CompanionParser.LINE_PACKAGE,false,now,now-901000L))
         throw new AssertionError("group recovery privacy/freshness guard failed");
+    if(!CompanionParser.lineTitleMatches("scb","SCB Connect (4)")||
+       !CompanionParser.lineTitleMatches("scb","SCB Connect [4]")||
+       !CompanionParser.lineTitleMatches("scb","[4] SCB Connect")||
+       !CompanionParser.lineTitleMatches("scb","SCB Connect: รายการเงินเข้า")||
+       !"SCB Connect".equals(CompanionParser.matchingLineSender("scb","SCB Connect (4)")))
+        throw new AssertionError("LINE unread count badge or colon prefix matching failed");
     System.out.println("SCB 499 format + recent exact-group child recovery PASS");
     System.out.println("SCB parser + selected bank packages + partial groups + ambiguous amounts PASS");
   }

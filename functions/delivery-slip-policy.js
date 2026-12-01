@@ -32,7 +32,8 @@ function proofBoundToOrder(order = {}, proof = {}) {
 }
 
 function proofValidForOrder(order = {}, proof = {}, now = Date.now()) {
-  if (order.paymentStatus !== "pending_verification"
+  if (["cancelled", "canceled"].includes(String(order.status || "").toLowerCase())
+    || order.paymentStatus !== "pending_verification"
     || proof.status !== "matched" || proof.provider !== "slip2go"
     || !proof.transRef || !proofBoundToOrder(order, proof)) return false;
   const checkedAt = proof.checkedAt?.toMillis?.() || Number(proof.checkedAtMillis || 0);

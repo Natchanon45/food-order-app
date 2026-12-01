@@ -8,17 +8,21 @@ const {createHash}=require("node:crypto");
 const qr=require("./payment-companion-qr-policy");
 const err=(code,msg)=>new HttpsError(code,msg);
 const region="asia-southeast1";
-const options={region,timeoutSeconds:45,invoker:"public"};
+const options={region,timeoutSeconds:45,memory:"256MiB",maxInstances:2,invoker:"public"};
 const cleanId=id=>typeof id==="string"&&qr.ID.test(id);
 exports.getPublicCompanionQrAvailability=onCall(options,async request=>{
  const tenantId=request.data?.tenantId;
- if(!cleanId(tenantId)||qr.configuredTenant()!==tenantId)return {mode:"legacy",enabled:false};
+ if(!cleanId(tenantId))return {mode:"legacy",enabled:false};
  const db=getFirestore(),tenant=db.collection("tenants").doc(tenantId);
- const [t,store,link]=await Promise.all([tenant.get(),tenant.collection("settings").doc("store").get(),db.collection("paymentCompanionTenants").doc(tenantId).get()]);
+ const [t,store]=await Promise.all([tenant.get(),tenant.collection("settings").doc("store").get()]);
  try{
-  if(!t.exists||t.data()?.active!==true||!["both","restaurant_cafe"].includes(t.data()?.businessType||"both"))return {mode:"legacy",enabled:false};
-  qr.receiverReady(store,link.data()?.receiver,tenantId);
-  return {mode:"confirmed_order_5m",enabled:true,provider:"lalamove",paymentMethod:"promptpay"};
+  const tenantData=t.data()||{};
+  const storeData=store.data()||{};
+  if(!t.exists||tenantData.active!==true||!["both","restaurant_cafe"].includes(tenantData.businessType||"both"))return {mode:"legacy",enabled:false};
+  if(storeData.deliveryPromptPayEnabled===false)return {mode:"legacy",enabled:false};
+  qr.payee(storeData);
+  const provider=String(storeData.deliveryProvider||"self").toLowerCase()==="lalamove"?"lalamove":"self";
+  return {mode:"confirmed_order_5m",enabled:true,provider,paymentMethod:"promptpay"};
  }catch{return {mode:"legacy",enabled:false};}
 });
 exports.getPublicCompanionQrState=onCall(options,async request=>{
@@ -27,15 +31,12 @@ exports.getPublicCompanionQrState=onCall(options,async request=>{
  const db=getFirestore(),tenant=db.collection("tenants").doc(tenantId);
  const [order,store,link]=await Promise.all([tenant.collection("orders").doc(orderId).get(),tenant.collection("settings").doc("store").get(),db.collection("paymentCompanionTenants").doc(tenantId).get()]);
  if(!order.exists||order.data()?.tenantId!==tenantId||order.data()?.paymentQrMode!=="confirmed_order_5m")return {mode:"none",active:false,canUploadSlip:false};
- const status=qr.qrSnapshot(order.data(),store,link.data()?.receiver,tenantId);
- if(qr.configuredTenant()!==tenantId&&status.active)return {...status,active:false,canUploadSlip:false,recipientId:"",recipientName:"",reason:"pilot_disabled"};
- return status;
+ return qr.publicQrSnapshot(order.data(),store,link.data()?.receiver,tenantId);
 });
 exports.submitPublicCompanionLateSlip=onCall(options,async request=>{
  const {tenantId,orderId,capability,slipPath}=request.data||{};
  if(!cleanId(tenantId)||!cleanId(orderId)||typeof slipPath!=="string"||!new RegExp("^tenants/"+tenantId+"/payment-slips/"+orderId+"/[A-Za-z0-9._-]{1,140}$").test(slipPath)||
     !/\.(?:jpe?g|png|webp)$/i.test(slipPath))throw err("invalid-argument","COMPANION_LATE_SLIP_INVALID");
- if(qr.configuredTenant()!==tenantId)throw err("failed-precondition","COMPANION_QR_PILOT_DISABLED");
  const db=getFirestore(),tenant=db.collection("tenants").doc(tenantId),orderRef=tenant.collection("orders").doc(orderId);
  // Unauthenticated buyer must present the 256-bit order-specific capability.
  const existing=await orderRef.get();
@@ -61,7 +62,9 @@ exports.submitPublicCompanionLateSlip=onCall(options,async request=>{
   const order=orderSnap.data();
   if(!order||!qr.verifyCapability(capability,order.paymentQrCapabilityDigest))
     throw err("permission-denied","COMPANION_ORDER_CAPABILITY_REQUIRED");
-  const snapshot=qr.qrSnapshot(order,store,link.data()?.receiver,tenantId);
+  const snapshot=qr.publicQrSnapshot(order,store,link.data()?.receiver,tenantId);
+  if(order.status!=="pending"||order.paymentStatus!=="pending_verification")
+   throw err("failed-precondition","COMPANION_SLIP_REVIEW_NOT_ELIGIBLE");
   if(order.paymentQrSlipFallbackStatus==="submitted"){
    if(order.paymentSlipPath===path&&prior.data()?.tenantId===tenantId&&prior.data()?.orderId===orderId)
       return {ok:true,alreadySubmitted:true,status:"pending_manual_review",paymentVerified:false,kitchenReleased:false};

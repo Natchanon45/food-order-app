@@ -171,6 +171,12 @@
   color:#829089;
   font-size:.62rem;
 }
+.pos-users-visual-page .role-card-copy>span.role-card-user-count{
+  margin-top:1px;
+  color:#49665a;
+  font-size:.69rem;
+  font-weight:600;
+}
 .pos-users-visual-page .permission-actions{
   display:flex;
   align-items:center;

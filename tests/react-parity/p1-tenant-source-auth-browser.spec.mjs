@@ -54,6 +54,10 @@ test.beforeAll(async () => {
       promptPayName: "Store Owner", deliveryPromptPayEnabled: true });
 });
 async function mockNonMutatingFunctions(page) {
+  await page.route("**/*", route => {
+    const host = new URL(route.request().url()).hostname;
+    return ["127.0.0.1","localhost"].includes(host) ? route.continue() : route.abort();
+  });
   const functionReads = {
     listTenants: { tenants: [tenant] },
     backfillTenantSubscriptions: { ok: true, updated: 0 },
@@ -63,7 +67,11 @@ async function mockNonMutatingFunctions(page) {
     getPlatformRevenueShareSummary: {
       tenants: { [tenantId]: { orderSales: 0, posSales: 0,
         combinedSales: 0, revenueShare: 0, platformAmountDue: 0 } },
-      totals: {}, period: {},
+      totals: {orderSales:0,posSales:0,combinedSales:0,revenueShare:0,customerDeliveryFees:0,
+        lalamoveDeliveryCost:0,deliverySubsidy:0,platformAmountDue:0,orderCount:0,posCount:0}, period: {},
+    },
+    getPlatformRevenueSharePaymentHistory: {
+      source:"firebase_revenue_share_payment_records",currency:"THB",items:[],hasMore:false,
     },
     getTenantLalamoveWallet: {
       wallet: { balance: 0 }, items: [], topups: [],
@@ -93,7 +101,7 @@ async function mockNonMutatingFunctions(page) {
         bankName: "Demo Bank", bankAccountName: "Store Owner",
         bankAccountMasked: "•••• 7777", promptPayMasked: "•••• 2222",
         promptPayName: "Store Owner", deliveryPromptPayEnabled: true,
-        ownershipVerified: false,
+        bankConfigured: true, promptPayConfigured: true, ownershipVerified: false,
       },
     },
   };

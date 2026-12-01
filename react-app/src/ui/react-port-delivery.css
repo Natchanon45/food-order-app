@@ -1,0 +1,290 @@
+/* LUKKAJA Delivery stylesheet parity rules (synced from resources/css/react-port-delivery.css).
+   Shared parity CSS modules are loaded by useParityPage. */
+
+/* Checkout shares the exact owner-supplied green striped staged-upload UI
+   with Delivery Success. Only scoped visual styles; JSX SOURCE kept intact. */
+body.delivery-page #promptPaySection #checkoutSlipUploadProgress { margin-top:12px; }
+body.delivery-page #promptPaySection #checkoutSlipUploadProgress .customer-retry-upload-progress-header { text-align:center; margin-bottom:8px; color:#2e7d32; font-weight:700; font-size:13px; }
+body.delivery-page #promptPaySection #checkoutSlipUploadProgress .customer-retry-upload-track { position:relative; width:80%; max-width:600px; margin:0 auto; height:16px; border-radius:999px; overflow:hidden; background:#e0e0e0; box-shadow:inset 0 1px 3px rgba(0,0,0,.2); }
+body.delivery-page #promptPaySection #checkoutSlipUploadProgress .customer-retry-upload-fill.progress-bar-striped { height:16px; border-radius:999px; background-color:#2e7d32; background-image:linear-gradient(45deg,#4caf50 25%,transparent 25%,transparent 50%,#4caf50 50%,#4caf50 75%,transparent 75%,transparent); background-size:40px 40px; transition:width .1s linear,background .3s ease; animation:checkout-slip-upload-stripes 1s linear infinite; }
+body.delivery-page #promptPaySection #checkoutSlipUploadProgress .customer-retry-upload-fill.progress-bar-striped.full { background-color:#4caf50 !important; background-image:none !important; animation:none !important; }
+body.delivery-page #promptPaySection #checkoutSlipUploadProgress .customer-retry-upload-progress-text { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; pointer-events:none; color:white; font-weight:700; font-size:11px; text-shadow:1px 1px 2px rgba(0,0,0,.6); }
+body.delivery-page #promptPaySection #checkoutSlipUploadProgress .customer-retry-upload-progress-text.is-zero { color:#2e7d32; text-shadow:none; }
+body.delivery-page #promptPaySection #checkoutSlipUploadProgress small { display:block; margin-top:7px; color:#53685b; text-align:center; font-size:12px; }
+@keyframes checkout-slip-upload-stripes { from { background-position:0 0; } to { background-position:40px 0; } }
+@media(max-width:460px){ body.delivery-page #promptPaySection #checkoutSlipUploadProgress .customer-retry-upload-track { width:100%; } }
+@media(prefers-reduced-motion:reduce){ body.delivery-page #promptPaySection #checkoutSlipUploadProgress .customer-retry-upload-fill { animation:none !important; transition:none !important; } }
+
+.delivery-promotion-discount-row {color:#198754;display:flex;justify-content:space-between;gap:12px;align-items:center}
+.delivery-promotion-discount-row strong {color:#16834a}
+/* Both checkout totals and the QR lock summary are narrow cards even on
+   desktop. Respond to each CARD width, not the browser viewport. */
+body.delivery-page .delivery-checkout-price-summary,
+body.delivery-page #paymentLockSummary {
+  container-name: delivery-discount-summary;
+  container-type: inline-size;
+}
+/* The locked QR summary also inherits legacy flex rules. */
+body.delivery-page #deliveryPromotionDiscountRow,
+body.delivery-page #lockedDeliveryPromotionDiscount {
+  display:grid;
+  grid-template-columns:minmax(0, 1fr) max-content;
+  align-items:start;
+  gap:8px;
+  width:100%;
+  min-width:0;
+}
+body.delivery-page .delivery-promotion-discount-row .delivery-discount-label {
+  min-width:0;
+  white-space:nowrap;
+  line-height:1.4;
+}
+body.delivery-page .delivery-promotion-discount-row > strong {
+  white-space:nowrap;
+  text-align:right;
+  font-variant-numeric:tabular-nums;
+  line-height:1.4;
+}
+body.delivery-page .delivery-discount-label-compact { display:none; }
+/* This breakpoint is the actual receipt/QR summary WIDTH. A desktop page
+   with a narrow right rail must use the compact label just like a phone. */
+@container delivery-discount-summary (max-width: 380px) {
+  body.delivery-page .delivery-discount-label-full { display:none; }
+  body.delivery-page .delivery-discount-label-compact { display:inline; }
+  body.delivery-page .delivery-promotion-discount-row { font-size:12px; gap:4px; }
+  body.delivery-page #deliveryPromotionDiscountRow,
+  body.delivery-page #lockedDeliveryPromotionDiscount { gap:4px; }
+}
+@media (max-width:600px) {
+  body.delivery-page .delivery-discount-label-full { display:none; }
+  body.delivery-page .delivery-discount-label-compact { display:inline; }
+  body.delivery-page .delivery-promotion-discount-row { font-size:12px; }
+}
+
+/* Optional original bank slip: staged for the SAME locked order and reviewed
+   by the cashier. A picture never means money has been verified. */
+body.delivery-page #checkoutSlipOptional {
+  display:flex;
+  flex-direction:column;
+  align-items:stretch;
+  gap:9px;
+  margin-top:12px;
+  padding:12px;
+  border:1px solid #dce9e0;
+  border-radius:12px;
+  background:#f8fbf9;
+  text-align:left;
+}
+body.delivery-page #checkoutSlipOptional .checkout-slip-wrap {
+  position:relative;
+  width:100%;
+  min-width:0;
+}
+body.delivery-page #checkoutSlipOptional .customer-retry-slip-label {
+  display:block;
+  margin-bottom:8px;
+  font-size:13px;
+  font-weight:700;
+  color:#255d38;
+}
+body.delivery-page #checkoutSlipOptional .payment-slip-dropzone {
+  width:100%;
+  min-width:0;
+  box-sizing:border-box;
+}
+body.delivery-page #checkoutSlipOptional .payment-slip-meta {
+  min-width:0;
+  max-width:100%;
+}
+body.delivery-page #checkoutSlipOptional .customer-retry-file-name {
+  min-width:0;
+  flex:1;
+  text-align:left;
+  overflow-wrap:anywhere;
+}
+body.delivery-page #checkoutSlipOptional .delivery-checkout-slip-preview {
+  display:block;
+  width:100%;
+  max-height:170px;
+  object-fit:contain;
+  border-radius:10px;
+  margin:0 auto;
+}
+body.delivery-page #checkoutSlipOptional #checkoutSlipDelete {
+  position:absolute;
+  z-index:7;
+  right:8px;
+  top:34px;
+  display:grid;
+  place-items:center;
+  width:34px;
+  height:34px;
+  padding:0;
+  border:1px solid #b3c6b9;
+  border-radius:50%;
+  background:#fff;
+  color:#274634;
+}
+body.delivery-page #checkoutSlipOptional .checkout-slip-final-actions {
+  display:flex;
+  flex-wrap:wrap;
+  gap:9px;
+  justify-content:flex-end;
+}
+body.delivery-page #checkoutSlipOptional .checkout-slip-final-actions .btn {
+  min-width:0;
+  max-width:100%;
+  white-space:normal;
+}
+body.delivery-page #checkoutSlipOptional .customer-retry-upload-progress small {
+  display:block;
+  margin-top:7px;
+  color:#53685b;
+  text-align:center;
+  font-size:12px;
+  line-height:1.5;
+}
+
+/* Pre-promotion merchandise + courier total, immediately under shipping fee. */
+.delivery-before-discount-total {border-top:1px dashed #d7e5dc;margin-top:6px;padding-top:8px}
+.delivery-before-discount-total strong {font-weight:700}
+
+/* Delivery recipient fields: the legacy 2-row (label + 44px input) grid
+   reserves a blank label track after FormDynamicEnhancer turns native labels
+   into floating captions. Only collapse that reserved track once enhanced.
+   Keep the original 44px input size and the address status below the pair. */
+body.delivery-page .delivery-contact-grid {
+  column-gap: 14px;
+  row-gap: 10px;
+  padding-bottom: 12px;
+}
+body.delivery-page .delivery-contact-grid > .field[data-lk-auto-field="sibling-label"] {
+  /* FormDynamicEnhancer measures the actual native control height
+     (46px in the current Chrome shell). Preserve it without a blank row. */
+  grid-template-rows: var(--lk-auto-height, 44px);
+  grid-auto-rows: auto;
+  gap: 0;
+  min-width: 0;
+}
+/* Address lookup belongs to the entire recipient/contact section, not to
+   the phone field. Span both columns (and the single column on mobile),
+   so Thai/translated guidance can use the full line without ellipsis. */
+body.delivery-page .delivery-contact-grid > #addressLookupStatus {
+  position: static;
+  inset: auto;
+  grid-column: 1 / -1;
+  grid-row: auto;
+  min-width: 0;
+  width: 100%;
+  min-height: 18px;
+  margin: 0;
+  text-align: left;
+  white-space: normal;
+  overflow: visible;
+  text-overflow: clip;
+  overflow-wrap: anywhere;
+  line-height: 1.5;
+}
+
+/* Mobile contact fields stack vertically. Keep the address hint immediately
+   after the recipient-name input, before the phone input, while spanning the
+   available full-width row without clipping Thai or translated text. */
+@media (max-width: 760px) {
+  body.delivery-page .delivery-contact-grid > .field:first-child {
+    grid-row: 1;
+  }
+  body.delivery-page .delivery-contact-grid > #addressLookupStatus {
+    grid-row: 2;
+  }
+  body.delivery-page .delivery-contact-grid > .field:nth-child(2) {
+    grid-row: 3;
+  }
+}
+
+body.delivery-page .delivery-contact-grid + #addressBook {
+  margin-top: 9px;
+}
+
+/*
+ * Near-edge Delivery cards are a mobile-only enhancement.
+ * Restore the original desktop layout (the shared .container max-width of
+ * 1120px, its padding, and the pos-refresh two-column/sticky checkout rules).
+ * Do not enlarge or stack the desktop catalog.
+ */
+@media (max-width: 899px) {
+  body.delivery-page {
+    box-sizing: border-box;
+    min-height: 100vh;
+    min-height: 100dvh;
+  }
+  body.delivery-page .delivery-pos,
+  body.delivery-page .delivery-menu-column,
+  body.delivery-page .delivery-side-column {
+    min-width: 0;
+  }
+}
+@media (max-width: 899px) {
+  body.delivery-page {
+    padding-inline: 0;
+  }
+  body.delivery-page .app-header {
+    width: 100%;
+    box-sizing: border-box;
+  }
+  body.delivery-page main.container {
+    width: 100%;
+    max-width: 100%;
+    margin-inline: 0;
+    /* Override high-specificity shared-responsive 12px .container gutters. */
+    padding: 8px 4px calc(180px + env(safe-area-inset-bottom));
+    padding-inline: 4px !important;
+  }
+  body.delivery-page .delivery-pos,
+  body.delivery-page .delivery-menu-column,
+  body.delivery-page .delivery-side-column {
+    width: 100%;
+    max-width: 100%;
+  }
+  /* Old -10px filter margins could cut the first/last pixels of tabs. */
+  body.delivery-page .menu-filter-area {
+    box-sizing: border-box;
+    width: 100%;
+    max-width: 100%;
+    margin-inline: 0;
+    padding-inline: 8px;
+  }
+  body.delivery-page #menuGrid {
+    width: 100%;
+    min-width: 0;
+  }
+  body.delivery-page #menuGrid > .menu-card {
+    box-sizing: border-box;
+    width: 100%;
+    min-width: 0;
+    max-width: 100%;
+  }
+  /* A long product name may increase card height; don't crop its text. */
+  body.delivery-page #menuGrid > .menu-card .menu-name {
+    display: block;
+    overflow: visible;
+    -webkit-line-clamp: unset;
+    overflow-wrap: anywhere;
+  }
+  body.delivery-page #menuGrid > .menu-card .menu-category {
+    white-space: normal;
+    overflow: visible;
+    text-overflow: clip;
+    overflow-wrap: anywhere;
+  }
+  body.delivery-page .cart-bar {
+    box-sizing: border-box;
+    width: calc(100% - 8px) !important;
+    max-width: 100%;
+    /* Stay above the persistent version footer. */
+    bottom: calc(33px + env(safe-area-inset-bottom)) !important;
+  }
+}
+@media (max-width: 359px) {
+  body.delivery-page main.container { padding-inline: 3px !important; }
+  body.delivery-page .cart-bar { width: calc(100% - 6px) !important; }
+}

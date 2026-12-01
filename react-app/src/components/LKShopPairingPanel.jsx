@@ -2,18 +2,18 @@ import {useCallback,useEffect,useState} from "react";
 import {httpsCallable} from "firebase/functions";
 import {functions} from "@/firebase/client";
 import {qrDataUrl} from "@/utils/localQr";
-import {usePGNotifyDownload} from "./PublicAppDownloads";
 import {sweetConfirm} from "@/components/sweetDialog";
+import {showAppToast} from "@/ui/toast-top-layer";
 import "@/ui/lk-shop-pairing.css";
 
 const ROOMS={
  platform:[
   ["superadmin_slip_manual","ห้องแจ้งเตือนส่วนกลาง",
-    "คำขอเติมเครดิต ค่าบริการ ค่าส่วนแบ่ง และรายการที่รอตรวจสอบ"],
+    "คำขอเติมเครดิตจัดส่ง ค่าบริการ ค่าส่วนแบ่งรายวัน และรายการที่ต้องตรวจสอบ"],
  ],
  tenant:[
   ["admin_store","ห้องแอดมินร้าน",
-    "ความเคลื่อนไหวของร้าน การชำระเงินและรายการที่ต้องติดตาม"],
+    "ความเคลื่อนไหวของร้าน การชำระเงิน และรายการที่ต้องติดตาม"],
   ["cashier_delivery","ห้องแคชเชียร์",
     "ออเดอร์ใหม่ การรับชำระเงิน และรายการที่รอแคชเชียร์ตรวจสอบ"],
   ["kitchen_delivery","ห้องครัว",
@@ -27,9 +27,9 @@ const fn=(name,data)=>httpsCallable(functions,name)(data).then(r=>r?.data);
 const errorText=error=>{
  const text=String(error?.message||"");
  if(/LK_SHOP_PILOT_NOT_ENABLED/.test(text))
-  return "ฟีเจอร์ PG Notify บน Firebase ยังไม่เปิดใช้งาน — ต้องผ่านการทดสอบแอปใหม่ก่อน";
+  return "เซิร์ฟเวอร์นี้ยังไม่ได้เปิดใช้ PG Notify หรือยังไม่อัปเดตโครงสร้างฐานข้อมูล";
  if(/permission-denied|LK_SHOP_(?:TENANT|PLATFORM|ACTIVE|SESSION)/i.test(text))
-  return "สิทธิ์จัดการอุปกรณ์หมดอายุหรือไม่ตรงกับห้อง กรุณาเข้าสู่ระบบใหม่";
+  return "สิทธิ์การจัดการอุปกรณ์หมดอายุ กรุณาเข้าสู่ระบบใหม่";
  if(/unavailable|deadline-exceeded/i.test(text))
   return "ยังตรวจสอบข้อมูลจากเซิร์ฟเวอร์ไม่ได้ กรุณาลองใหม่";
  return "การเชื่อมต่อ PG Notify ยังไม่ยืนยัน กรุณารีเฟรชและตรวจสอบสิทธิ์";
@@ -58,37 +58,61 @@ function checkPair(value,purpose){
   throw Error("LK_SHOP_UNTRUSTED_QR");
  return value;
 }
-export function LKShopPairingPanel({scope="tenant",embedded=false,notify=()=>{}}){
+function parseInitialLoad(initialLoad,scope){
+ if(!initialLoad?.loaded)return null;
+ if(initialLoad.error){
+  return {
+   devices:[],
+   loading:false,
+   disabled:String(initialLoad.error?.message||"").includes("LK_SHOP_PILOT_NOT_ENABLED"),
+   error:errorText(initialLoad.error),
+  };
+ }
+ try{
+  return {devices:checkList(initialLoad.data,scope),loading:false,disabled:false,error:""};
+ }catch(caught){
+  return {
+   devices:[],
+   loading:false,
+   disabled:String(caught?.message||"").includes("LK_SHOP_PILOT_NOT_ENABLED"),
+   error:errorText(caught),
+  };
+ }
+}
+export function LKShopPairingPanel({scope="tenant",embedded=false,notify,initialLoad=null}){
  const roomOptions=ROOMS[scope]||ROOMS.tenant;
- const apk=usePGNotifyDownload();
+ const initialState=parseInitialLoad(initialLoad,scope);
  const [purpose,setPurpose]=useState(scope==="platform"?"superadmin_slip_manual":"");
- const [devices,setDevices]=useState([]);
- const [pushServerConfigured,setPushServerConfigured]=useState(false);
+ const [devices,setDevices]=useState(()=>initialState?initialState.devices:[]);
  const [qr,setQr]=useState(null);
  const [remaining,setRemaining]=useState(0);
  const [busy,setBusy]=useState(false);
- const [loading,setLoading]=useState(true);
- const [disabled,setDisabled]=useState(false);
- const [error,setError]=useState("");
+ const [loading,setLoading]=useState(()=>initialState?false:true);
+ const [disabled,setDisabled]=useState(()=>initialState?initialState.disabled:false);
+ const [error,setError]=useState(()=>initialState?initialState.error:"");
  const report=(text,type="success")=>{
   if(typeof notify==="function")notify(text,type);
+  else showAppToast(text,type);
  };
  const reload=useCallback(async({silent=false}={})=>{
   try{
    const data=await fn("getLKShopPairingDevices",{scope});
    const next=checkList(data,scope);
-   setDevices(next);setPushServerConfigured(data.pushServerConfigured===true);setDisabled(false);setError("");
+   setDevices(next);setDisabled(false);setError("");
    return next;
   }catch(caught){
    if(String(caught?.message||"").includes("LK_SHOP_PILOT_NOT_ENABLED")){
     setDisabled(true);setDevices([]);setQr(null);
    }
-   setPushServerConfigured(false);setError(errorText(caught));
-   if(!silent)report("อ่านรายการ PG Notify ไม่สำเร็จ","error");
+   setError(errorText(caught));
+   if(!silent)report("อ่านรายการอุปกรณ์ไม่สำเร็จ กรุณาลองใหม่","error");
    return null;
   }finally{setLoading(false);}
  },[scope]);
- useEffect(()=>{void reload({silent:true});},[reload]);
+ useEffect(()=>{
+  if(initialLoad?.loaded)return;
+  void reload({silent:true});
+ },[initialLoad?.loaded,reload]);
  useEffect(()=>{
   if(!qr)return undefined;
   const tick=()=>{
@@ -103,17 +127,16 @@ export function LKShopPairingPanel({scope="tenant",embedded=false,notify=()=>{}}
  const issue=async()=>{
   if(busy||disabled)return;
   if(!roomOptions.some(([key])=>key===purpose)){
-   report("กรุณาเลือกห้องก่อนสร้าง QR","error");return;
+   report("กรุณาเลือกห้องแจ้งเตือนก่อนสร้าง QR","error");return;
   }
   setBusy(true);setQr(null);setError("");
   try{
    const data=checkPair(await fn("issueLKShopPairingChallenge",{scope,purpose}),purpose);
    // This one-use capability is deliberately held only in page memory.
-   const image=qrDataUrl(data.qrPayload,{size:240,margin:4});
+   const image=qrDataUrl(data.qrPayload,{size:216,margin:4});
    setQr({value:data.qrPayload,image,expiresAt:Date.now()+300000,purpose});
-   report("สร้าง QR ใช้ครั้งเดียวแล้ว • หมดอายุภายใน 5 นาที");
    await reload({silent:true});
-  }catch(caught){setError(errorText(caught));report("สร้าง QR ไม่สำเร็จ","error");}
+  }catch(caught){setError(errorText(caught));report("สร้าง QR ไม่สำเร็จ กรุณาตรวจสอบสิทธิ์และการตั้งค่าเซิร์ฟเวอร์","error");}
   finally{setBusy(false);}
  };
  const copyCode=async()=>{
@@ -122,33 +145,22 @@ export function LKShopPairingPanel({scope="tenant",embedded=false,notify=()=>{}}
    const code=new URL(qr.value).searchParams.get("code");
    if(!HASH.test(code||""))throw Error("INVALID");
    await navigator.clipboard.writeText(code);
-   report("คัดลอกรหัสจับคู่สำหรับทดสอบแล้ว");
-  }catch{report("คัดลอกรหัสไม่ได้ กรุณาอนุญาต Clipboard","error");}
- };
- const testPush=async(device)=>{
-  if(busy||!pushServerConfigured||!device.pushReady)return;
-  setBusy(true);setError("");
-  try{
-   const r=await fn("queuePGNotifyTestPush",{scope,deviceId:device.id});
-   if(r?.ok!==true||r.queued!==true||r.deviceId!==device.id||r.deliveryConfirmed!==false)throw Error("PG_NOTIFY_TEST_UNCONFIRMED");
-   report("ส่งเข้าคิวแล้ว กรุณาตรวจการแจ้งเตือนบนโทรศัพท์");
-  }catch(e){
-   setError(/resource-exhausted|PG_NOTIFY_TEST_RATE_LIMIT/.test(String(e?.code)+" "+String(e?.message))?"รอ 1 นาที ก่อนส่งทดสอบอีกครั้ง":"ส่งแจ้งเตือนทดสอบไม่สำเร็จ กรุณาตรวจสอบการจับคู่");
-  }finally{setBusy(false);}
+   report("คัดลอกรหัสจับคู่แล้ว • ใช้ได้ครั้งเดียวภายในเวลาที่กำหนด");
+  }catch{report("คัดลอกรหัสไม่สำเร็จ กรุณาอนุญาต Clipboard","error");}
  };
  const revoke=async(device)=>{
   if(busy||!DEVICE_ID.test(device?.id||""))return;
   const confirmed=await sweetConfirm(
-   "ยกเลิกสิทธิ์เครื่อง "+device.name+" หรือไม่? เครื่องนี้จะไม่สามารถรับแจ้งเตือนใหม่ได้",
-   {title:"ยกเลิกการจับคู่ PG Notify",type:"warning",confirmText:"ยกเลิกอุปกรณ์",cancelText:"กลับ",danger:true});
+   "เพิกถอนสิทธิ์เครื่อง "+device.name+" หรือไม่? เครื่องนี้จะไม่สามารถรับแจ้งเตือนใหม่ได้ทันที",
+   {title:"ยกเลิกการจับคู่ PG Notify",type:"warning",confirmText:"ยกเลิกอุปกรณ์",confirmIcon:"link-45deg",cancelText:"กลับ",cancelIcon:"arrow-left"});
   if(!confirmed)return;
   setBusy(true);setQr(null);
   try{
    const result=await fn("revokeLKShopPairingDevice",{scope,deviceId:device.id});
    const latest=await reload({silent:true});
    if(Array.isArray(latest)&&!latest.some(d=>d.id===device.id)&&result?.revoked===true){
-    report("ยกเลิกการจับคู่ PG Notify แล้ว");
-   }else{setError("ยังไม่ยืนยันผลการยกเลิกอุปกรณ์ กรุณารีเฟรช");}
+    report("ยกเลิกการจับคู่ PG Notify สำเร็จ");
+   }else{setError("เซิร์ฟเวอร์ตอบรับการยกเลิกแล้ว แต่ยังยืนยันรายการใหม่ไม่ได้ กรุณารีเฟรช");}
   }catch(caught){
    // A stale tab might send an already-revoked ID. Read the authoritative
    // scoped list before claiming success.
@@ -179,11 +191,9 @@ export function LKShopPairingPanel({scope="tenant",embedded=false,notify=()=>{}}
     <div role="note" style={{padding:10,background:"#f6f8f7",color:"#53685b",fontSize:12,borderRadius:10,lineHeight:1.6,marginBottom:12}}>
       ระบบแจ้งเตือนผ่าน PG Notify จะเปิดใช้คู่ขนานกับ Telegram ระหว่างทดสอบ ไม่ยกเลิกช่องทางเดิมจนยืนยันว่า Push ส่งถึงอุปกรณ์ครบทุกบทบาท
     </div>
-    {apk&&<a className="btn btn-sm" href={apk.path} download={apk.path.split("/").pop()} style={{marginBottom:12}}><i className="bi bi-download" aria-hidden="true"/> ดาวน์โหลด PG Notify (.apk)</a>}
-    <div role="status" style={{fontSize:12,color:"#53685b",marginBottom:12}}>{pushServerConfigured?"เซิร์ฟเวอร์ Push เปิดใช้งานแล้ว · ทดสอบที่อุปกรณ์หลังจับคู่":"เซิร์ฟเวอร์ Push ยังไม่พร้อมหรือยังตรวจสอบไม่ได้"}</div>
     {error&&<p role="alert" className="lk-shop-error">{error}</p>}
-    {loading?<p role="status">กำลังอ่านสถานะ PG Notify จากเซิร์ฟเวอร์…</p>:disabled?<div role="status" style={{padding:12,color:"#935b10",background:"#fff5e5",borderRadius:10}}>
-      ระบบจับคู่ PG Notify ของ Firebase ยังไม่ได้เปิดทดสอบ</div>:<>
+    {loading?<p role="status">กำลังอ่านรายการอุปกรณ์…</p>:disabled?<div role="status" style={{padding:12,color:"#935b10",background:"#fff5e5",borderRadius:10}}>
+      เซิร์ฟเวอร์นี้ยังไม่ได้เปิดใช้ PG Notify หรือยังไม่อัปเดตโครงสร้างฐานข้อมูล</div>:<>
       {platform?(
         <div className="lk-shop-platform-room" role="group" aria-label={roles.superadmin_slip_manual}>
           <span className="lk-shop-platform-room-icon" aria-hidden="true">
@@ -268,7 +278,6 @@ export function LKShopPairingPanel({scope="tenant",embedded=false,notify=()=>{}}
       <div style={{fontSize:13,fontWeight:800,color:colors.text,marginBottom:8}}>
         สมาชิกห้องแจ้งเตือน ({devices.length} อุปกรณ์)
       </div>
-      {devices.length===0?<div style={{color:"#647b6c",fontSize:13}}>ยังไม่มีอุปกรณ์ที่เชื่อมต่อ</div>:
       <div style={{display:"grid",gap:12}}>
         {options.map(room=>{
           const members=devices.filter(device=>device.role===room);
@@ -283,11 +292,10 @@ export function LKShopPairingPanel({scope="tenant",embedded=false,notify=()=>{}}
             borderRadius:12,padding:10}}>
           <i className={"bi "+(device.platform==="ios"?"bi-apple":"bi-android2")}
             aria-hidden="true" style={{color:"#14804a"}}/>
-          <div style={{minWidth:0,flex:"1 1 155px"}}>
+          <div style={{minWidth:160,flex:"1 1 155px"}}>
             <strong style={{display:"block",color:colors.text}}>{device.name}</strong>
-            <small style={{color:"#6b7d70"}}>{device.pushReady?"ลงทะเบียน Token สำหรับ Push แล้ว":"เชื่อมต่อแล้ว • รอเปิดแจ้งเตือนบนโทรศัพท์"}</small>
+            <small style={{color:"#6b7d70"}}>{device.pushReady?"พร้อมรับแจ้งเตือน":"เชื่อมต่อแล้ว • รอเปิดแจ้งเตือนบนโทรศัพท์"}</small>
           </div>
-          {pushServerConfigured&&device.pushReady&&<button type="button" className="btn btn-sm" disabled={busy} onClick={()=>void testPush(device)} aria-label={"ส่ง Push ทดสอบ "+device.name}><i className="bi bi-bell" aria-hidden="true"/> ส่งทดสอบ</button>}
           <button type="button" className="btn btn-sm" onClick={()=>revoke(device)} disabled={busy} aria-label={"ยกเลิกการจับคู่ "+device.name}
             style={{color:"#ae2d2d",border:"1px solid #edc7c7"}}>
             <i className="bi bi-link-45deg" aria-hidden="true"/> ยกเลิกการจับคู่
@@ -296,7 +304,7 @@ export function LKShopPairingPanel({scope="tenant",embedded=false,notify=()=>{}}
             </div>
           </div>;
         })}
-      </div>}
+      </div>
     </>}
   </section>;
 }

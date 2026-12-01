@@ -205,11 +205,11 @@ export function PosUsersPage(){
       <section className="permission-grid">
         <section className="panel permission-panel users-role-list-panel">
           <div className="section-heading"><div><h2>{tr("pos_users.roles.title","บทบาท")}</h2><p>{tr("pos_users.roles.description","ชุดสิทธิ์ที่นำไปใช้กับผู้ใช้")}</p></div><button id="newRoleBtn" className="btn btn-pay" type="button" onClick={addRole}><i className="bi bi-plus-lg" aria-hidden="true"></i><span>{tr("pos_users.roles.add","เพิ่มบทบาท")}</span></button></div>
-          <div className="permission-list">{roles.map(row=><button type="button" className={"permission-card role-card"+(row.id===selectedRole?" is-selected":"")} key={row.id} data-role-id={row.id} onClick={()=>setSelectedRole(row.id)}>
+          <div className="permission-list">{roles.map(row=>{const userCount=users.filter(user=>(user.roleId||user.role)===row.id).length;return <button type="button" className={"permission-card role-card"+(row.id===selectedRole?" is-selected":"")} key={row.id} data-role-id={row.id} data-role-user-count={userCount} onClick={()=>setSelectedRole(row.id)}>
             <span className="role-card-icon" aria-hidden="true"><i className="bi bi-shield-check"></i></span>
-            <div className="role-card-copy"><strong>{row.name}</strong><span>{row.permissions?.includes("*")?"ทุกสิทธิ์":tr("pos_users.roles.count",`${row.permissions?.length||0} สิทธิ์`,{count:row.permissions?.length||0})}{row.locked?" • "+tr("pos_users.roles.core","บทบาทหลัก"):""}</span></div>
+            <div className="role-card-copy"><strong>{row.name}</strong><span>{row.permissions?.includes("*")?"ทุกสิทธิ์":tr("pos_users.roles.count",`${row.permissions?.length||0} สิทธิ์`,{count:row.permissions?.length||0})}{row.locked?" • "+tr("pos_users.roles.core","บทบาทหลัก"):""}</span><span className="role-card-user-count">ผู้ใช้งาน {userCount} คน</span></div>
             <span className="permission-actions" aria-hidden="true"><i className="bi bi-chevron-right"></i></span>
-          </button>)}</div>
+          </button>})}</div>
         </section>
 
         <section className="panel permission-panel users-role-editor-panel">

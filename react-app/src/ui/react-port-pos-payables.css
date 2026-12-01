@@ -1,0 +1,23 @@
+/* SOURCE payable dashboard + canonical Laravel POS styles. */
+
+
+
+
+
+
+/* LUKKAJA-only tablet bridge: the wide pinned SOURCE payable table must
+ * scroll inside its own wrapper, not expand the page grid min-content size. */
+@media (min-width:621px) and (max-width:900px) {
+  body[data-module="retail-pos-payables"] .payable-container {
+    min-width:0;
+    grid-template-columns:minmax(0,1fr);
+  }
+  body[data-module="retail-pos-payables"] .payable-container > * {
+    min-width:0;
+  }
+  body[data-module="retail-pos-payables"] .payable-table-wrap {
+    min-width:0;
+    max-width:100%;
+    overflow-x:auto;
+  }
+}

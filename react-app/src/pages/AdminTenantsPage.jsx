@@ -1,7 +1,12 @@
 import { BankalertStripeHistory, PlatformStripeWalletSandboxHistory } from "@/components/BankalertStripeHistory";
 import { validateWalletHistory, verifyWalletReviewReadback } from "@/data/tenantWalletHistory.mjs";
 import "@/ui/tenant-wallet-unified.css";
+import "@/ui/react-port-platform-tenants.css";
+import "@/ui/react-port-tenant-report-desktop-row.css";
+import "@/ui/react-port-wallet-review.css";
+import "@/ui/react-port-new-tenant-setup.css";
 import { PlatformPaymentHistory } from "@/components/PlatformPaymentHistory";
+import { M7FinanceEvidenceHistory } from "@/components/M7FinanceEvidenceHistory";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, Navigate } from "react-router-dom";
 import { getDownloadURL, ref as storageRef } from "firebase/storage";
@@ -43,10 +48,9 @@ import { EMPTY_PLATFORM_ADMIN_NOTIFICATIONS, loadPlatformAdminNotificationSummar
 import {
   createActiveTenantWithOwner,
   getPlatformTenantProvisionStatus,
-  createTenant,
-  deleteTenant,
   getPlatformTenantDeletionSafety,
   getPlatformTenantDeletionStatus,
+  deleteTenant,
   getPlatformRevenueShareSummary,
   getTenantLalamoveWallet,
   listPlatformRevenueSharePayments,
@@ -276,17 +280,13 @@ export function AdminTenantsPage() {
   const { t, formatNumber, intlLocale } = useI18n();
   const stylesReady = useParityPage({
     title: t("admin_tenants.meta.title"),
-    styles: [
+    styles: ["app.css", "icons.css", 
       "tenant-admin.css",
       "tenant-card-independent-height.css",
       "tenant-admin-clarity.css",
       "tenant-admin-compact.css",
-      "new-tenant-setup-port.css",
-      "tenant-control-panel-port.css",
       "revenue-share-slip-dialog.css",
       "super-admin-header.css",
-      "react-port-platform-tenants.css",
-      "react-port-tenant-report-desktop-row.css",
     ],
     attributes: { "data-roles": "super_admin" },
   });
@@ -331,6 +331,13 @@ export function AdminTenantsPage() {
   const [reviewStatus, setReviewStatus] = useState("pending");
   const [reviewCounts, setReviewCounts] = useState({ pending: 0, approved: 0, rejected: 0 });
   const [reviewItems, setReviewItems] = useState([]);
+  const reviewScope = JSON.stringify([authState.user?.uid || "", tenantId, reviewStatus]);
+  const reviewScopeRef = useRef(reviewScope);
+  reviewScopeRef.current = reviewScope;
+  const reviewRequestRef = useRef(0);
+  const [loadedReviewScope, setLoadedReviewScope] = useState("");
+  const [reviewLoadPhase, setReviewLoadPhase] = useState("idle");
+  const reviewsReady = loadedReviewScope === reviewScope && reviewLoadPhase === "ready";
   const [reviewExpanded,setReviewExpanded]=useState(false);
   const [paymentHistoryRevision, setPaymentHistoryRevision] = useState(0);
   const [shareTenant, setShareTenant] = useState(null);
@@ -415,19 +422,40 @@ export function AdminTenantsPage() {
   }, [periodPayload, t, reportScope]);
 
   const loadReviews = useCallback(async () => {
+    // An older callback (e.g. after a review completes) must not supersede
+    // the current filter's request or display another shop's records.
+    if (reviewScopeRef.current !== reviewScope) return;
+    const requestId = ++reviewRequestRef.current;
+    const current = () => reviewRequestRef.current === requestId &&
+      reviewScopeRef.current === reviewScope;
+    setLoadedReviewScope("");
+    setReviewLoadPhase("loading");
     try {
       const data = await listPlatformRevenueSharePayments({
         status: reviewStatus,
         ...(tenantId ? { tenantId } : {}),
       });
-      setReviewCounts(data.counts || { pending: 0, approved: 0, rejected: 0 });
-      setReviewItems(data.items || []);
+      if (!current()) return;
+      if (!Array.isArray(data?.items) || !data?.counts ||
+          !["pending", "approved", "rejected"].every(k =>
+            Number.isSafeInteger(data.counts[k]) && data.counts[k] >= 0) ||
+          data.items.some(item => !item?.tenant?.id ||
+            (tenantId && item.tenant.id !== tenantId) ||
+            (reviewStatus !== "all" && item.status !== reviewStatus)))
+        throw Error("TENANT_REVIEW_LIST_INVALID");
+      setReviewCounts(data.counts);
+      setReviewItems(data.items);
+      setLoadedReviewScope(reviewScope);
+      setReviewLoadPhase("ready");
       setPaymentHistoryRevision(v => v + 1);
     } catch (error) {
+      if (!current()) return;
       console.error("REVENUE_SHARE_REVIEW_LOAD_FAILED", error);
       setReviewItems([]);
+      setLoadedReviewScope(reviewScope);
+      setReviewLoadPhase("error");
     }
-  }, [reviewStatus, tenantId]);
+  }, [reviewStatus, tenantId, reviewScope]);
 
   useEffect(() => {
     if (profile?.role !== "super_admin") return;
@@ -483,9 +511,12 @@ export function AdminTenantsPage() {
     return () => window.clearInterval(timer);
   }, [profile?.role, initialTenantsReady, refreshAdminNotifications]);
 
+  const businessTenants = useMemo(
+    () => tenants.filter(item => item.internalTestFixture !== true), [tenants],
+  );
   const visibleTenants = useMemo(
-    () => tenantId ? tenants.filter(item => String(item.id) === String(tenantId)) : tenants,
-    [tenants, tenantId],
+    () => tenantId ? businessTenants.filter(item => String(item.id) === String(tenantId)) : businessTenants,
+    [businessTenants, tenantId],
   );
 
   const openCreate = () => {
@@ -1444,7 +1475,7 @@ export function AdminTenantsPage() {
             <span className="sr-only">{t("admin_tenants.filter.aria")}</span>
             <select className="input" id="tenantStoreFilter" value={tenantId} onChange={e => setTenantId(e.target.value)} disabled={loading}>
               <option value="">{t("admin_tenants.filter.all")}</option>
-              {tenants.map(tenant => <option value={tenant.id} key={tenant.id}>{tenant.name || tenant.slug || tenant.id}</option>)}
+              {businessTenants.map(tenant => <option value={tenant.id} key={tenant.id}>{tenant.name || tenant.slug || tenant.id}</option>)}
             </select>
           </label>
         </section>
@@ -1498,7 +1529,14 @@ export function AdminTenantsPage() {
           </div>
         </section>
 
-        <PlatformPaymentHistory tenantId={tenantId} refreshVersion={paymentHistoryRevision}/>
+        <PlatformPaymentHistory tenantId={tenantId} refreshVersion={paymentHistoryRevision}
+          onOpenReview={() => {
+            setReviewExpanded(true);
+            setReviewStatus("pending");
+            window.setTimeout(() => document.getElementById("tenantShareReviewTitle")?.scrollIntoView({ behavior: "smooth", block: "start" }), 0);
+          }}/>
+
+        <M7FinanceEvidenceHistory scope="platform" tenantId={tenantId} refreshVersion={paymentHistoryRevision}/>
 
         {reviewExpanded && <section className="card tenant-share-review-card" aria-labelledby="tenantShareReviewTitle">
           <div className="section-title tenant-share-review-heading">
@@ -1510,12 +1548,15 @@ export function AdminTenantsPage() {
             {["pending", "approved", "rejected", "all"].map(key => (
               <button className={reviewStatus === key ? "active" : ""} type="button" data-review-status={key} key={key} onClick={() => setReviewStatus(key)}>
                 <span>{t(`admin_tenants.review.statuses.${key}`)}</span>
-                {key !== "all" ? <b data-review-count={key}>{reviewCounts[key] || 0}</b> : null}
+                {key !== "all" ? <b data-review-count={key}>{reviewsReady ? reviewCounts[key] : "—"}</b> : null}
               </button>
             ))}
           </div>
-          <div id="revenueShareReviewList" className="tenant-review-list">
-            {reviewItems.length
+          <div id="revenueShareReviewList" className="tenant-review-list" aria-busy={!reviewsReady && reviewLoadPhase !== "error"}>
+            {!reviewsReady ? (loadedReviewScope === reviewScope && reviewLoadPhase === "error"
+              ? <p role="alert">ไม่สามารถโหลดรายการตรวจสอบได้ กรุณากดรีเฟรช</p>
+              : <p role="status">กำลังโหลดรายการตรวจสอบ…</p>)
+              : reviewItems.length
               ? reviewItems.map(item => (
                   <ReviewItem
                     key={`${item.tenant?.id || "tenant"}-${item.id}`}
@@ -1546,6 +1587,8 @@ export function AdminTenantsPage() {
                 ? visibleTenants.map(tenant => (
                     <TenantControlPanel key={tenant.id}
                       tenant={tenant}
+                      summary={reportConfirmed ? (summaries[tenant.id] || null) : null}
+                      reportPeriodLabel={currentPeriodLabel}
                       locale={intlLocale}
                       notifications={adminNotifications?.byTenant?.[tenant.id] || {}}
                       onReload={() => { void loadTenantList({ silent: true }); void loadSales(); }}
@@ -1838,19 +1881,18 @@ export function AdminTenantsPage() {
             <button type="button" className="tenant-dialog-close" data-close-wallet-dialog aria-label={t("admin_tenants.common.close")} onClick={closeWallet}><i className="bi bi-x-lg" aria-hidden="true"></i></button>
           </div>
           <div className="tenant-dialog-body">
-            <div className="tenant-wallet-summary">
-              <span>{t("admin_tenants.wallet.balance")}</span>
-              <strong id="lalamoveWalletBalance">{money(wallet?.balance || 0)}</strong>
-              <small>{t("admin_tenants.wallet.credit_unit")}</small>
-            </div>
-            <div className="tenant-wallet-phase-note tenant-wallet-refresh-row">
-              <span>{t("admin_tenants.wallet.credit_note")}</span>
-              <button type="button" className="btn btn-sm" data-wallet-refresh
-                disabled={walletLoading || Boolean(walletReviewBusy) || !walletTenant?.id}
-                onClick={() => void refreshWallet(walletTenant,walletFocusTopupId)}>
-                <i className="bi bi-arrow-clockwise" aria-hidden="true"/> รีเฟรชสถานะและยอด
-              </button>
-            </div>
+            <section className="tenant-wallet-summary" aria-label={t("admin_tenants.wallet.balance")}>
+              <div className="tenant-wallet-balance-label"><i className="bi bi-wallet2" aria-hidden="true"></i><span>{t("admin_tenants.wallet.balance")}</span></div>
+              <div className="tenant-wallet-balance-value"><strong id="lalamoveWalletBalance">{money(wallet?.balance || 0)}</strong><span>{t("admin_tenants.wallet.credit_unit")}</span></div>
+              <div className="tenant-wallet-balance-foot">
+                <span><i className="bi bi-shield-check" aria-hidden="true"></i>{t("admin_tenants.wallet.credit_note")}</span>
+                <button className="btn btn-sm tenant-wallet-refresh" type="button" data-wallet-refresh
+                  disabled={walletLoading || Boolean(walletReviewBusy) || !walletTenant?.id}
+                  onClick={() => void refreshWallet(walletTenant, walletFocusTopupId)}>
+                  <i className="bi bi-arrow-clockwise" aria-hidden="true"></i><span>{intlLocale.startsWith("th") ? "รีเฟรชยอด" : "Refresh balance"}</span>
+                </button>
+              </div>
+            </section>
             <div id="lalamoveWalletTopups" className="tenant-wallet-unified">
               {walletLoading ? (
                 <div className="tenant-list-loading">{t("admin_tenants.wallet.loading")}</div>
@@ -1884,39 +1926,48 @@ export function AdminTenantsPage() {
                     </div> : null}
                 />
               )}
-              <p className="tenant-wallet-unified-hint">
-                แสดงเฉพาะประวัติเครดิต Lalamove จริงที่บันทึกใน Firebase เท่านั้น
-                Stripe Sandbox แสดงแยก ไม่ถูกนับเป็นเครดิตเงินจริง
-              </p>
             </div>
-            {walletTenant?.id&&<section className="tenant-wallet-sandbox-separate"
-              aria-label="Stripe Sandbox แยกจากเครดิตจริง">
-              <h3><i className="bi bi-shield-lock" aria-hidden="true"/> Stripe Sandbox — เครดิตทดสอบแยกบัญชี</h3>
-              <PlatformStripeWalletSandboxHistory key={walletTenant.id} tenantId={walletTenant.id}/>
-            </section>}
-            <div className="tenant-wallet-history-head tenant-wallet-ledger-head"><strong>{t("admin_tenants.wallet.history")}</strong></div>
-            <div id="lalamoveWalletHistory" className="tenant-wallet-history">
-              {walletLoading ? (
-                <div className="tenant-list-loading">{t("admin_tenants.wallet.loading")}</div>
-              ) : wallet?.error ? (
-                <div className="upload-error">{t("admin_tenants.wallet.load_failed")}</div>
-              ) : Array.isArray(wallet?.transactions) && wallet.transactions.length ? wallet.transactions.map(row => {
-                const credit = row.direction === "credit";
-                const typeKey = `admin_tenants.wallet.types.${String(row.type || "adjustment")}`;
-                const created = row.createdAt
-                  ? new Intl.DateTimeFormat(intlLocale, { year: "numeric", month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }).format(new Date(row.createdAt))
-                  : "-";
-                const reference = row.orderId || row.reference || row.lalamoveOrderId || "";
-                return (
-                  <div className={`tenant-wallet-row ${credit ? "credit" : "debit"}`} key={row.id}>
-                    <div><strong>{t(typeKey)}</strong><small>{created}{reference ? ` · ${reference}` : ""}</small></div>
-                    <span>{credit ? "+" : "−"}{money(row.amount)} {t("admin_tenants.wallet.credit_unit")}</span>
-                  </div>
-                );
-              }) : (
-                <div className="tenant-wallet-empty">{t("admin_tenants.wallet.empty")}</div>
-              )}
-            </div>
+            <section className="tenant-wallet-section" aria-label={t("admin_tenants.wallet.history")}>
+              <div className="tenant-wallet-history-head tenant-wallet-section-heading tenant-wallet-ledger-head">
+                <div><strong><i className="bi bi-clock-history" aria-hidden="true"></i> {t("admin_tenants.wallet.history")}</strong>
+                  <small>{intlLocale.startsWith("th") ? "บันทึกเครดิตเข้าและเครดิตที่ใช้จริงตามลำดับเวลา" : "Chronological credit and debit ledger"}</small></div>
+                <span className="tenant-wallet-count">{Array.isArray(wallet?.transactions) ? wallet.transactions.length : 0}</span>
+              </div>
+              <div id="lalamoveWalletHistory" className="tenant-wallet-history tenant-wallet-ledger">
+                {walletLoading ? (
+                  <div className="tenant-list-loading">{t("admin_tenants.wallet.loading")}</div>
+                ) : wallet?.error ? (
+                  <div className="upload-error">{t("admin_tenants.wallet.load_failed")}</div>
+                ) : Array.isArray(wallet?.transactions) && wallet.transactions.length ? wallet.transactions.map(row => {
+                  const credit = row.direction === "credit";
+                  const typeKey = `admin_tenants.wallet.types.${String(row.type || "adjustment")}`;
+                  const created = row.createdAt
+                    ? new Intl.DateTimeFormat(intlLocale, { year: "numeric", month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }).format(new Date(row.createdAt))
+                    : "-";
+                  const reference = row.orderId || row.reference || row.lalamoveOrderId || "";
+                  return (
+                    <article className={`tenant-wallet-row tenant-wallet-transaction ${credit ? "credit" : "debit"}`} key={row.id}>
+                      <div className="tenant-wallet-transaction-main">
+                        <span className="tenant-wallet-transaction-icon"><i className={`bi bi-${credit ? "arrow-down-left" : "arrow-up-right"}`} aria-hidden="true"></i></span>
+                        <div className="tenant-wallet-transaction-description">
+                          <strong>{t(typeKey)}</strong>
+                          <small>{created}</small>
+                          {reference ? <span className="tenant-wallet-transaction-ref">{reference}</span> : null}
+                        </div>
+                      </div>
+                      <div className="tenant-wallet-transaction-amount">
+                        <strong>{credit ? "+" : "−"}{money(row.amount)} <small>{t("admin_tenants.wallet.credit_unit")}</small></strong>
+                        {typeof row.balanceAfter === "number" && Number.isFinite(row.balanceAfter)
+                          ? <small>{intlLocale.startsWith("th") ? "คงเหลือ" : "Balance"} {money(row.balanceAfter)}</small>
+                          : null}
+                      </div>
+                    </article>
+                  );
+                }) : (
+                  <div className="tenant-wallet-empty">{t("admin_tenants.wallet.empty")}</div>
+                )}
+              </div>
+            </section>
           </div>
           <div className="tenant-dialog-actions">
             <button type="button" className="btn btn-danger" data-close-wallet-dialog onClick={closeWallet}><i className="bi bi-x-circle" aria-hidden="true"></i><span>{t("admin_tenants.common.close")}</span></button>

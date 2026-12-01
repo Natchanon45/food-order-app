@@ -34,18 +34,22 @@ test("Sandbox wallet renders source component and resumes same checkout after un
    try{
     await page.route("**/*",r=>new URL(r.request().url()).hostname==="127.0.0.1"?r.continue():r.abort());
     await page.goto("http://127.0.0.1:"+server.httpServer.address().port+"/"+basename(dir)+"/index.html");
-    const create=page.getByRole("button",{name:"สร้าง QR ทดสอบ"});
+    const create=page.getByRole("button",{name:"สร้าง QR ชำระเงิน"});
+    await page.getByRole("region",{name:"เติมเครดิต Lalamove ผ่าน Stripe PromptPay"}).waitFor();
+    assert.match(await page.locator(".bankalert-wallet-heading").innerText(),/Stripe Sandbox/);
+    assert.doesNotMatch(await page.locator(".bankalert-wallet-heading").innerText(),/ทดสอบ/);
+    assert.match(await page.locator(".bankalert-wallet-footer").innerText(),/ไม่เรียกเก็บเงินจริง/);
     await create.click();
     await page.getByRole("alert").waitFor();
     await page.getByRole("button",{name:"ดำเนินรายการเดิมต่อ"}).click();
-    const link=page.getByRole("link",{name:"เปิด Stripe Checkout"});await link.waitFor();
+    const link=page.getByRole("link",{name:"กลับไปชำระรายการเดิม"});await link.waitFor();
     assert.match(await link.getAttribute("href"),/^https:\/\/checkout\.stripe\.com\//);
     const requests=await page.evaluate(()=>window.__requests);assert.equal(requests.length,2);assert.equal(requests[0],requests[1]);
     assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth)<=width+1);
     await page.getByRole("button",{name:"ตรวจสอบสถานะ"}).click();
     await page.getByRole("button",{name:"เริ่มรายการใหม่"}).waitFor();
     assert.equal(await link.count(),0);
-    assert.match(await page.locator(".bankalert-wallet-amount-summary").innerText(),/300\.00/);
+    assert.match(await page.locator(".bankalert-wallet-footer").innerText(),/300\.00/);
    }finally{await page.close();}
   }
  }finally{await browser?.close();await server?.close();await rm(dir,{recursive:true,force:true});}

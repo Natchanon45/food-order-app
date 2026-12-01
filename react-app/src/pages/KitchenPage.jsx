@@ -1,3 +1,5 @@
+import "@/ui/react-port-kitchen.css";
+import "@/ui/react-port-order-header-compact.css";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Navigate } from "react-router-dom";
 import { useAuth } from "@/auth/AuthProvider";

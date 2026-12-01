@@ -1,3 +1,4 @@
+import "@/ui/react-port-pos-customer-display.css";
 import { useEffect, useMemo, useState } from "react";
 import { Navigate } from "react-router-dom";
 import { LocaleSwitcher } from "@/components/LocaleSwitcher";
@@ -8,6 +9,9 @@ import { useI18n } from "@/i18n/I18nProvider";
 import { useParityPage } from "@/hooks/useParityPage";
 import { watchCustomerDisplay } from "@/data/operationalData";
 import { qrDataUrl } from "@/utils/localQr";
+import { displaySnapshotAvailable, displaySnapshotMatchesScope } from "@/data/customerDisplayPresentation.mjs";
+import { PosCustomerDisplayPayment } from "@/components/PosCustomerDisplayPayment";
+import "@/ui/pos-customer-display-connection.css";
 
 const DEFAULT_DISPLAY_ID = "main-register";
 const safeId = value => String(value || "").trim().replace(/[^a-zA-Z0-9_-]/g, "-").replace(/-+/g, "-").replace(/^-|-$/g, "") || DEFAULT_DISPLAY_ID;
@@ -47,10 +51,12 @@ export function PosCustomerDisplayPage() {
   });
   const params = useMemo(() => new URLSearchParams(location.search), []);
   const displayId = useMemo(() => safeId(params.get("displayId") || params.get("registerId") || DEFAULT_DISPLAY_ID), [params]);
-  const registerId = useMemo(() => safeId(params.get("registerId") || "iphone-01", "iphone-01"), [params]);
+  const registerId = useMemo(() => safeId(params.get("registerId") || displayId), [params, displayId]);
   const [snapshot, setSnapshot] = useState(null);
   const [ready, setReady] = useState(false);
   const [watchError,setWatchError]=useState(false);
+  const [cached,setCached]=useState(false);
+  const [online,setOnline]=useState(()=>navigator.onLine);
   const [retry,setRetry]=useState(0);
   const [fullscreen, setFullscreen] = useState(Boolean(document.fullscreenElement));
   const [pairingOpen, setPairingOpen] = useState(false);
@@ -58,15 +64,29 @@ export function PosCustomerDisplayPage() {
   useEffect(() => {
     if (!tenant?.id || authState.status!=="ready" || tenantState.status!=="ready" || !profile) return undefined;
     let alive=true;
-    setReady(false);setSnapshot(null);setWatchError(false);
+    setReady(false);setSnapshot(null);setWatchError(false);setCached(false);
     const stop = watchCustomerDisplay(
       tenant.id,
       displayId,
-      value => { if(alive){setSnapshot(value || null);setReady(true);setWatchError(false);} },
+      (value, metadata) => {
+        if(!alive)return;
+        const available=displaySnapshotAvailable(metadata);
+        const matches=displaySnapshotMatchesScope(value,tenant.id,displayId);
+        setSnapshot(available && matches ? value : null);
+        setCached(!available);setReady(true);setWatchError(available && !matches);
+      },
       error => { console.error("POS_CUSTOMER_DISPLAY_WATCH_FAILED", error); if(alive){setSnapshot(null);setWatchError(true);setReady(true);} },
     );
     return ()=>{alive=false;stop?.();};
   }, [tenant?.id, displayId,retry,authState.status,tenantState.status,profile?.uid]);
+
+  useEffect(() => {
+    const offline=()=>{setOnline(false);setSnapshot(null);setCached(true);};
+    const reconnect=()=>{setOnline(true);setRetry(value=>value+1);};
+    window.addEventListener("offline",offline);
+    window.addEventListener("online",reconnect);
+    return()=>{window.removeEventListener("offline",offline);window.removeEventListener("online",reconnect);};
+  }, []);
 
   useEffect(() => {
     const handler = () => setFullscreen(Boolean(document.fullscreenElement));
@@ -87,19 +107,6 @@ export function PosCustomerDisplayPage() {
     .sort((a, b) => (Number(b.touchedAt || 0) - Number(a.touchedAt || 0)) || (Number(b.sortIndex || 0) - Number(a.sortIndex || 0))), [snapshot?.items]);
   const totalQuantity = items.reduce((sum, item) => sum + Number(item.qty || 0), 0);
   const updatedAt = millis(snapshot?.updatedAt);
-  const payment = snapshot?.paymentQr || null;
-  const localPaymentQr = useMemo(() => {
-    try { return payment?.payload ? qrDataUrl(payment.payload, { size: 320, margin: 4 }) : ""; }
-    catch { return ""; }
-  }, [payment?.payload]);
-  const primaryPaymentQr = String(payment?.qrImageUrl || "");
-  const [paymentQrSrc, setPaymentQrSrc] = useState("");
-  const [paymentQrFailed, setPaymentQrFailed] = useState(false);
-  useEffect(() => {
-    setPaymentQrFailed(false);
-    setPaymentQrSrc(payment?.error ? "" : (primaryPaymentQr || localPaymentQr));
-  }, [payment?.error, primaryPaymentQr, localPaymentQr]);
-  const paymentVisible = Boolean(payment && snapshot?.status !== "paid");
   const pairingUrl = useMemo(() => {
     const targetPath = displayId.startsWith("quick-order-") ? "/cashier/quick-order" : "/pos";
     const url = new URL(targetPath, location.origin);
@@ -114,7 +121,9 @@ export function PosCustomerDisplayPage() {
   }
   if (!profile) return <Navigate to={`/login?next=${encodeURIComponent(location.pathname + location.search)}`} replace />;
   if (!tenant) return <Navigate to="/" replace />;
-  if(watchError)return <PageReadyOverlay error title={t("pos_customer_display.header.title")} message="ไม่สามารถเชื่อมต่อหน้าจอลูกค้าได้" onRetry={()=>setRetry(v=>v+1)}/>;
+  if(authState.status !== "ready" || tenantState.status !== "ready")
+    return <PageReadyOverlay error title={t("pos_customer_display.header.title")} message={t("pos_customer_display.status.connection_wait")} onRetry={()=>location.reload()}/>;
+  if(watchError || cached || !online)return <PageReadyOverlay error title={t("pos_customer_display.header.title")} message={t("pos_customer_display.status.connection_wait")} onRetry={()=>setRetry(v=>v+1)}/>;
 
   return (
     <div className="display-shell">
@@ -171,25 +180,12 @@ export function PosCustomerDisplayPage() {
             <div className="total-row grand-row"><span>{t("pos_customer_display.total.net_total")}</span><strong id="grandTotal">{money(snapshot?.total, formatNumber)}</strong></div>
           </div>
 
-          <section id="paymentQrPanel" className="payment-qr-card" hidden={!paymentVisible}>
-            <div className="payment-qr-copy"><span>{t("pos_customer_display.payment.title")}</span><strong id="paymentQrAmount">{t("pos_customer_display.payment.amount", { amount: money(payment?.amount, formatNumber) })}</strong><p id="paymentQrVerify">{payment?.error ? t("pos_customer_display.payment.setup_wait") : (payment?.accountName || payment?.shopName || "-")}</p></div>
-            <div className="payment-qr-image-wrap">
-              <div className="thai-qr-payment-header" aria-label="Thai QR Payment"><img className="thai-qr-payment-logo" src="/assets/images/payment-branding/thai-qr-payment.svg" alt="Thai QR Payment" /></div>
-              <div className="payment-qr-body">
-                <div className="promptpay-brand"><img className="promptpay-brand-logo" src="/assets/images/payment-branding/promptpay.svg" alt="PromptPay" /></div>
-                <div className="payment-qr-code">
-                  <img id="paymentQrImage" className="payment-qr-image" src={paymentQrSrc || undefined} alt={t("pos_customer_display.payment.qr_alt")} hidden={!paymentQrSrc || Boolean(payment?.error) || paymentQrFailed} onError={() => { if (localPaymentQr && paymentQrSrc !== localPaymentQr) setPaymentQrSrc(localPaymentQr); else { setPaymentQrSrc(""); setPaymentQrFailed(true); } }} />
-                  <span className="thai-qr-center-mark" aria-hidden="true"><img src="/assets/images/payment-branding/thai-qr-payment-mark.png" alt="" /></span>
-                  <div id="paymentQrError" className="payment-qr-error" hidden={!payment?.error && !paymentQrFailed}>{payment?.error || (paymentQrFailed ? t("pos_customer_display.payment.qr_wait") : "")}</div>
-                </div>
-              </div>
-            </div>
-          </section>
-          <div id="displayThanks" className="paid-state display-thanks" hidden={snapshot?.status === "paid"}>{t("pos_customer_display.payment.thanks")}</div>
+          <PosCustomerDisplayPayment snapshot={snapshot} tenantId={tenant.id} displayId={displayId} t={t} formatNumber={formatNumber}/>
+          <div id="displayThanks" className="display-thanks" hidden={snapshot?.status === "paid"}>{t("pos_customer_display.payment.thanks")}</div>
           <div id="paidState" className="paid-state" hidden={snapshot?.status !== "paid"}>{t("pos_customer_display.payment.thanks")}</div>
         </section>
       </main>
-      <footer className="display-footer"><span></span><span id="updatedAt">{updatedAt ? t("pos_customer_display.status.updated", { time: new Date(updatedAt).toLocaleTimeString("th-TH") }) : ""}</span></footer>
+      <footer className="display-footer"><span></span><span id="updatedAt">{updatedAt ? t("pos_customer_display.status.updated", { time: new Date(updatedAt).toLocaleTimeString("th-TH", {timeZone:"Asia/Bangkok"}) }) : ""}</span></footer>
     </div>
   );
 }

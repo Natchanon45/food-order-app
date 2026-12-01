@@ -1,0 +1,41 @@
+import test,{after} from "node:test";
+import assert from "node:assert/strict";
+import {createRequire} from "node:module";
+import {randomUUID} from "node:crypto";
+const project="demo-penguin-hybrid";
+if(process.env.GCLOUD_PROJECT!==project||!/^127\.0\.0\.1:\d{1,5}$/.test(process.env.FIRESTORE_EMULATOR_HOST||""))throw Error("LOCAL_DEMO_FIRESTORE_REQUIRED");
+const require=createRequire(new URL("../../functions/package.json",import.meta.url));
+const {initializeApp,deleteApp}=require("firebase-admin/app");
+const {getFirestore}=require("firebase-admin/firestore");
+const {runDraft}=require("./platform-promptpay-wallet-draft.js");
+const app=initializeApp({projectId:project}),db=getFirestore(app);
+after(async()=>{await db.terminate();await deleteApp(app);});
+test("persist exact draft once; authorized platform sees it; cannot credit or expose it to another shop",async()=>{
+ const tenantId="qa-"+randomUUID(),otherId="qa-"+randomUUID(),owner="qa-"+randomUUID(),other="qa-"+randomUUID(),platform="qa-"+randomUUID();
+ const batch=db.batch();
+ for(const [id,uid] of [[tenantId,owner],[otherId,other]]){
+  const t=db.collection("tenants").doc(id);
+  batch.set(t,{active:true});batch.set(t.collection("settings").doc("lalamove"),{accountMode:"fod_central",fodCentralApproved:true});
+  batch.set(t.collection("settings").doc("lalamoveWallet"),{balance:250,currency:"THB"});
+  batch.set(db.collection("users").doc(uid),{active:true,role:"owner",tenantId:id});
+ }
+ batch.set(db.collection("users").doc(platform),{active:true,role:"super_admin"});
+ await batch.commit();
+ const input={action:"create",referenceId:randomUUID(),amount:"100.00"};
+ const results=await Promise.all([runDraft(db,{uid:owner},input),runDraft(db,{uid:owner},input)]);
+ assert.deepEqual(results[0],results[1]);
+ assert.equal(results[0].item.amountSatang,10000);
+ assert.equal(results[0].item.payable,false);
+ assert.equal(results[0].item.postedToRealWallet,false);
+ assert.equal((await runDraft(db,{uid:other},{action:"read"})).item,null);
+ await assert.rejects(runDraft(db,{uid:other},input),/DRAFT_CONFLICT/);
+ await assert.rejects(runDraft(db,{uid:owner},{action:"platform_list"}),/ACCESS_DENIED/);
+ const list=await runDraft(db,{uid:platform},{action:"platform_list"});
+ assert.equal(list.items.filter(r=>r.id===input.referenceId).length,1);
+ await assert.rejects(runDraft(db,{uid:owner},{...input,referenceId:randomUUID()}),/DRAFT_ALREADY_EXISTS/);
+ assert.equal((await runDraft(db,{uid:owner},{action:"cancel",referenceId:input.referenceId})).item.status,"canceled");
+ assert.equal((await runDraft(db,{uid:owner},{action:"read"})).item,null);
+ const t=db.collection("tenants").doc(tenantId);
+ assert.equal((await t.collection("settings").doc("lalamoveWallet").get()).data().balance,250);
+ assert.equal((await t.collection("lalamoveWalletTransactions").get()).size,0);
+});

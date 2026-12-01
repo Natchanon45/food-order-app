@@ -1,0 +1,19 @@
+/* Pinned SOURCE /pos/sales stylesheet order (PosSalesPage.useParityPage).
+ * These CSS assets are compiled ahead of React into react-port-auth entry:
+ * neither FTP-only hosts nor the Laravel Vite plugin can fetch public CSS
+ * dynamically at runtime. Keep SOURCE selectors and JSX unchanged.
+ */
+
+/* Existing auxiliary SOURCE assets for revenue/margin/returns and fonts.
+ * Do not replace any underlying stylesheet with a CSS imitation.
+ */
+
+/* LUKKAJA Vite-entry integration ONLY: the independently pinned Admin Sales
+ * SOURCE CSS contains global .receipt-table { min-width: 980px; }, whereas
+ * SOURCE PosSalesPage uses an 80mm receipt. Both styles coexist in this SPA.
+ * Restore the SOURCE POS table's intrinsic width without changing either
+ * original stylesheet, POS JSX, or Admin report tables.
+ */
+body.pos-sales-page[data-module="retail-pos-sales"] #saleDialog .receipt-table.receipt-table-history {
+  min-width: 0;
+}

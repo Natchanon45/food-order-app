@@ -59,11 +59,16 @@ for (const required of [
   "/takeaway",
   "/order",
   "/admin",
+  "/admin/store-settings",
+  "/home",
+  "/session",
+  "/verify-account",
   "/platform",
   "/pos",
   "/pos/backup",
   "/pos/products",
   "/pos/catalog",
+  "/pos/categories",
   "/pos/customer-display",
   "/pos/customers",
   "/pos/payables",
@@ -95,7 +100,7 @@ for (const item of registry.routes) {
 }
 
 const posCount = registry.routes.filter(item => item.group === "pos").length;
-if (posCount !== 21) throw new Error("POS_ROUTE_COUNT_CHANGED: " + posCount);
+if (posCount !== 22) throw new Error("POS_ROUTE_COUNT_CHANGED: " + posCount);
 
 console.log("React migration coverage: PASS");
 console.log("Routes:", registry.routes.length, "| POS:", posCount, "| React shells:", physicalReactShells, "| Pending postbuild shell sync:", pendingShellSync);

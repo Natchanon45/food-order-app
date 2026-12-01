@@ -13,7 +13,8 @@ final class CompanionLocalReset {
         boolean queueCleared = CompanionQueue.factoryReset(context);
         boolean diagnosticsCleared = CompanionDiagnostics.clear(context);
         boolean rawKeyDeleted = RawEventCrypto.eraseKey();
+        boolean probeCleared = HelloWorldProbe.clear(context);
         boolean configCleared = settings.factoryReset();
-        return queueCleared && diagnosticsCleared && rawKeyDeleted && configCleared;
+        return queueCleared && diagnosticsCleared && rawKeyDeleted && probeCleared && configCleared;
     }
 }

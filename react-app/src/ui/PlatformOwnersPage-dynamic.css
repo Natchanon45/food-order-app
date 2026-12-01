@@ -1,3 +1,10 @@
+/* Pinned LUKKAJA 7e47e85f owner page container override. */
+.container.platform-owners-page {
+  width: min(1480px, 100%);
+  max-width: 100%;
+  margin-inline: auto;
+}
+
 /* Phase 7 · Superadmin owner editor: compact in-control labels while keeping
    native credentials and plan selects. The search/funnel toolbar is excluded. */
 .owner-modal .platform-owner-dynamic-field {

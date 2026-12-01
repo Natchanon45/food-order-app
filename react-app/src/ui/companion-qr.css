@@ -12,3 +12,44 @@
 .companion-qr-fallback{display:grid;gap:10px;width:100%;min-width:0}
 .companion-qr-fallback input{width:100%;max-width:100%;font-size:12px}
 .companion-qr-fallback button{justify-self:center;max-width:100%}
+
+.companion-qr-actions{display:grid;gap:10px;width:100%;max-width:440px;min-width:0}
+.companion-qr-expiry{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 14px;border:1px solid #cfe4d7;border-radius:10px;background:#f0f9f3;color:#21543a}
+.companion-qr-expiry>span{font-size:13px;font-weight:600}
+.companion-qr-save{display:flex!important;justify-content:center;align-items:center;gap:8px;width:100%;box-sizing:border-box;min-height:44px}
+
+/* LUKKAJA 100% parity confirmed 5-minute PromptPay QR card on Delivery Success. */
+#customerConfirmedPromptPayQR {
+  box-sizing:border-box;padding:0;margin:0 0 16px;overflow:hidden;
+  background:#fff;border:1px solid #badcc6;border-radius:17px;
+  box-shadow:0 7px 22px #185f2f12;
+}
+#customerConfirmedPromptPayQR .confirmed-qr-header {
+  display:flex;align-items:center;gap:12px;padding:17px 20px;
+  background:linear-gradient(110deg,#103f2d,#107b40);color:#fff;
+}
+#customerConfirmedPromptPayQR .confirmed-qr-icon {
+  display:grid;place-items:center;width:44px;height:44px;flex:0 0 44px;
+  border-radius:12px;background:#ffffff20;font-size:23px;
+}
+#customerConfirmedPromptPayQR .confirmed-qr-header h2 {color:#fff;margin:0 0 3px;font-size:clamp(17px,4.5vw,22px);line-height:1.35}
+#customerConfirmedPromptPayQR .confirmed-qr-header small {color:#d4f1de;font-size:12px}
+#customerConfirmedPromptPayQR .confirmed-qr-body {display:grid;justify-items:center;gap:14px;padding:20px;text-align:center}
+#customerConfirmedPromptPayQR #confirmedOrderPromptPayQR {display:block;width:100%;height:auto;max-width:100%;margin:auto;background:#fff;padding:0;image-rendering:auto}
+#customerConfirmedPromptPayQR .confirmed-qr-expiry {display:flex;align-items:center;justify-content:space-between;gap:16px;width:min(100%,280px);box-sizing:border-box;padding:9px 14px;background:#f1f8f3;border:1px solid #d6e9db;border-radius:10px;color:#366749}
+#customerConfirmedPromptPayQR .confirmed-qr-expiry span {display:inline-flex;align-items:center;gap:6px;font-size:13px;font-weight:600}
+#customerConfirmedPromptPayQR #customerScanQRCountdown {font-size:22px;font-weight:800;line-height:1.25;color:#126b3b;font-variant-numeric:tabular-nums}
+#customerConfirmedPromptPayQR .confirmed-qr-save {display:flex;align-items:center;justify-content:center;gap:8px;box-sizing:border-box;width:min(100%,280px);padding:11px 15px;min-height:44px;background:#e7f3eb;border:1px solid #a8d4b7;color:#115c34;font-weight:700;border-radius:10px;text-decoration:none}
+#customerConfirmedPromptPayQR .confirmed-qr-save:hover {background:#d5ebdc}
+#customerConfirmedPromptPayQR .confirmed-qr-status {font-size:12px;color:#53685b;line-height:1.55}
+@media(max-width:480px){
+  #customerConfirmedPromptPayQR .confirmed-qr-header {padding:14px}
+  #customerConfirmedPromptPayQR .confirmed-qr-body {padding:17px 14px;gap:12px}
+}
+
+#customerConfirmedPromptPayQR .companion-qr-fallback {text-align:left;justify-items:stretch}
+#customerConfirmedPromptPayQR .companion-qr-fallback h3 {margin:0;font-size:17px}
+#customerConfirmedPromptPayQR .companion-qr-fallback #customerRetrySlipPanel {display:grid;gap:12px;min-width:0}
+#customerConfirmedPromptPayQR .companion-qr-fallback .payment-slip-wrap {position:relative;min-width:0}
+#customerConfirmedPromptPayQR .companion-qr-fallback .payment-slip-preview img {object-fit:contain;max-width:88px;max-height:90px}
+#customerConfirmedPromptPayQR .companion-qr-fallback .btn-primary {justify-self:end}

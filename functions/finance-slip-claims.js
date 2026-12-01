@@ -16,6 +16,12 @@ function normalizeReference(ref) {
   }
   return value;
 }
+// Same bank-reference namespace for slip and future bank-authoritative
+// reconciliation. A bank-only payment must not invent a slip file hash.
+function bankReferenceClaimIds({ referenceId = "", transRef = "" } = {}) {
+  return [...new Set([referenceId, transRef].map(normalizeReference)
+    .filter(Boolean).map(ref => "bank_" + digest("finance-slip-bank-v1:" + ref)))].sort();
+}
 function claimIds({ sha256, referenceId = "", transRef = "" } = {}) {
   if (!/^[a-f0-9]{64}$/.test(String(sha256 || ""))) {
     throw new Error("FINANCE_SLIP_SHA256_REQUIRED");
@@ -24,8 +30,7 @@ function claimIds({ sha256, referenceId = "", transRef = "" } = {}) {
   // as a transRef elsewhere cannot be reused as a referenceId here.
   const values = [
     "file_" + sha256,
-    ...[referenceId, transRef].map(normalizeReference)
-      .filter(Boolean).map(ref => "bank_" + digest("finance-slip-bank-v1:" + ref)),
+    ...bankReferenceClaimIds({ referenceId, transRef }),
   ];
   return [...new Set(values)].sort();
 }
@@ -51,6 +56,6 @@ function createClaimsInTransaction(transaction, refs, metadata, timestamp) {
   });
 }
 module.exports = {
-  normalizeReference, claimIds, claimRefs, checkClaimsInTransaction,
+  normalizeReference, bankReferenceClaimIds, claimIds, claimRefs, checkClaimsInTransaction,
   createClaimsInTransaction,
 };

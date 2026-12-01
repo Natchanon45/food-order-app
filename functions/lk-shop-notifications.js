@@ -81,23 +81,48 @@ async function sendPush(db,deviceId,eventId,{pilot=active(),push=pushActive(),
   const tenant=(await db.collection("tenants").doc(dev.tenantId).get()).data();
   if(tenant?.active!==true)return {sent:false,reason:"TENANT_INACTIVE"};
  }
- const notice=(await ref.collection("notices").doc(eventId).get()).data();
+ const noticeRef=ref.collection("notices").doc(eventId);
+ const notice=(await noticeRef.get()).data();
  if(!notice||notice.purpose!==dev.purpose||notice.tenantId!==dev.tenantId)
   return {sent:false,reason:"NOTICE_NOT_OWNED"};
+ if(!Number.isSafeInteger(notice.sequence)||notice.sequence<1)
+  return {sent:false,reason:"NOTICE_SEQUENCE_INVALID"};
+ // Scope this change to the existing Superadmin financial inbox. Claim the
+ // dispatch atomically before sending. Ambiguous FCM responses are never
+ // retried automatically: the original inbox item remains available.
+ const platformFinance=dev.scope==="platform"&&dev.purpose==="superadmin_slip_manual";
+ let target=dev;
+ if(platformFinance){
+  const claim=await db.runTransaction(async tx=>{
+   const [deviceSnap,noticeSnap]=await Promise.all([tx.get(ref),tx.get(noticeRef)]);
+   const current=deviceSnap.data(),item=noticeSnap.data();
+   if(current?.enabled!==true||current.scope!=="platform"||
+      current.purpose!=="superadmin_slip_manual"||current.tenantId!=="global"||
+      !P.FCM.test(current.fcmToken||"")||item?.purpose!==current.purpose||
+      item.tenantId!==current.tenantId||item.sequence!==notice.sequence)
+    return {reason:"DEVICE_OR_NOTICE_CHANGED"};
+   if(item.pushDispatchStatus!==undefined)return {reason:"PUSH_ALREADY_ATTEMPTED"};
+   tx.update(noticeRef,{pushDispatchStatus:"dispatching",pushAttemptedAt:FieldValue.serverTimestamp()});
+   return {device:current};
+  });
+  if(!claim.device)return {sent:false,reason:claim.reason};
+  target=claim.device;
+ }
  try{
-  if(!Number.isSafeInteger(notice.sequence)||notice.sequence<1)
-    return {sent:false,reason:"NOTICE_SEQUENCE_INVALID"};
   await messaging.send({
-   token:dev.fcmToken,
+   token:target.fcmToken,
    notification:{title:"PG Notify",
     body:"คุณมีการแจ้งเตือนใหม่ เปิดแอปเพื่อดูรายละเอียด"},
    data:{eventId:String(notice.sequence)},
    android:{priority:"high",notification:{channelId:"lkshop_staff_alerts_v2"}},
    apns:{payload:{aps:{sound:"default"}}},
   });
+  if(platformFinance)await noticeRef.update({pushDispatchStatus:"sent",pushSentAt:FieldValue.serverTimestamp()});
   return {sent:true};
  }catch{
   // Neither token, response payload nor financial information is logged.
+  if(platformFinance)await noticeRef.update({pushDispatchStatus:"unconfirmed",
+   pushUnconfirmedAt:FieldValue.serverTimestamp()}).catch(()=>{});
   return {sent:false,reason:"FCM_SEND_UNCONFIRMED"};
  }
 }
@@ -122,7 +147,7 @@ async function enqueuePlatform(db,event,{pilot=active(),at=Date.now()}={}){
     device.purpose!=="superadmin_slip_manual")continue;
   if(await createNotice(db,doc.ref,P.hash("lkshop-platform|"+event.id),
     "superadmin_slip_manual","platform","global",
-    "มีรายการหลักฐานการชำระเงินที่ต้องตรวจสอบใน Superadmin",
+    platformPolicy.walletNoticeBody(event),
     "financial_review",at))queued++;
  }
  return {queued};

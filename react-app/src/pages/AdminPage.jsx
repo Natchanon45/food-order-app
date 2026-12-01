@@ -4,7 +4,11 @@ import { LKShopPairingPanel } from "@/components/LKShopPairingPanel";
 import { PaymentCompanionPairingCard } from "@/components/PaymentCompanionPairingCard";
 import { PaymentCompanionObserverCard } from "@/components/PaymentCompanionObserverCard";
 import { BankalertStripeWalletTopup } from "@/components/BankalertStripeWalletTopup";
+import { PlatformLineWalletTopup } from "@/components/PlatformLineWalletTopup";
+import "@/ui/admin-wallet-workspace.css";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { httpsCallable } from "firebase/functions";
+import { functions } from "@/firebase/client";
 import { Link, Navigate } from "react-router-dom";
 import Sortable from "sortablejs";
 import { useAuth } from "@/auth/AuthProvider";
@@ -18,6 +22,7 @@ import { DeliveryHoursEditor } from "@/components/DeliveryHoursEditor";
 import { StoreBrandingEditor } from "@/components/StoreBrandingEditor";
 import { uploadStoreBrandImage } from "@/data/storeBrandingData";
 import { normalizeHeroFocus } from "@/utils/storeHeroFocus";
+import { normalizeDeliveryDiscount, serializeDeliveryDiscount } from "@/utils/deliveryDiscountTiers.mjs";
 import { defaultDeliveryHours, normalizeDeliveryHours, normalizeManualStoreStatus, bangkokClock } from "@/utils/deliveryOpeningHours";
 import { AdminCollapsibleCard } from "@/components/AdminCollapsibleCard";
 import { AdminMobileEntityList } from "@/components/AdminMobileEntityList";
@@ -167,6 +172,7 @@ function normalizedPromotion(settings = {}) {
       0,
       Number(freeShipping.minimumSubtotal ?? value.freeShippingMinimumSubtotal ?? 500) || 0,
     ),
+    discountRules: normalizeDeliveryDiscount(value.deliveryDiscount ?? value.discountRules),
     freeGiftEnabled: freeGift.enabled === true || value.freeGiftEnabled === true,
     freeGiftMaxSelectableItems: Math.max(
       1,
@@ -188,6 +194,7 @@ function promotionForStore(value = {}) {
       enabled: value.freeShippingEnabled === true,
       minimumSubtotal: Math.round(Math.max(0, Number(value.freeShippingMinimumSubtotal || 0)) * 100) / 100,
     },
+    deliveryDiscount: serializeDeliveryDiscount(value.discountRules),
     freeGift: {
       enabled: value.freeGiftEnabled === true,
       maxSelectableItems: Math.max(1, Math.min(20, Number.parseInt(value.freeGiftMaxSelectableItems || 1, 10) || 1)),
@@ -555,17 +562,45 @@ function PromotionEditor({ value, onChange, menus, t, formatMoney, embedded = fa
       <div className="admin-delivery-promotion-block" id="deliveryDiscountSettings">
         <div className="admin-delivery-discount-toolbar">
           <label className="admin-promotion-toggle">
-            <input id="deliveryDiscountEnabled" type="checkbox" checked={false} disabled readOnly />
+            <input id="deliveryDiscountEnabled" type="checkbox" checked={value.discountRules?.enabled === true}
+              onChange={e => patch({ discountRules: { enabled: e.target.checked, tiers: value.discountRules?.tiers || [] } })} />
             <span className="admin-promotion-toggle-ui" />
             <span><strong>เปิดใช้ส่วนลดสำหรับคำสั่งซื้อ Delivery</strong>
-              <small>ส่วนลดตามระดับยอดอาหารยังไม่เปิดใช้งานบน Firebase</small></span>
+              <small>ใช้ยอดอาหารเป็นเกณฑ์ เลือกระดับสูงสุดที่ผ่านเงื่อนไขหนึ่งรายการ และแสดงส่วนลดใต้ค่าจัดส่ง</small></span>
           </label>
-          <button type="button" className="btn btn-sm admin-delivery-discount-add" disabled>
+          <button type="button" className="btn btn-sm admin-delivery-discount-add"
+            onClick={() => patch({ discountRules: { ...(value.discountRules || { enabled: false }), tiers: [...(value.discountRules?.tiers || []),
+              { id: `discount-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 9)}`, minimumSubtotal: "", amount: "" }] } })}>
             <i className="bi bi-plus-lg" aria-hidden="true"/> เพิ่มระดับส่วนลด
           </button>
         </div>
         <div className="admin-delivery-discount-rules">
-          <small className="admin-promotion-help" role="status">ยังไม่สามารถคำนวณส่วนลดตามระดับยอดอาหารจากระบบได้</small>
+          {(value.discountRules?.tiers || []).map((rule, index) => (
+            <div className="admin-delivery-discount-rule" key={rule.id}>
+              <span className="admin-delivery-discount-number">{index + 1}</span>
+              <div className="field">
+                <DynamicField id={`deliveryDiscountMinimum-${rule.id}`} label="ยอดอาหารขั้นต่ำ (บาท)" value={rule.minimumSubtotal}
+                  className="admin-delivery-promotion-dynamic-field">
+                  <input className="input" id={`deliveryDiscountMinimum-${rule.id}`} type="number" min="0.01" step="0.01" value={rule.minimumSubtotal}
+                    disabled={!value.discountRules?.enabled}
+                    onChange={e => patch({ discountRules: { ...value.discountRules, tiers: value.discountRules.tiers.map(item => item.id === rule.id ? { ...item, minimumSubtotal: e.target.value } : item) } })} />
+                </DynamicField>
+              </div>
+              <div className="field">
+                <DynamicField id={`deliveryDiscountAmount-${rule.id}`} label="ส่วนลดค่าจัดส่ง (บาท)" value={rule.amount}
+                  className="admin-delivery-promotion-dynamic-field">
+                  <input className="input" id={`deliveryDiscountAmount-${rule.id}`} type="number" min="0.01" step="0.01" value={rule.amount}
+                    disabled={!value.discountRules?.enabled}
+                    onChange={e => patch({ discountRules: { ...value.discountRules, tiers: value.discountRules.tiers.map(item => item.id === rule.id ? { ...item, amount: e.target.value } : item) } })} />
+                </DynamicField>
+              </div>
+              <button type="button" className="btn btn-sm btn-danger admin-delivery-discount-delete" aria-label={`ลบระดับส่วนลด ${index + 1}`}
+                onClick={() => patch({ discountRules: { ...value.discountRules, tiers: value.discountRules.tiers.filter(item => item.id !== rule.id) } })}>
+                <i className="bi bi-trash" aria-hidden="true"/> ลบ
+              </button>
+            </div>
+          ))}
+          <small className="admin-promotion-help">ไม่จำกัดจำนวนระดับที่ร้านเพิ่มได้ · ยอดซ้ำหรือส่วนลดที่มากกว่ายอดขั้นต่ำจะไม่อนุญาตให้บันทึก · ร้านรับผิดชอบส่วนลดจากยอดอาหารเอง</small>
         </div>
       </div>
       <div className="admin-delivery-promotion-block">
@@ -612,6 +647,7 @@ function AdminSettingsGroup({
   status = "",
   statusTone = "neutral",
   defaultOpen = false,
+  keepMounted = false,
   children,
 }) {
   const [open, setOpen] = useState(defaultOpen);
@@ -637,7 +673,11 @@ function AdminSettingsGroup({
         {status ? <span className={"admin-settings-group-status is-" + statusTone}>{status}</span> : null}
         <span className="admin-settings-group-chevron" aria-hidden="true"><i className={"bi bi-chevron-" + (open ? "up" : "down")}></i></span>
       </button>
-      {open ? <div className="admin-settings-group-body" id={id + "Body"}>{typeof children === "function" ? children(open) : children}</div> : null}
+      {open || keepMounted ? (
+        <div className="admin-settings-group-body" id={id + "Body"} hidden={!open}>
+          {typeof children === "function" ? children(open) : children}
+        </div>
+      ) : null}
     </section>
   );
 }
@@ -727,6 +767,14 @@ export function AdminPage() {
   const [lalamoveSaving, setLalamoveSaving] = useState(false);
   const [lalamoveTesting, setLalamoveTesting] = useState(false);
   const [walletTopupAmount, setWalletTopupAmount] = useState("");
+  const [walletFallbackDraft, setWalletFallbackDraft] = useState(null);
+  const [walletDraftRevision, setWalletDraftRevision] = useState(0);
+  const [walletView,setWalletView] = useState(()=>{
+    const params=new URLSearchParams(window.location.search);
+    return import.meta.env.VITE_PENGUIN_STRIPE_WALLET_LIVE==="1"&&(params.has("lalamove_stripe_live_return")||params.has("lalamove_stripe_live_cancel"))?"real":params.has("lalamove_stripe_return")||params.has("lalamove_stripe_cancel")?"sandbox":"real";
+  });
+
+  useEffect(()=>{setWalletFallbackDraft(null);},[tenant?.id]);
   const [walletTopupFile, setWalletTopupFile] = useState(null);
   const [walletTopupBusy, setWalletTopupBusy] = useState(false);
   const [walletSlipDragOver, setWalletSlipDragOver] = useState(false);
@@ -745,6 +793,10 @@ export function AdminPage() {
   const [promotion, setPromotion] = useState(normalizedPromotion({}));
   const [storeSaving, setStoreSaving] = useState(false);
   const [telegramActiveCount, setTelegramActiveCount] = useState(null);
+  const [preloadedLKShop, setPreloadedLKShop] = useState(null);
+  const [preloadedTelegram, setPreloadedTelegram] = useState(null);
+  const [preloadedCompanion, setPreloadedCompanion] = useState(null);
+  const [preloadedLineWallet, setPreloadedLineWallet] = useState(null);
   const [storeBrandFiles, setStoreBrandFiles] = useState({ logo: null, cover: null });
   const [deliveryHours, setDeliveryHours] = useState(defaultDeliveryHours);
   const [deliveryManualStatus, setDeliveryManualStatus] = useState({ mode: "auto", reason: "", until: "" });
@@ -851,8 +903,40 @@ export function AdminPage() {
   useEffect(() => {
     if (!profile || !["owner", "admin"].includes(profile.role) || !tenant?.id) return undefined;
     let alive = true;
+    const isOwner = profile.role === "owner";
     setInitialReady(false);
-    load().finally(() => { if (alive) setInitialReady(true); });
+    setPreloadedLKShop(null);
+    setPreloadedTelegram(null);
+    setPreloadedCompanion(null);
+    setPreloadedLineWallet(null);
+    const callSafe = (name, payload = {}) =>
+      httpsCallable(functions, name)(payload)
+        .then(res => ({ loaded: true, data: res?.data ?? null, error: null }))
+        .catch(error => ({ loaded: true, data: null, error }));
+
+    Promise.all([
+      load(),
+      callSafe("getLKShopPairingDevices", { scope: "tenant" }),
+      callSafe("getTenantTelegramSettings", {}),
+      isOwner
+        ? callSafe("getPaymentCompanionDashboard", {})
+        : Promise.resolve({ loaded: true, data: null, error: null }),
+      callSafe("platformPromptPayWalletTopup", { action: "read" }),
+    ]).then(([, lkShopRes, telegramRes, companionRes, lineWalletRes]) => {
+      if (!alive) return;
+      setPreloadedLKShop(lkShopRes);
+      setPreloadedTelegram(telegramRes);
+      if (telegramRes?.data?.ok === true && telegramRes.data.storageReady === true && Array.isArray(telegramRes.data.channels)) {
+        const activeCount = ["admin_store", "cashier_delivery", "kitchen_delivery"].filter(purpose => {
+          const item = telegramRes.data.channels.find(c => c.purpose === purpose);
+          return Boolean(item?.enabled && item?.tokenConfigured && item?.chatId);
+        }).length;
+        setTelegramActiveCount(activeCount);
+      }
+      setPreloadedCompanion(companionRes);
+      setPreloadedLineWallet(lineWalletRes);
+      setInitialReady(true);
+    });
     return () => { alive = false; };
   }, [profile?.role, tenant?.id, load]);
 
@@ -1019,8 +1103,14 @@ export function AdminPage() {
     }
     setWalletTopupBusy(true);
     try {
-      const result = await submitTenantLalamoveWalletTopup(tenant.id, amount, walletTopupFile);
-      setWallet(result?.wallet || await loadOwnTenantLalamoveWallet());
+      const draftReferenceId = walletFallbackDraft?.tenantId === tenant.id ? walletFallbackDraft.id : undefined;
+      const result = await submitTenantLalamoveWalletTopup(tenant.id, amount, walletTopupFile, draftReferenceId);
+      if (result?.ok !== true || !result?.item?.id) throw new Error("FOD_WALLET_TOPUP_UNCONFIRMED");
+      if (draftReferenceId) {
+        setWalletFallbackDraft(null);
+        setWalletDraftRevision(value => value + 1);
+      }
+      if (result.wallet) setWallet(result.wallet);
       setWalletTopupAmount("");
       setWalletTopupFile(null);
       const slipInput = document.getElementById("lalamoveFodWalletTopupSlip");
@@ -1028,6 +1118,9 @@ export function AdminPage() {
       showToast(t(result?.autoApproved
         ? "admin.delivery_settings.fod_wallet_topup_auto_approved"
         : "admin.delivery_settings.fod_wallet_topup_submitted"));
+      // Submission has already been confirmed. A later read failure must
+      // not present it as failed or invite a second submission.
+      if (!result.wallet) await refreshWallet();
     } catch (error) {
       console.error("ADMIN_LALAMOVE_TOPUP_FAILED", error);
       const text = String(error?.message || "");
@@ -1199,7 +1292,13 @@ export function AdminPage() {
       showToast(t("admin.store.save_success"));
     } catch (error) {
       console.error("ADMIN_STORE_SAVE_FAILED", error);
-      showToast(t("admin.store.save_failed"), "error");
+      if (error?.message === "DELIVERY_DISCOUNT_TIER_REQUIRED") {
+        showToast("กรุณาเพิ่มระดับส่วนลดอย่างน้อย 1 รายการก่อนเปิดใช้งาน", "error");
+      } else if (error?.message === "DELIVERY_DISCOUNT_TIER_INVALID") {
+        showToast("ข้อมูลระดับส่วนลดไม่ถูกต้อง (ห้ามมียอดขั้นต่ำซ้ำ หรือส่วนลดมากกว่ายอดขั้นต่ำ)", "error");
+      } else {
+        showToast(t("admin.store.save_failed"), "error");
+      }
     } finally {
       setStoreSaving(false);
     }
@@ -1672,7 +1771,7 @@ export function AdminPage() {
     || storeForm.deliveryCodEnabled !== (settings.deliveryCodEnabled !== false);
   const paymentMethodCount = Number(promptPayReady && storeForm.deliveryPromptPayEnabled)
     + Number(bankReady) + Number(storeForm.deliveryCodEnabled);
-  const promotionActiveCount = Number(promotion.freeShippingEnabled) + Number(promotion.freeGiftEnabled);
+  const promotionActiveCount = Number(promotion.freeShippingEnabled) + Number(promotion.discountRules?.enabled === true) + Number(promotion.freeGiftEnabled);
   const deliveryFeeTierCount = fees.filter(item => item.id !== "pickup").length;
   const deliveryStatusText = lalamoveSelected ? "Lalamove" : t("admin.store_workspace.self_delivery");
 
@@ -1724,7 +1823,7 @@ export function AdminPage() {
             </h2>}
             t={t} style={{marginBottom:16}}
           >
-            <PaymentCompanionObserverCard isOwner={profile?.role==="owner"} />
+            <PaymentCompanionObserverCard isOwner={profile?.role==="owner"} initialLoad={preloadedCompanion} />
           </AdminCollapsibleCard>
         ) : null}
 
@@ -1919,6 +2018,7 @@ export function AdminPage() {
               description={t("admin.store_workspace.lalamove_description")}
               status={t(lalamoveStatusKey)}
               statusTone={previewLalamoveAvailable ? "ready" : previewLalamoveMode === "disabled" ? "muted" : "warning"}
+              keepMounted
             >
               <div className="admin-lalamove-account-card admin-settings-inner-panel" id="lalamoveAccountCard">
                             <div className="admin-lalamove-account-modes" id="lalamoveAccountModeOptions">
@@ -1990,91 +2090,32 @@ export function AdminPage() {
                                 </div>
                                 <div className="admin-lalamove-wallet-balance"><span>{t("admin.delivery_settings.fod_wallet_balance")}</span><strong id="lalamoveFodWalletBalance">{money(walletBalance, intlLocale)}</strong><small>{t("admin.delivery_settings.fod_wallet_credit_unit")}</small></div>
                               </div>
-
-                              <BankalertStripeWalletTopup key={tenant?.id} approved={!walletLoadError && walletTopup.allowed === true} />
-
-                              <div className="admin-lalamove-wallet-topup" id="lalamoveFodWalletTopupPanel" hidden={!walletTopupReady}>
-                                <div className="admin-lalamove-wallet-topup-destination">
-                                  <div><span>{t("admin.delivery_settings.fod_wallet_topup_destination")}</span><strong id="lalamoveFodWalletDestinationType">{walletDestinationTypeLabel}</strong></div>
-                                  <div><span>{t("admin.delivery_settings.fod_wallet_topup_account_name")}</span><strong id="lalamoveFodWalletDestinationName">{walletDestination.accountName || "-"}</strong></div>
-                                  <div><span>{t("admin.delivery_settings.fod_wallet_topup_account_number")}</span><strong id="lalamoveFodWalletDestinationNumber">{walletDestination.accountNumber || "-"}</strong></div>
+                              {walletStorageReady && walletBalance <= 0 && lalamoveForm.accountMode === "fod_central" ? (
+                                <div className="admin-lalamove-central-tip" role="status" data-lalamove-zero-wallet-onboarding>
+                                  <i className="bi bi-wallet2" aria-hidden="true"/>
+                                  <div><strong>บัญชี Lalamove เปิดใช้งานได้ แม้ยังไม่มีเครดิต</strong>
+                                    <small>เริ่มด้วยเครดิต 0.00 บาท โดยไม่ต้องตั้งค่าบัญชีกลางใหม่ แต่ต้องเติมเครดิตก่อนส่งงานจัดส่งที่มีค่าใช้จ่ายจริง</small></div>
                                 </div>
-
-                                <div id="lalamoveFodWalletTopupForm" className="admin-lalamove-wallet-topup-form" role="group">
-                                  <label className="admin-lalamove-wallet-topup-amount">
-                                    <span className="admin-lalamove-wallet-field-label">{t("admin.delivery_settings.fod_wallet_topup_amount")}</span>
-                                    <span className="admin-lalamove-wallet-amount-control">
-                                      <span className="admin-lalamove-wallet-amount-icon"><i className="bi bi-cash-stack" aria-hidden="true"></i></span>
-                                      <input className="admin-lalamove-wallet-amount-input" id="lalamoveFodWalletTopupAmount" type="number" min="1" max="1000000" step="0.01" inputMode="decimal" placeholder="0.00" value={walletTopupAmount} disabled={walletTopupBusy} onChange={e => setWalletTopupAmount(e.target.value)} />
-                                      <span className="admin-lalamove-wallet-amount-unit">{t("admin.delivery_settings.fod_wallet_credit_unit")}</span>
-                                    </span>
-                                  </label>
-
-                                  <div className="admin-lalamove-wallet-slip-field">
-                                    <span className="admin-lalamove-wallet-field-label">{t("admin.delivery_settings.fod_wallet_topup_slip")}</span>
-                                    <div
-                                      className={"admin-lalamove-wallet-slip-picker" + (walletTopupFile ? " has-file" : "") + (walletSlipDragOver ? " is-dragover" : "")}
-                                      id="lalamoveFodWalletSlipPicker"
-                                      role="button"
-                                      tabIndex="0"
-                                      aria-describedby="lalamoveFodWalletSlipHint"
-                                      onClick={e => {
-                                        if (walletTopupBusy || e.target.closest("#lalamoveFodWalletSlipClear")) return;
-                                        document.getElementById("lalamoveFodWalletTopupSlip")?.click();
-                                      }}
-                                      onKeyDown={e => {
-                                        if ((e.key !== "Enter" && e.key !== " ") || walletTopupBusy || e.target.closest("#lalamoveFodWalletSlipClear")) return;
-                                        e.preventDefault();
-                                        document.getElementById("lalamoveFodWalletTopupSlip")?.click();
-                                      }}
-                                      onDragEnter={e => { e.preventDefault(); if (!walletTopupBusy) setWalletSlipDragOver(true); }}
-                                      onDragOver={e => { e.preventDefault(); if (!walletTopupBusy) setWalletSlipDragOver(true); }}
-                                      onDragLeave={e => { e.preventDefault(); setWalletSlipDragOver(false); }}
-                                      onDrop={e => {
-                                        e.preventDefault();
-                                        setWalletSlipDragOver(false);
-                                        if (walletTopupBusy) return;
-                                        chooseWalletSlip(e.dataTransfer?.files?.[0] || null);
-                                      }}
-                                    >
-                                      <input id="lalamoveFodWalletTopupSlip" type="file" accept="image/jpeg,image/png,image/webp,application/pdf" disabled={walletTopupBusy} onChange={e => chooseWalletSlip(e.target.files?.[0] || null)} />
-                                      <div className="admin-lalamove-wallet-slip-empty" id="lalamoveFodWalletSlipEmpty" hidden={Boolean(walletTopupFile)}>
-                                        <span className="admin-lalamove-wallet-slip-icon"><i className="bi bi-receipt" aria-hidden="true"></i></span>
-                                        <div><strong>{t("admin.delivery_settings.fod_wallet_topup_choose_slip")}</strong></div>
-                                        <i className="bi bi-upload admin-lalamove-wallet-slip-upload-icon" aria-hidden="true"></i>
-                                      </div>
-                                      <div className="admin-lalamove-wallet-slip-selected" id="lalamoveFodWalletSlipSelected" hidden={!walletTopupFile}>
-                                        <span className="admin-lalamove-wallet-slip-icon is-selected"><i className="bi bi-file-earmark-check" aria-hidden="true"></i></span>
-                                        <div><strong id="lalamoveFodWalletSlipName">{walletTopupFile?.name || "-"}</strong><small id="lalamoveFodWalletSlipSize">{walletTopupFile ? formatFileSize(walletTopupFile.size) : "-"}</small></div>
-                                        <button className="admin-lalamove-wallet-slip-clear" id="lalamoveFodWalletSlipClear" type="button" disabled={walletTopupBusy} aria-label={t("admin.delivery_settings.fod_wallet_topup_clear_file")} onClick={e => { e.preventDefault(); e.stopPropagation(); chooseWalletSlip(null); }}><i className="bi bi-x-lg" aria-hidden="true"></i><span>{t("admin.delivery_settings.fod_wallet_topup_clear_file")}</span></button>
-                                      </div>
-                                    </div>
-                                    <small className="admin-lalamove-wallet-slip-hint" id="lalamoveFodWalletSlipHint">{t("admin.delivery_settings.fod_wallet_topup_file_hint")}</small>
-                                  </div>
-
-                                  <div className="admin-action-row admin-lalamove-wallet-topup-actions">
-                                    <button className="btn btn-primary btn-sm admin-lalamove-wallet-topup-submit" id="lalamoveFodWalletTopupSubmit" type="button" disabled={walletTopupBusy} onClick={submitWalletTopup}><i className="bi bi-cloud-arrow-up" aria-hidden="true"></i><span>{t("admin.delivery_settings.fod_wallet_topup_submit")}</span></button>
-                                  </div>
+                              ) : null}
+                              {lalamoveForm.accountMode === "fod_central" && !walletStorageReady ? (
+                                <div className="admin-lalamove-central-tip" role="alert" data-lalamove-missing-wallet-onboarding>
+                                  <i className="bi bi-exclamation-triangle" aria-hidden="true"/>
+                                  <div><strong>ยังไม่มีบัญชี Wallet สำหรับร้านนี้</strong>
+                                    <small>การอนุมัติบัญชีกลางจะสร้าง Wallet ยอดเริ่มต้น 0.00 บาทโดยอัตโนมัติ โดยไม่เพิ่มเครดิตจำลอง</small></div>
                                 </div>
-                                <small className="admin-lalamove-wallet-topup-help" id="lalamoveFodWalletTopupHelp">{t(walletTopupHelpKey)}</small>
-                                <div className="admin-lalamove-wallet-credit-policy" role="note">
-                                  <p><i className="bi bi-arrow-left-right" aria-hidden="true"></i><span>{t("admin.delivery_settings.fod_wallet_credit_rate")}</span></p>
-                                  <p><i className="bi bi-shield-exclamation" aria-hidden="true"></i><span>{t("admin.delivery_settings.fod_wallet_credit_terms")}</span></p>
-                                </div>
-                              </div>
+                              ) : null}
 
-                              <div className="admin-lalamove-wallet-topup-history">
-                                <div className="admin-lalamove-wallet-ledger-title"><strong>{t("admin.delivery_settings.fod_wallet_topup_history")}</strong><span>{t("admin.delivery_settings.fod_wallet_phase3_note")}</span></div>
-                                <div id="lalamoveFodWalletTopupRequests" className="admin-lalamove-wallet-transactions">
-                                  {walletTopupItems.length ? walletTopupItems.map(item => (
-                                    <div className={"admin-lalamove-wallet-row topup " + String(item.status || "pending")} key={item.id}>
-                                      <div><strong>{money(item.amount || 0, intlLocale)} {t("admin.delivery_settings.fod_wallet_credit_unit")} · {walletStatusLabel(item.status)}</strong><small>{walletDate(item.submittedAt)}{item.verificationStatus ? " · " + item.verificationStatus : ""}</small></div>
-                                      {String(item.status || "") === "pending" ? <button className="btn btn-danger btn-sm" type="button" data-delete-fod-wallet-topup={item.id} disabled={walletDeleteBusy === item.id} onClick={() => removeWalletTopup(item)}><i className="bi bi-trash3" aria-hidden="true"></i><span>{t("admin.delivery_settings.fod_wallet_topup_delete")}</span></button> : null}
-                                    </div>
-                                  )) : <div className="admin-lalamove-wallet-empty">{t("admin.delivery_settings.fod_wallet_topup_empty")}</div>}
-                                </div>
-                              </div>
-
+                              {import.meta.env.VITE_PENGUIN_STRIPE_WALLET_LIVE === "1" ? <BankalertStripeWalletTopup
+                                key={"live-" + tenant?.id}
+                                mode="live"
+                                approved={!walletLoadError && walletTopup.allowed === true}
+                                onSettled={refreshWallet}
+                              /> : null}
+                              <PlatformLineWalletTopup
+                                approved={!walletLoadError && walletTopup.allowed === true}
+                                onCredited={refreshWallet}
+                                initialLoad={preloadedLineWallet}
+                              />
                               <div className="admin-lalamove-wallet-ledger">
                                 <div className="admin-lalamove-wallet-ledger-title"><strong>{t("admin.delivery_settings.fod_wallet_recent")}</strong><span>{t("admin.delivery_settings.fod_wallet_ledger_note")}</span></div>
                                 <div id="lalamoveFodWalletTransactions" className="admin-lalamove-wallet-transactions">
@@ -2122,7 +2163,7 @@ export function AdminPage() {
 
           </form>
 
-          <PaymentCompanionPairingCard key={tenant?.id} isOwner={profile?.role === "owner"} canPair={["owner","admin"].includes(profile?.role)} SettingsGroup={AdminSettingsGroup} notify={showToast} />
+          <PaymentCompanionPairingCard key={tenant?.id} isOwner={profile?.role === "owner"} canPair={["owner","admin"].includes(profile?.role)} SettingsGroup={AdminSettingsGroup} notify={showToast} initialLoad={preloadedCompanion} />
           {["owner","admin"].includes(profile?.role) ? (
             <AdminSettingsGroup
               id="storeLKShopGroup"
@@ -2131,8 +2172,9 @@ export function AdminPage() {
               description="เลือกห้องแจ้งเตือนและจับคู่อุปกรณ์ของแอดมิน แคชเชียร์ และครัว"
               status="3 ห้อง"
               statusTone="ready"
+              keepMounted
             >
-              <LKShopPairingPanel key={tenant?.id} scope="tenant" embedded notify={showToast}/>
+              <LKShopPairingPanel key={tenant?.id} scope="tenant" embedded notify={showToast} initialLoad={preloadedLKShop}/>
             </AdminSettingsGroup>
           ) : null}
 
@@ -2143,8 +2185,9 @@ export function AdminPage() {
             description="ตั้งค่า Bot สำหรับ Admin ร้านค้า แคชเชียร์ และครัว"
             status={telegramActiveCount === null ? "3 ช่องทาง" : `${telegramActiveCount}/3 เปิดใช้งาน`}
             statusTone="ready"
+            keepMounted
           >
-            <TelegramSettingsPanel key={tenant?.id} scope="tenant" onActiveCountChange={setTelegramActiveCount} />
+            <TelegramSettingsPanel key={tenant?.id} scope="tenant" onActiveCountChange={setTelegramActiveCount} initialLoad={preloadedTelegram} />
           </AdminSettingsGroup>
 
           <button className="btn btn-primary admin-store-save-full-row" id="storeSettingsSaveButton" type="submit" form="storeForm" disabled={storeSaving} data-admin-button-icon="floppy"><i className="bi bi-floppy app-icon admin-button-icon" aria-hidden="true"></i><span className="admin-button-label">{t("admin.store.save")}</span></button>

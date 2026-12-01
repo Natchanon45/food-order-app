@@ -1,3 +1,4 @@
+import "@/ui/react-port-register.css";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { PageReadyOverlay } from "@/components/PageReadyOverlay";
 import { getIdToken, onAuthStateChanged, reload, signInWithEmailAndPassword } from "firebase/auth";

@@ -1,0 +1,26 @@
+/* SOURCE returns history, refund dialog, print receipt and visual dashboard. */
+
+
+
+
+
+
+
+
+
+/* LUKKAJA-only tablet bridge: pinned SOURCE 3-column refund insight
+ * minimum widths exceed 768px, while tables should scroll in place. */
+@media (min-width:701px) and (max-width:900px) {
+  body.pos-returns-page .return-container,
+  body.pos-returns-page .return-container > * {
+    min-width:0;
+  }
+  body.pos-returns-page .returns-refund-panel {
+    grid-template-columns:minmax(0,1fr)!important;
+  }
+  body.pos-returns-page .table-wrap {
+    min-width:0;
+    max-width:100%;
+    overflow-x:auto;
+  }
+}

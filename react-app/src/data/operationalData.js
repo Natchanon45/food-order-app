@@ -219,8 +219,8 @@ export async function updateCustomerDisplay(tenantId, displayId, payload = {}) {
 }
 export function watchCustomerDisplay(tenantId, displayId, onValue, onError = console.error) {
   const id = String(displayId || "").trim() || "main-register";
-  return onSnapshot(tenantDoc(tenantId, "customerDisplays", id), snapshot => {
-    onValue(snapshot.exists() ? documentRow(snapshot) : null);
+  return onSnapshot(tenantDoc(tenantId, "customerDisplays", id), { includeMetadataChanges: true }, snapshot => {
+    onValue(snapshot.exists() ? documentRow(snapshot) : null, snapshot.metadata);
   }, onError);
 }
 export async function updateOperationalOrder(tenantId, orderId, patch = {}) {

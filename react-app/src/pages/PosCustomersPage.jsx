@@ -1,3 +1,4 @@
+import "@/ui/react-port-pos-customers-source.css";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { canUseRetailPos, getRetailPosSession } from "@/auth/retailPosSession";
 import { useAuth } from "@/auth/AuthProvider";

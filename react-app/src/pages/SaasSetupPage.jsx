@@ -49,7 +49,7 @@ export function SaasSetupPage() {
   );
   const stylesReady = useParityPage({
     title: t("meta.title"),
-    styles: ["sweet-dialog.css", "super-admin-header.css"],
+    styles: ["app.css", "icons.css", "sweet-dialog.css", "super-admin-header.css"],
     attributes: { "data-roles": "super_admin" },
   });
   const [summary, setSummary] = useState(null);

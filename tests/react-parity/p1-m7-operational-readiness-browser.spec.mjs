@@ -87,12 +87,13 @@ test("Superadmin views bank-cash and credit gaps on 320/390/768/1440, no raw det
   }
  }finally{await browser?.close();await vite?.close();await rm(dir,{recursive:true,force:true});}
 });
-test("Superadmin route mounts gap card, server enforces UAT-only and no credit/payment writer exported",async()=>{
+test("Source tenant directory excludes development gap card, server enforces UAT-only and no credit/payment writer exported",async()=>{
  const route=await readFile("react-app/src/pages/AdminTenantsPage.jsx","utf8");
  const ui=await readFile("react-app/src/components/M7OperationalFinanceReadiness.jsx","utf8");
  const fn=await readFile("functions/index.js","utf8");
  const server=await readFile("functions/m7-operational-finance-readiness.js","utf8");
- assert.match(route,/M7OperationalFinanceReadiness/);
+ // abf988ec removed development-only diagnostics from the normal source-shaped directory.
+ assert.doesNotMatch(route,/M7OperationalFinanceReadiness/);
  assert.match(ui,/result\.canPostOperationalInvoicePaid!==false/);
  assert.match(ui,/result\.canApplyServiceCredit!==false/);
  assert.match(ui,/result\.canReleaseTenant!==false/);

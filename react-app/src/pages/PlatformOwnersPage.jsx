@@ -38,7 +38,7 @@ export function PlatformOwnersPage() {
   const { t, formatNumber } = useI18n();
   const stylesReady = useParityPage({
     title: t("platform_owners.meta.title"),
-    styles: ["tenant-admin.css", "platform-owners-modern.css", "super-admin-header.css"],
+    styles: ["app.css", "icons.css", "tenant-admin.css", "platform-owners-modern.css", "super-admin-header.css"],
     attributes: { "data-roles": "super_admin" },
   });
   const [tenants, setTenants] = useState([]);

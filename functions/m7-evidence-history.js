@@ -64,7 +64,7 @@ exports.getOwnM7FinanceEvidenceHistory=onCall(options,async request=>{
  const filter=selection(request.data);
  return history(db,profile.tenantId,filter);
 });
-exports.getPlatformM7FinanceEvidenceHistory=onCall(options,async request=>{
+exports.getPlatformM7FinanceEvidenceHistory=onCall({...options,memory:"256MiB",cpu:"gcf_gen1",concurrency:1,maxInstances:3},async request=>{
  const db=getFirestore(),profile=await actor(db,request.auth);
  if(profile.role!=="super_admin")throw new HttpsError("permission-denied","Superadmin only");
  const tenantId=request.data?.tenantId;

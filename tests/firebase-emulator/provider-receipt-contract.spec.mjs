@@ -103,3 +103,16 @@ test("scoped history reads actual emulator records for the canonical admin only"
   await assert.rejects(read(db, { uid }, { scope: "platform" }), { code: "permission-denied" });
   await assert.rejects(read(db, { uid }, { scope: "tenant", tenantId: other.tenantId }), { code: "invalid-argument" });
 });
+
+test("callable provider history uses the authenticated canonical scope", async () => {
+  const { getProviderReceiptHistory } = require("./provider-receipt-callables.js");
+  const { binding, event } = fixture();
+  const uid = "demo-callable-" + randomUUID();
+  await db.collection("tenants").doc(binding.tenantId).set({ active: true });
+  await db.collection("users").doc(uid).set({ active: true, role: "owner", tenantId: binding.tenantId });
+  const mine = await recordProviderReceipt(db, binding, event, now);
+  const result = await getProviderReceiptHistory.run({ auth: { uid }, data: { scope: "tenant" } });
+  assert.deepEqual(result.items.map(x => x.id), [mine.id]);
+  await assert.rejects(getProviderReceiptHistory.run({ data: { scope: "tenant" } }), { code: "unauthenticated" });
+  await assert.rejects(getProviderReceiptHistory.run({ auth: { uid }, data: { scope: "platform" } }), { code: "permission-denied" });
+});

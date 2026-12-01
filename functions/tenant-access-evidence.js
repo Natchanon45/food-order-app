@@ -3,7 +3,7 @@
 const {onCall,HttpsError}=require("./managed-email-callable");
 const {getFirestore}=require("firebase-admin/firestore");
 const policy=require("./tenant-access-evidence-policy");
-const options={region:"asia-southeast1",timeoutSeconds:30};
+const options={region:"asia-southeast1",timeoutSeconds:30,memory:"256MiB",cpu:"gcf_gen1",concurrency:1,maxInstances:3};
 const reject=(code,msg)=>new HttpsError(code,msg);
 function selector(data){
  if(!data||typeof data!=="object"||Array.isArray(data)||

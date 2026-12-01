@@ -244,6 +244,8 @@ exports.getPlatformTenantDeletionSafety=
 exports.getPlatformTenantDeletionStatus=
   tenantSafeDeletion.getPlatformTenantDeletionStatus;
 
+exports.platformTenantManagementWeb = require("./platform-tenant-management-web").platformTenantManagementWeb;
+
 const saasMigration = require("./saas-migration");
 exports.inspectLegacySaasMigration = saasMigration.inspectLegacySaasMigration;
 exports.migrateLegacySaasStore = saasMigration.migrateLegacySaasStore;
@@ -281,6 +283,7 @@ exports.testPlatformLalamove = platformSettings.testPlatformLalamove;
 exports.registerPlatformLalamoveWebhook = platformSettings.registerPlatformLalamoveWebhook;
 const platformReceiver = require("./platform-receiver");
 exports.getPlatformReceiptReceiver = platformReceiver.getPlatformReceiptReceiver;
+exports.platformPromptPayWalletDraft = require("./platform-promptpay-wallet-draft-callable").platformPromptPayWalletDraft;
 exports.updatePlatformReceiptReceiver = platformReceiver.updatePlatformReceiptReceiver;
 
 const tenantLalamoveWallet = require("./tenant-lalamove-wallet");
@@ -369,6 +372,15 @@ exports.createStripeWalletSandboxCheckout = stripeWalletCheckout.createStripeWal
 exports.checkStripeWalletSandboxCheckout = stripeWalletCheckout.checkStripeWalletSandboxCheckout;
 exports.expireStripeWalletSandboxCheckout = stripeWalletCheckout.expireStripeWalletSandboxCheckout;
 exports.stripeWalletSandboxWebhook = stripeWalletCheckout.stripeWalletSandboxWebhook;
+// Live deployment is explicitly opt-in; ordinary Test/M7 deployments must
+// not bind absent production secrets.
+if (process.env.PENGUIN_STRIPE_WALLET_LIVE_FUNCTIONS === "1") {
+  const liveStripeWallet = require("./stripe-wallet-live-checkout");
+  for (const name of ["getPlatformStripeWalletLiveStatus","getOwnStripeWalletLive",
+    "createStripeWalletLiveCheckout","checkStripeWalletLiveCheckout",
+    "expireStripeWalletLiveCheckout","stripeWalletLiveWebhook"]) exports[name]=liveStripeWallet[name];
+}
+
 exports.getPlatformTelegramSettings = platformTelegram.getPlatformTelegramSettings;
 exports.savePlatformTelegramSettings = platformTelegram.savePlatformTelegramSettings;
 exports.testPlatformTelegramSettings = platformTelegram.testPlatformTelegramSettings;
@@ -410,7 +422,15 @@ exports.revokePlatformConnectPairing = platformConnectPairing.revokePlatformConn
 exports.platformConnectDeviceStatus = platformConnectPairing.platformConnectDeviceStatus;
 exports.platformConnectDeviceUnpair = platformConnectPairing.platformConnectDeviceUnpair;
 exports.platformConnectDeviceTest = platformConnectPairing.platformConnectDeviceTest;
+exports.platformConnectDeviceNotifications = platformConnectPairing.platformConnectDeviceNotifications;
 exports.confirmPlatformConnectReceiver = platformConnectPairing.confirmPlatformConnectReceiver;
+const platformPromptPayWalletTopup = require("./platform-promptpay-wallet-topup");
+exports.platformPromptPayWalletTopup = platformPromptPayWalletTopup.platformPromptPayWalletTopup;
+const platformPaymentCollection = require("./platform-payment-collection");
+exports.getPlatformPaymentCollection = platformPaymentCollection.getPlatformPaymentCollection;
+exports.updatePlatformPaymentCollection = platformPaymentCollection.updatePlatformPaymentCollection;
+const providerReceiptCallables = require("./provider-receipt-callables");
+exports.getProviderReceiptHistory = providerReceiptCallables.getProviderReceiptHistory;
 const paymentCompanion = require("./payment-companion");
 exports.pairPaymentCompanionDevice = paymentCompanion.pairPaymentCompanionDevice;
 exports.changePaymentCompanionDevice = paymentCompanion.changePaymentCompanionDevice;
@@ -431,6 +451,7 @@ exports.setCompanionAutoKitchenConsent = paymentCompanion.setCompanionAutoKitche
 const companionQR = require("./payment-companion-qr");
 exports.getPublicCompanionQrAvailability = companionQR.getPublicCompanionQrAvailability;
 exports.getPublicCompanionQrState = companionQR.getPublicCompanionQrState;
+exports.rejectCashierLateSlip = require("./cashier-late-slip-rejection").rejectCashierLateSlip;
 exports.submitPublicCompanionLateSlip = companionQR.submitPublicCompanionLateSlip;
 const deliveryCorrection = require("./public-delivery-correction");
 exports.getPublicDeliveryCorrectionState = deliveryCorrection.getPublicDeliveryCorrectionState;

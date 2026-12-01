@@ -54,7 +54,9 @@ service cloud.firestore {
     }
     function deliveryPaymentReviewFieldsUnchanged() {
       return !protectedDeliveryManualReview()
-        || !request.resource.data.diff(resource.data).affectedKeys().hasAny([
+        || ((resource.data.get('paymentQrMode', '') != 'confirmed_order_5m'
+          || !request.resource.data.diff(resource.data).affectedKeys().hasAny(['status', 'cancellationSource', 'cancelledAt']))
+          && !request.resource.data.diff(resource.data).affectedKeys().hasAny([
           'paymentStatus', 'paidAt', 'slipVerifiedAt', 'slipVerificationProvider',
           'slipVerificationStatus', 'slipCheckStatus', 'paymentReviewRequired',
           'paymentReviewedAt', 'paymentReviewedByUid', 'paymentReviewedByEmail',
@@ -67,8 +69,9 @@ service cloud.firestore {
           'companionKitchenAdmittedAt',
           'paymentQrRecipientChanged', 'bankSlipRecheck',
           'bankTransferReviewFlow', 'paymentRecipientId', 'paymentReceiverRevision',
-          'customerCorrectionCapabilityDigest', 'paymentCorrectionRevision', 'paymentCorrectionStatus'
-        ]);
+          'customerCorrectionCapabilityDigest', 'paymentCorrectionRevision', 'paymentCorrectionStatus',
+          'bankReviewCancelledAtUTC', 'financialReviewRequired'
+        ]));
     }
     function validTakeawayOrder() { return validOrderBase() && request.resource.data.orderType == 'takeaway' && request.resource.data.queueNo is string && request.resource.data.pickupStatus == 'waiting' && request.resource.data.paymentStatus in ['unpaid', 'pending_verification'] && ((request.resource.data.customerName is string && request.resource.data.customerName.size() > 0) || (request.resource.data.customerPhone is string && request.resource.data.customerPhone.size() > 0)); }
     function validTableOrder() { return validOrderBase() && request.resource.data.tableCode is string && request.resource.data.tableToken is string && get(/databases/$(database)/documents/tables/$(request.resource.data.tableCode)).data.status == 'occupied' && get(/databases/$(database)/documents/tables/$(request.resource.data.tableCode)).data.orderToken == request.resource.data.tableToken; }
@@ -397,6 +400,9 @@ service cloud.firestore {
     match /stripeWalletSandboxTenants/{path=**} { allow read, write: if false; }
     match /stripeWalletSandboxIntentClaims/{path=**} { allow read, write: if false; }
     match /stripeWalletSandboxControl/{path=**} { allow read, write: if false; }
+    match /stripeWalletLiveTenants/{path=**} { allow read, write: if false; }
+    match /stripeWalletLiveIntentClaims/{path=**} { allow read, write: if false; }
+    match /stripeWalletLiveControl/{path=**} { allow read, write: if false; }
     match /paymentCompanionTenants/{path=**} { allow read, write: if false; }
     match /deliveryDemoBankEvidence/{path=**} { allow read, write: if false; }
     match /deliveryDemoBankKeys/{path=**} { allow read, write: if false; }
@@ -428,7 +434,15 @@ service cloud.firestore {
           'description', 'logoUrl', 'coverUrl', 'updatedAt'
         ]);
       match /menus/{menuId} { allow read: if tenantBusinessEnabled(tenantId, 'order_delivery') && (true); allow create, update, delete: if tenantBusinessEnabled(tenantId, 'order_delivery') && (tenantAdminRole(tenantId)); }
-      match /settings/{settingId} { allow read: if true; allow create, update, delete: if (tenantAdminRole(tenantId) && settingId != 'lalamove' && settingId != 'lalamoveWallet') || (settingId == 'catalog-order' && tenantProductManagerRole(tenantId) && tenantPayloadMatches(tenantId)); }
+      match /settings/{settingId} {
+        // Wallet balance is private to the tenant's administrators and Super Admins.
+        allow read: if settingId != 'lalamoveWallet'
+          || superAdminRole()
+          || (profileTenantMember(tenantId) && profile().role in ['owner', 'admin'])
+          || (signedIn() && request.auth.token.get('email_verified', false) == true
+            && tenantAdminRole(tenantId));
+        allow create, update, delete: if (tenantAdminRole(tenantId) && settingId != 'lalamove' && settingId != 'lalamoveWallet') || (settingId == 'catalog-order' && tenantProductManagerRole(tenantId) && tenantPayloadMatches(tenantId));
+      }
       match /products/{productId} { allow read: if tenantBusinessEnabled(tenantId, 'retail_pos') && (true); allow create: if tenantBusinessEnabled(tenantId, 'retail_pos') && (tenantProductManagerRole(tenantId) && tenantPayloadMatches(tenantId) && ((!('importedFromExcel' in request.resource.data) && !('importedFromCatalog' in request.resource.data)) || tenantOwner(tenantId))); allow update: if tenantBusinessEnabled(tenantId, 'retail_pos') && ((tenantProductManagerRole(tenantId) && tenantPayloadMatches(tenantId) && tenantResourceMatches(tenantId)) || retailStockUpdate(tenantId) || validPosStockUpdate(tenantId)); allow delete: if tenantBusinessEnabled(tenantId, 'retail_pos') && (tenantProductManagerRole(tenantId) && tenantResourceMatches(tenantId)); }
       match /categories/{categoryId} { allow read: if tenantBusinessEnabled(tenantId, 'retail_pos') && (true); allow create, update: if tenantBusinessEnabled(tenantId, 'retail_pos') && (tenantProductManagerRole(tenantId) && tenantPayloadMatches(tenantId)); allow delete: if tenantBusinessEnabled(tenantId, 'retail_pos') && (tenantProductManagerRole(tenantId) && tenantResourceMatches(tenantId)); }
       match /sales/{saleId} { allow get: if tenantBusinessEnabled(tenantId, 'retail_pos') && (tenantMember(tenantId) || canReadPosSaleForTransaction(tenantId, saleId)); allow list: if tenantBusinessEnabled(tenantId, 'retail_pos') && (tenantMember(tenantId)); allow create: if tenantBusinessEnabled(tenantId, 'retail_pos') && ((retailTenantWrite(tenantId) && validRetailSale(tenantId)) || validPosSale(tenantId)); allow update: if tenantBusinessEnabled(tenantId, 'retail_pos') && ((tenantAdminRole(tenantId) && tenantResourceMatches(tenantId)) || (retailTenantWrite(tenantId) && validRetailSaleEnrichment(tenantId)) || (retailTenantWrite(tenantId) && validRetailReturnSaleUpdate(tenantId))); allow delete: if tenantBusinessEnabled(tenantId, 'retail_pos') && (tenantAdminRole(tenantId) && tenantResourceMatches(tenantId)); }
@@ -475,7 +489,7 @@ service cloud.firestore {
       match /taxBuyerProfiles/{profileId} { allow read: if tenantBusinessEnabled(tenantId, 'retail_pos') && (tenantMember(tenantId)); allow create: if tenantBusinessEnabled(tenantId, 'retail_pos') && (retailTenantWrite(tenantId) && tenantPayloadMatches(tenantId)); allow update: if tenantBusinessEnabled(tenantId, 'retail_pos') && (retailTenantWrite(tenantId) && tenantPayloadMatches(tenantId) && tenantResourceMatches(tenantId)); allow delete: if tenantBusinessEnabled(tenantId, 'retail_pos') && (signedIn() && tenantHasRole(tenantId, ['owner', 'admin', 'manager', 'cashier', 'super_admin']) && tenantResourceMatches(tenantId)); }
       match /tables/{tableId} { allow read: if tenantBusinessEnabled(tenantId, 'order_delivery') && (true); allow create, delete: if tenantBusinessEnabled(tenantId, 'order_delivery') && (tenantAdminRole(tenantId)); allow update: if tenantBusinessEnabled(tenantId, 'order_delivery') && (tenantAdminRole(tenantId) || tenantCashierRole(tenantId) || tenantHasRole(tenantId, ['manager']) || validWaitingQueueTableOccupy() || (tenantKitchenRole(tenantId) && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'orderToken', 'sessionStartedAt', 'currentRound', 'orderIds', 'updatedAt', 'tenantId', 'shopId']) && resource.data.status == 'occupied' && request.resource.data.status == 'available' && request.resource.data.orderToken == '') || (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['currentRound', 'orderIds', 'updatedAt', 'tenantId', 'shopId']) && resource.data.status == 'occupied' && request.resource.data.orderToken == resource.data.orderToken && request.resource.data.orderIds is list)); }
       match /waitingQueues/{queueId} { allow read, create, update: if tenantBusinessEnabled(tenantId, 'order_delivery') && (tenantHasRole(tenantId, ['owner', 'admin', 'manager', 'cashier', 'super_admin']) && (request.method == 'get' || request.method == 'list' || tenantPayloadMatches(tenantId))); allow delete: if tenantBusinessEnabled(tenantId, 'order_delivery') && (false); }
-      match /orders/{orderId} { allow get: if tenantBusinessEnabled(tenantId, 'order_delivery') && (true); allow list: if tenantBusinessEnabled(tenantId, 'order_delivery') && (tenantStaffRole(tenantId) || activeTenantTableOrder(tenantId)); allow create: if request.resource.data.get('orderType', '') != 'walkin' && tenantBusinessEnabled(tenantId, 'order_delivery') && request.resource.data.get('orderType', '') != 'delivery' && (superAdminRole() || (tenantStaffRole(tenantId) && (validPublicTenantTakeaway(tenantId) || validTenantTableOrder(tenantId)))); allow update: if resource.data.get('bankTransferReviewFlow', '') != 'notification_first' && resource.data.get('orderType', '') != 'walkin' && tenantBusinessEnabled(tenantId, 'order_delivery') && request.resource.data.get('orderType', '') == resource.data.get('orderType', '') && (tenantCashierRole(tenantId) || tenantAdminRole(tenantId)) && (!protectedDeliveryManualReview() || deliveryPaymentReviewFieldsUnchanged()); allow delete: if resource.data.get('bankTransferReviewFlow', '') != 'notification_first' && resource.data.get('orderType', '') != 'walkin' && tenantBusinessEnabled(tenantId, 'order_delivery') && (superAdminRole() || tenantHasRole(tenantId, ['owner', 'super_admin'])); }
+      match /orders/{orderId} { allow get: if tenantBusinessEnabled(tenantId, 'order_delivery') && (true); allow list: if tenantBusinessEnabled(tenantId, 'order_delivery') && (tenantStaffRole(tenantId) || activeTenantTableOrder(tenantId)); allow create: if request.resource.data.get('orderType', '') != 'walkin' && tenantBusinessEnabled(tenantId, 'order_delivery') && request.resource.data.get('orderType', '') != 'delivery' && (superAdminRole() || (tenantStaffRole(tenantId) && (validPublicTenantTakeaway(tenantId) || validTenantTableOrder(tenantId)))); allow update: if resource.data.get('bankTransferReviewFlow', '') != 'notification_first' && resource.data.get('orderType', '') != 'walkin' && (!protectedDeliveryManualReview() || deliveryPaymentReviewFieldsUnchanged()) && tenantBusinessEnabled(tenantId, 'order_delivery') && request.resource.data.get('orderType', '') == resource.data.get('orderType', '') && (tenantCashierRole(tenantId) || tenantAdminRole(tenantId)); allow delete: if resource.data.get('paymentQrMode', '') != 'confirmed_order_5m' && resource.data.get('bankTransferReviewFlow', '') != 'notification_first' && resource.data.get('orderType', '') != 'walkin' && tenantBusinessEnabled(tenantId, 'order_delivery') && (superAdminRole() || tenantHasRole(tenantId, ['owner', 'super_admin'])); }
       match /customerProfiles/{userId} {
         allow read, delete: if customerContext() && request.auth.uid == userId;
         allow create, update: if
@@ -496,6 +510,7 @@ service cloud.firestore {
       // inspect only their own tenant's billing records, never create/alter
       // invoice amounts, payment status, period seals or immutable snapshots.
       match /paymentCompanionLateSlipAudit/{orderId} { allow read, write: if false; }
+      match /cashierLateSlipRejectionAudit/{orderId} { allow read, write: if false; }
       match /telegramChannels/{channelId} { allow read, write: if false; }
       match /telegramOutbox/{eventId} { allow read, write: if false; }
       match /hybridBillingPeriods/{cycleId} {

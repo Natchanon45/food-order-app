@@ -23,13 +23,13 @@ test("cancelled paid and unpaid receipts remain history but contribute zero sale
 });
 test("sales KPI and receipt history use different inputs, filter defaults to all",()=>{
  const src=page("AdminSalesReportPage");
- assert.match(src,/orders\.filter\(isReceiptHistoryOrder\)/);
+ assert.match(src,/orders\.filter\(order => isReceiptHistoryOrder\(order\) \|\| isExpiredSalesOrder\(order, reportClock\)\)/);
  assert.match(src,/const filteredReceipts = useMemo\(\(\) => matchingReceipts\.filter\(r => r\.status === "normal"\)/);
  assert.match(src,/const receiptRows = useMemo\(/);
  assert.match(src,/matchingReceipts\.filter\(r => !receiptStatus \|\| r\.status === receiptStatus\)/);
  assert.match(src,/const \[receiptStatus, setReceiptStatus\] = useState\(""\)/);
  assert.match(src,/receiptStatusFilter/);
- assert.match(src,/reportedSalesNet\(sorted\)/);
+ assert.match(src,/reportedSalesNet\(sorted, reportClock\)/);
  assert.match(src,/historicalReceiptNet\(order\)/);
  assert.match(src,/receipt-cancelled-banner/);
 });
@@ -47,7 +47,8 @@ test("receipt prints a nonfinancial 30-degree actor watermark and only real cash
  const css=readFileSync("react-app/public/parity/css/cashier-receipt-cancelled-port.css","utf8");
  assert.match(src,/receipt-cancelled-watermark/);
  assert.match(src,/receipt-cancelled-code/);
- assert.match(src,/displayedNet/);
+ assert.match(src,/cancelledReceipt \? orders\.reduce\(\(sum, order\) => sum \+ historicalReceiptNet\(order\), 0\) : total/);
+ assert.match(src,/cancelledReceipt \? <>{money\(historicalNet\)}/);
  assert.match(src,/first\?\.cashReceived !== null/);
  assert.match(css,/rotate\(-30deg\)/);
  assert.match(css,/opacity: \.28/);
@@ -63,6 +64,15 @@ test("server owns all walkin writes, role audit, funds and releases",()=>{
  // All direct browser writes to Walk-in orders are denied, which is stronger
  // than the old payment-timing predicate: only server Callables may mutate.
  assert.match(rules,/allow create: if request\.resource\.data\.get\('orderType', ''\) != 'walkin'/);
- assert.match(rules,/allow update: if resource\.data\.get\('orderType', ''\) != 'walkin'/);
- assert.match(rules,/allow delete: if resource\.data\.get\('orderType', ''\) != 'walkin'/);
+ // Both the legacy and tenant order match blocks must keep an explicit
+ // walk-in exclusion in each mutation rule, regardless of other AND guards.
+ const orderRules=rules.split("\n").filter(line=>line.includes("match /orders/{orderId}")&&line.includes("allow create: if"));
+ assert.equal(orderRules.length,2);
+ for(const rule of orderRules){
+  for(const operation of ["create","update","delete"]){
+   const clause=rule.split("allow "+operation+": if ")[1]?.split(";")[0]||"";
+   const data=operation==="create"?"request.resource.data":"resource.data";
+   assert.ok(clause.includes(data+".get('orderType', '') != 'walkin'"),operation+": "+clause);
+  }
+ }
 });

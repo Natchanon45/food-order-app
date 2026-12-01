@@ -221,23 +221,48 @@ function safeTopupFileName(file) {
   return stem + extension;
 }
 
-export async function submitTenantLalamoveWalletTopup(tenantId, amount, file) {
+async function readWalletFallbackSubmission(draftReferenceId, amount) {
+  const state = await callAdminFunction("platformPromptPayWalletDraft", {
+    action: "fallback_status", referenceId: draftReferenceId,
+  });
+  if (state?.ok !== true || state.payable !== false || state.referenceId !== draftReferenceId ||
+      state.amountSatang !== Math.round(Number(amount)*100) ||
+      !["draft","slip_submitted"].includes(state.state))
+    throw new Error("DRAFT_FALLBACK_STATUS_UNCONFIRMED");
+  if (state.state === "draft") return null;
+  if (!/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(state.topupId || ""))
+    throw new Error("DRAFT_FALLBACK_STATUS_UNCONFIRMED");
+  return {ok:true, recoveredSubmission:true, autoApproved:false, item:{id:state.topupId}};
+}
+export async function submitTenantLalamoveWalletTopup(tenantId, amount, file, draftReferenceId) {
   const id = requireTenantId(tenantId);
   if (!file) throw new Error("FOD_WALLET_TOPUP_SLIP_REQUIRED");
+  if (draftReferenceId) {
+    const recovered = await readWalletFallbackSubmission(draftReferenceId, amount);
+    if (recovered) return recovered;
+  }
   const topupId = crypto.randomUUID();
   const fileName = safeTopupFileName(file);
   const path = `tenants/${id}/lalamove-wallet-topups/${topupId}/${fileName}`;
   const target = storageRef(storage, path);
   await uploadBytes(target, file, { contentType: file.type || "application/octet-stream" });
-  const data = await callAdminFunction("submitTenantLalamoveWalletTopup", {
+  try {
+    return await callAdminFunction("submitTenantLalamoveWalletTopup", {
     topupId,
     amount: Number(amount),
     storagePath: path,
     slipName: file.name || fileName,
     slipMime: file.type || "",
     slipSize: Number(file.size || 0),
-  });
-  return data;
+    ...(draftReferenceId ? {draftReferenceId} : {}),
+    });
+  } catch (error) {
+    if (draftReferenceId) {
+      const recovered = await readWalletFallbackSubmission(draftReferenceId, amount).catch(()=>null);
+      if (recovered) return recovered;
+    }
+    throw error;
+  }
 }
 
 export async function deleteTenantLalamoveWalletTopup(topupId) {

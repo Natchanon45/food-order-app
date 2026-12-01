@@ -42,7 +42,7 @@
 /* Contain original Contact grids within narrow mobile viewports without
    changing their desktop two-column layout or individual card styling. */
 body.platform-contact-page #root,
-body.platform-contact-page #lukkaja-auth-root {
+body.platform-contact-page #root {
   box-sizing: border-box; width: 100% !important; max-width: 100% !important; min-width: 0 !important;
 }
 body.platform-contact-page .container.platform-contact-shell {
@@ -720,6 +720,9 @@ body.platform-contact-page .platform-telegram-header-reload-slot {
   display: flex;
   align-items: center;
   justify-content: flex-end;
+}
+body.platform-contact-page .platform-telegram-header-reload-slot[hidden] {
+  display: none !important;
 }
 body.platform-contact-page .platform-telegram-header-reload-slot > button {
   display: inline-flex;

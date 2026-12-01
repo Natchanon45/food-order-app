@@ -1,21 +1,74 @@
 "use strict";
-// Central Android connection UAT. These capabilities authorize only a
-// connection check and self-revocation. No notification payloads or money.
+// Central & merchant Android PG Connect pairing and structured incoming
+// notification observation (unverified; never settles money or orders).
 const {onCall,onRequest,HttpsError}=require("./managed-email-callable");
-const {getFirestore}=require("firebase-admin/firestore");
+const {getFirestore,FieldValue}=require("firebase-admin/firestore");
 const {randomBytes,randomUUID,createHash}=require("node:crypto");
+const companionPolicy=require("./payment-companion-policy");
 const receiverPolicy=require("./platform-connect-receiver-policy");
-const options={region:"asia-southeast1",timeoutSeconds:20};
-const flags=Object.freeze({mode:"pairing_only",notificationEnabled:false,paymentRoutingEnabled:false,paymentVerified:false});
+const options={region:"asia-southeast1",timeoutSeconds:20,memory:"256MiB",cpu:"gcf_gen1",maxInstances:2};
+const flags=Object.freeze({mode:"notification_uat",notificationEnabled:true,paymentRoutingEnabled:false,paymentVerified:false});
 const validId=/^[a-f0-9-]{36}$/;
 const validKey=/^[a-f0-9]{64}$/;
+const validPkg=/^[a-zA-Z][a-zA-Z0-9_]*(?:\.[a-zA-Z][a-zA-Z0-9_]*)+$/;
+const blockedOtherPkg=/^(jp\.naver\.line\.android|org\.telegram\.|com\.whatsapp|com\.android\.|com\.google\.android\.apps\.messaging|com\.lukkaja\.companion)/;
 const digest=s=>createHash("sha256").update(s).digest("hex");
 const root=db=>db.collection("platformPrivateSettings").doc("connectPairingUatV1");
 const err=(code,message)=>new HttpsError(code,message);
 const snapshot=(tx,ref)=>tx?tx.get(ref):ref.get();
-// The caller chooses a scope, never a tenant ID. The active owner/admin
-// profile determines the store. Pairing-only keys cannot authorize bank data.
 const scopeFlags=scope=>({scope,...flags});
+
+function parseIso(value,now){
+ if(typeof value!=="string"||!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,9})?(?:Z|[+-]\d{2}:\d{2})$/.test(value))return null;
+ const [y,m,d]=value.slice(0,10).split("-").map(Number);
+ const cal=new Date(Date.UTC(y,m-1,d));
+ if(cal.getUTCFullYear()!==y||cal.getUTCMonth()!==m-1||cal.getUTCDate()!==d||Number(value.slice(11,13))>23||Number(value.slice(14,16))>59||Number(value.slice(17,19))>59)return null;
+ const ms=Date.parse(value);
+ if(!Number.isFinite(ms)||ms>now+600000||ms<now-2*365*86400000)return null;
+ return ms;
+}
+
+function parseConnectNotice(input,now=Date.now()){
+ if(!input||typeof input!=="object"||Array.isArray(input))throw Error("INVALID_NOTIFICATION_EVENT");
+ if(input.kind==="raw_notification")throw Error("COMPANION_RAW_NOT_SUPPORTED");
+ const allowed=["appPackage","eventId","source","amount","receiverSuffix","bankDisplayTime","timeBasis","deviceObservedAt"];
+ if(Object.keys(input).some(k=>!allowed.includes(k))||Object.values(input).some(v=>typeof v!=="string"))throw Error("INVALID_NOTIFICATION_EVENT");
+ if(!companionPolicy.HEX.test(input.eventId||"")||!Object.hasOwn(companionPolicy.sources,input.source||"")||
+    !/^X-[0-9]{4}$/.test(input.receiverSuffix||"")||!/^\d{1,9}\.\d{2}$/.test(input.amount||""))
+  throw Error("INVALID_NOTIFICATION_EVENT");
+ const pkg=input.appPackage||"";
+ if(input.source.startsWith("line_")&&pkg!=="jp.naver.line.android")throw Error("INVALID_NOTIFICATION_EVENT");
+ if(input.source==="bank_other_installed"&&(!validPkg.test(pkg)||pkg.length>150||blockedOtherPkg.test(pkg)))throw Error("INVALID_NOTIFICATION_EVENT");
+ if(pkg&&(!validPkg.test(pkg)||pkg.length>150))throw Error("INVALID_NOTIFICATION_EVENT");
+ const [major,minor]=input.amount.split(".").map(Number),amountSatang=major*100+minor;
+ if(major>100000000||amountSatang<=0)throw Error("INVALID_NOTIFICATION_EVENT");
+ const observedMs=parseIso(input.deviceObservedAt,now);
+ if(!Number.isFinite(observedMs))throw Error("INVALID_NOTIFICATION_EVENT");
+ let bankMs=observedMs,timeBasis="bank_display_time";
+ if(input.timeBasis!==undefined){
+  if(input.timeBasis!=="device_observed_only"||input.bankDisplayTime!==undefined)throw Error("INVALID_NOTIFICATION_EVENT");
+  timeBasis="device_observed_only";
+ }else{
+  bankMs=parseIso(input.bankDisplayTime,now);
+  if(!Number.isFinite(bankMs)||observedMs<bankMs-600000||observedMs>bankMs+86400000)throw Error("INVALID_NOTIFICATION_EVENT");
+ }
+ return {eventId:input.eventId,source:input.source,appPackage:pkg,amountSatang,receiverSuffix:input.receiverSuffix,bankMs,observedMs,timeBasis};
+}
+
+function noticeView(row){
+ return {
+  id:row.id,deviceId:row.deviceId,deviceLabel:row.deviceLabel,source:row.source,
+  amountSatang:row.amountSatang,receiverSuffix:row.receiverSuffix,
+  timeBasis:row.timeBasis==="device_observed_only"?"device_observed_only":"bank_display_time",
+  bankAt:new Date(row.bankMs).toISOString(),observedAt:new Date(row.observedMs).toISOString(),
+  deviceObservedUTC:new Date(row.observedMs).toISOString(),
+  receivedAt:new Date(row.receivedMs).toISOString(),
+  autoApproved:row.autoApproved===true||row.verificationStatus==="matched_topup",
+  matchedTargetKind:row.matchedTargetKind||(row.matchedTarget?"lalamove_wallet_topup":null),
+  matchedReference:row.matchedReference||row.matchedTarget||null,
+  verificationStatus:"unverified",paymentVerified:false,
+ };
+}
 async function admin(db,request,tx){
  if(!request.auth?.uid)throw err("unauthenticated","Authentication required");
  const scope=request.data?.scope??"platform";
@@ -32,7 +85,7 @@ async function admin(db,request,tx){
  return {scope,ref:root(db).collection("tenantPairings").doc(user.tenantId),tenantId:user.tenantId};
 }
 function state(row,now){return row?.enabled===true&&Number.isSafeInteger(row.expiresMs)&&row.expiresMs>now;}
-function view(row,now){return {id:row.id,label:row.label,enabled:state(row,now),connected:state(row,now)&&Number.isSafeInteger(row.connectedMs),expiresAt:new Date(row.expiresMs).toISOString(),keyDeleted:row.keyDeleted===true,lastTestAt:Number.isSafeInteger(row.lastTestMs)?new Date(row.lastTestMs).toISOString():null};}
+function view(row,now){return {id:row.id,label:row.label,enabled:state(row,now),connected:state(row,now)&&Number.isSafeInteger(row.connectedMs),expiresAt:new Date(row.expiresMs).toISOString(),keyDeleted:row.keyDeleted===true,lastTestMessage:row.lastTestMessage==="hello world"?"hello world":null,lastTestAt:Number.isSafeInteger(row.lastTestMs)?new Date(row.lastTestMs).toISOString():null,lastSeenAt:Number.isSafeInteger(row.lastSeenMs)?new Date(row.lastSeenMs).toISOString():null};}
 function activeRows(rows,now){return (Array.isArray(rows)?rows:[]).filter(r=>state(r,now));}
 function receiverRef(db,scope,tenantId){
  return scope==="platform"?db.collection("platformPrivateSettings").doc("receiptReceiver"):db.collection("tenants").doc(tenantId).collection("settings").doc("store");
@@ -44,9 +97,14 @@ async function receiverState(db,context,meta,tx){
 
 exports.getPlatformConnectPairing=onCall(options,async request=>{
  const db=getFirestore();const context=await admin(db,request),{scope,ref}=context;
- const meta=(await ref.get()).data()||{},now=Date.now();
+ const [metaSnap,noticesSnap]=await Promise.all([
+  ref.get(),
+  ref.collection("notices").orderBy("receivedMs","desc").limit(20).get(),
+ ]);
+ const meta=metaSnap.data()||{},now=Date.now();
  const receiver=await receiverState(db,context,meta);
- return {ok:true,...scopeFlags(scope),devices:activeRows(meta.devices,now).map(r=>view(r,now)),maxDevices:3,receiver:receiver.public};
+ const notices=noticesSnap.docs.map(d=>noticeView({...d.data(),id:d.id}));
+ return {ok:true,...scopeFlags(scope),devices:activeRows(meta.devices,now).map(r=>view(r,now)),maxDevices:3,receiver:receiver.public,notices};
 });
 exports.createPlatformConnectPairing=onCall(options,async request=>{
  const db=getFirestore(),label=typeof request.data?.label==="string"?request.data.label.trim():"";
@@ -83,7 +141,11 @@ async function deviceOperation(req,res,revoke,test=false){
  if(req.method!==((revoke||test)?"POST":"GET"))return res.status(405).json({error:"METHOD_NOT_ALLOWED"});
  // Test events contain no notification content or financial information.
  const testId=test?req.body?.testId:null;
- if(test&&(!req.body||Object.keys(req.body).length!==1||typeof testId!=="string"||!validId.test(testId)))
+ const hello=test&&req.body?.message==="hello world";
+ // Only the literal synthetic probe, not arbitrary text or external app data.
+ if(test&&(!req.body||typeof testId!=="string"||!validId.test(testId)||
+    !(Object.keys(req.body).length===1&&!Object.hasOwn(req.body,"message")||
+      Object.keys(req.body).length===2&&hello&&Object.hasOwn(req.body,"message")&&Object.hasOwn(req.body,"testId"))))
   return res.status(422).json({error:"INVALID_TEST_EVENT"});
  const token=String(req.get("authorization")||"").match(/^Bearer ([a-f0-9]{64})$/)?.[1];
  if(!token)return res.status(401).json({error:"NOT_PAIRED"});
@@ -106,17 +168,21 @@ async function deviceOperation(req,res,revoke,test=false){
    if(!key.exists||!state(row,now)||row.keyHash!==hash||key.data()?.expiresMs!==row.expiresMs)return null;
    if(test){
     if(!row.connectedMs)return {notConnected:true};
-    if(row.lastTestId===testId)return {testReceived:true,duplicate:true,scope,deviceId:row.id};
+    if(row.lastTestId===testId){
+     if(hello!==(row.lastTestMessage==="hello world"))return {testConflict:true};
+     return {testReceived:true,duplicate:true,scope,deviceId:row.id,...(hello?{testMessage:"hello world"}:{})};
+    }
     if(Number(row.lastTestMs||0)>now-10000)return {rateLimited:true};
-    tx.set(ref,{devices:rows.map(r=>r.id===row.id?{...r,lastTestId:testId,lastTestMs:now}:r)},{merge:true});
-    return {testReceived:true,duplicate:false,scope,deviceId:row.id};
+    tx.set(ref,{devices:rows.map(r=>r.id===row.id?{...r,lastTestId:testId,lastTestMs:now,lastTestMessage:hello?"hello world":null}:r)},{merge:true});
+    return {testReceived:true,duplicate:false,scope,deviceId:row.id,...(hello?{testMessage:"hello world"}:{})};
    }
    if(revoke){tx.delete(keyRef);tx.set(ref,{devices:rows.filter(r=>r.id!==row.id)},{merge:true});return {revoked:true,scope};}
    if(!row.connectedMs)tx.set(ref,{devices:rows.map(r=>r.id===row.id?{...r,connectedMs:now}:r)},{merge:true});
-   return {connected:true,scope,deviceId:row.id,expiresAt:new Date(row.expiresMs).toISOString()};
+   return {connected:true,scope,deviceId:row.id,tenantId:scope==="tenant"?binding.tenantId:null,expiresAt:new Date(row.expiresMs).toISOString()};
   });
   if(!result)return res.status(401).json({error:"NOT_PAIRED"});
   if(result.notConnected)return res.status(409).json({error:"NOT_CONNECTED"});
+  if(result.testConflict)return res.status(409).json({error:"TEST_ID_CONFLICT"});
   if(result.rateLimited)return res.status(429).json({error:"TEST_RATE_LIMIT"});
   return res.status(200).json({ok:true,...flags,...result});
  }catch{return res.status(503).json({error:"CONNECTION_UNAVAILABLE"});}
@@ -125,6 +191,105 @@ exports.platformConnectDeviceStatus=onRequest(options,(req,res)=>deviceOperation
 exports.platformConnectDeviceUnpair=onRequest(options,(req,res)=>deviceOperation(req,res,true));
 
 exports.platformConnectDeviceTest=onRequest(options,(req,res)=>deviceOperation(req,res,false,true));
+
+exports.platformConnectDeviceNotifications=onRequest(options,async(req,res)=>{
+ res.set("Cache-Control","no-store");
+ if(req.method!=="POST")return res.status(405).json({error:"METHOD_NOT_ALLOWED"});
+ const contentType=String(req.get("content-type")||"");
+ if(!/^application\/json(?:;|$)/i.test(contentType))return res.status(415).json({error:"JSON_REQUIRED"});
+ if(Buffer.isBuffer(req.rawBody)&&req.rawBody.length>18000)return res.status(415).json({error:"PAYLOAD_TOO_LARGE"});
+ const token=String(req.get("authorization")||"").match(/^Bearer ([a-f0-9]{64})$/)?.[1];
+ if(!token)return res.status(401).json({error:"NOT_PAIRED"});
+ let parsed;
+ try{
+  parsed=Buffer.isBuffer(req.rawBody)?JSON.parse(req.rawBody.toString("utf8")):req.body;
+ }catch{return res.status(422).json({error:"INVALID_NOTIFICATION_EVENT"});}
+ let item;
+ const now=Date.now();
+ try{
+  item=parseConnectNotice(parsed,now);
+ }catch(e){
+  return res.status(422).json({error:e.message==="COMPANION_RAW_NOT_SUPPORTED"?"COMPANION_RAW_NOT_SUPPORTED":"INVALID_NOTIFICATION_EVENT"});
+ }
+ try{
+  const db=getFirestore(),hash=digest(token),keyRef=root(db).collection("keys").doc(hash);
+  const result=await db.runTransaction(async tx=>{
+   const key=await tx.get(keyRef),binding=key.data();
+   if(!key.exists||!binding)return {unpaired:true};
+   const scope=binding.scope??"platform";
+   if(!["platform","tenant"].includes(scope))return {unpaired:true};
+   let ref=root(db);
+   if(scope==="tenant"){
+    if(typeof binding.tenantId!=="string"||!/^[a-zA-Z0-9_-]{1,128}$/.test(binding.tenantId))return {unpaired:true};
+    const tenant=await tx.get(db.collection("tenants").doc(binding.tenantId));
+    if(tenant.data()?.active!==true)return {unpaired:true};
+    ref=ref.collection("tenantPairings").doc(binding.tenantId);
+   }
+   const metaSnap=await tx.get(ref),meta=metaSnap.data()||{};
+   const rows=meta.devices||[],row=rows.find(r=>r.id===binding.deviceId);
+   if(!state(row,now)||row.keyHash!==hash||binding.expiresMs!==row.expiresMs)return {unpaired:true};
+   const noticeId=digest(row.id+":"+item.eventId),noticeRef=ref.collection("notices").doc(noticeId);
+   const prior=await tx.get(noticeRef);
+   if(prior.exists){
+    const old=prior.data()||{};
+    if(["eventId","amountSatang","source","receiverSuffix","bankMs","observedMs","timeBasis"].some(k=>old[k]!==item[k]))return {conflict:true};
+    return {stored:false,duplicate:true,scope,deviceId:row.id,tenantId:scope==="tenant"?binding.tenantId:null,noticeId};
+   }
+   const receiverRevision=meta.receiverBinding?.confirmed===true&&typeof meta.receiverBinding.revision==="string"?meta.receiverBinding.revision:null;
+   let matchedTopup=false, matchedTarget=null;
+   if(scope==="platform"){
+    const holdRef=db.collection("platformPromptPayWalletAmountHoldsV1").doc("THB-"+item.amountSatang);
+    const holdSnap=await tx.get(holdRef);
+    const hold=holdSnap.data();
+    if(hold&&hold.status==="reserved"&&(hold.expiresAtMs>now||(typeof hold.blockedUntilMs==="number"&&hold.blockedUntilMs>now))&&typeof hold.tenantId==="string"&&typeof hold.referenceId==="string"){
+     const targetTenantRef=db.collection("tenants").doc(hold.tenantId);
+     const targetReqRef=targetTenantRef.collection("platformPromptPayWalletRequestsV1").doc(hold.referenceId);
+     const targetReqSnap=await tx.get(targetReqRef);
+     const targetReq=targetReqSnap.data();
+     if(targetReq&&(targetReq.status==="pending"||targetReq.status==="expired")&&targetReq.amountSatang===item.amountSatang){
+      const walletRef=targetTenantRef.collection("settings").doc("lalamoveWallet");
+      const walletSnap=await tx.get(walletRef);
+      matchedTopup=true;
+      matchedTarget=hold.referenceId;
+      const topupAmount=item.amountSatang/100;
+      const prevBalance=Number(walletSnap.data()?.balance||0);
+      const newBalance=Math.round((prevBalance+topupAmount)*100)/100;
+      tx.update(targetReqRef,{
+       status:"approved",approvedAtMs:now,matchedNoticeId:noticeId,
+       noticeSource:item.source,postedToRealWallet:true,
+      });
+      tx.update(holdRef,{status:"approved"});
+      tx.set(walletRef,{balance:newBalance,currency:"THB",updatedAt:FieldValue.serverTimestamp()},{merge:true});
+      const ledgerId=randomUUID();
+      const ledgerRef=targetTenantRef.collection("lalamoveWalletTransactions").doc(ledgerId);
+      tx.set(ledgerRef,{
+       type:"topup",direction:"credit",amount:topupAmount,
+       balanceBefore:prevBalance,balanceAfter:newBalance,currency:"THB",
+       reference:`TOPUP:${hold.referenceId}`,source:"pg_connect_notice",
+       note:"PG Connect PromptPay auto-matched top-up",
+       metadata:{referenceId:hold.referenceId,noticeId,eventId:item.eventId,source:item.source,deviceLabel:row.label},
+       createdAt:FieldValue.serverTimestamp(),
+      });
+     }
+    }
+   }
+   tx.create(noticeRef,{
+    ...item,id:noticeId,scope,tenantId:scope==="tenant"?binding.tenantId:null,
+    deviceId:row.id,deviceLabel:row.label,receivedMs:now,
+    receiverRevision,
+    verificationStatus:matchedTopup?"matched_topup":"unverified",
+    paymentVerified:false,
+    autoApproved:matchedTopup,
+    ...(matchedTarget?{matchedTarget,matchedTargetKind:"lalamove_wallet_topup",matchedReference:matchedTarget}:{}),
+   });
+   tx.set(ref,{devices:rows.map(r=>r.id===row.id?{...r,connectedMs:r.connectedMs||now,lastSeenMs:now}:r)},{merge:true});
+   return {stored:true,duplicate:false,scope,deviceId:row.id,tenantId:scope==="tenant"?binding.tenantId:null,noticeId,matchedTopup};
+  });
+  if(result.unpaired)return res.status(401).json({error:"NOT_PAIRED"});
+  if(result.conflict)return res.status(409).json({error:"NOTICE_EVENT_CONFLICT"});
+  return res.status(200).json({ok:true,...flags,...result});
+ }catch(err){console.error("platformConnectDeviceNotifications error:",err);return res.status(503).json({error:"NOTICE_STORE_UNAVAILABLE"});}
+});
 
 exports.confirmPlatformConnectReceiver=onCall(options,async request=>{
  const data=request.data||{};

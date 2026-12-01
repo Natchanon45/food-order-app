@@ -5,6 +5,7 @@ const {getFirestore}=require("firebase-admin/firestore");
 const {createHash}=require("node:crypto");
 const policy=require("./stripe-wallet-sandbox-policy");
 const ledger=require("./stripe-wallet-sandbox-ledger");
+const merchantBilling=require("./stripe-wallet-sandbox-merchant");
 const stripeKey=defineSecret("PENGUIN_STRIPE_WALLET_TEST_KEY");
 const webhookKey=defineSecret("PENGUIN_STRIPE_WALLET_TEST_WEBHOOK");
 const options={region:"asia-southeast1",timeoutSeconds:60,secrets:[stripeKey,webhookKey]};
@@ -33,13 +34,22 @@ async function merchant(auth,config){
  return p.tenantId;
 }
 async function stripe(cfg,path,{method="GET",form,idempotency}={}){
- const allowed=method==="GET"?path==="/v1/account"||path==="/v1/payment_method_configurations?limit=30"||/^\/v1\/(checkout\/sessions\/cs_test_[A-Za-z0-9]{8,240}|payment_intents\/pi_[A-Za-z0-9]{8,240}|events\/evt_[A-Za-z0-9]{8,240})$/.test(path):method==="POST"&&(path==="/v1/checkout/sessions"||/^\/v1\/checkout\/sessions\/cs_test_[A-Za-z0-9]{8,240}\/expire$/.test(path));
+ const allowed=method==="GET"?path==="/v1/account"||path==="/v1/payment_method_configurations?limit=30"||/^\/v1\/checkout\/sessions\?limit=100&created%5Bgte%5D=\d{1,12}(?:&starting_after=cs_test_[A-Za-z0-9]{8,240})?$/.test(path)||/^\/v1\/(checkout\/sessions\/cs_test_[A-Za-z0-9]{8,240}|payment_intents\/pi_[A-Za-z0-9]{8,240}|events\/evt_[A-Za-z0-9]{8,240})$/.test(path):method==="POST"&&(path==="/v1/customers"||path==="/v1/checkout/sessions"||/^\/v1\/checkout\/sessions\/cs_test_[A-Za-z0-9]{8,240}\/expire$/.test(path));
  if(!allowed)throw Error("STRIPE_ENDPOINT_INVALID");
  const headers={Authorization:"Bearer "+cfg.key};
  if(method==="POST")headers["Content-Type"]="application/x-www-form-urlencoded";
+ if(method==="POST"&&path==="/v1/checkout/sessions")headers["Stripe-Version"]="2026-09-30.endive";
  if(idempotency)headers["Idempotency-Key"]=idempotency;
  const r=await fetch("https://api.stripe.com"+path,{method,headers,body:method==="POST"?form||new URLSearchParams():undefined,redirect:"error",signal:AbortSignal.timeout(10000)});
- if(!r.ok)throw Error("STRIPE_PROVIDER_UNCONFIRMED");
+ if(!r.ok){
+  const body=await r.json().catch(()=>null);
+  const safeToken=value=>typeof value==="string"&&/^[A-Za-z0-9_\[\].-]{1,120}$/.test(value)?value:null;
+  const operation=path==="/v1/checkout/sessions"?"create_checkout":path==="/v1/account"?"account":path.startsWith("/v1/payment_method_configurations")?"promptpay_config":"read_provider_object";
+  // Only whitelisted diagnostic tokens; no request body, URL, credentials or payment data.
+  const diagnostic={operation,httpStatus:r.status,type:safeToken(body?.error?.type),code:safeToken(body?.error?.code),param:safeToken(body?.error?.param),requestId:safeToken(r.headers.get("request-id"))};
+  console.warn("Stripe Sandbox provider request rejected",diagnostic);
+  throw new HttpsError("failed-precondition","STRIPE_PROVIDER_UNCONFIRMED",diagnostic);
+ }
  return r.json();
 }
 const gateRef=db=>db.collection("stripeWalletSandboxControl").doc("webhook");
@@ -47,7 +57,7 @@ async function gate(db,cfg){
  return !!cfg&&(await gateRef(db).get()).data()?.fingerprint===cfg.fingerprint;
 }
 async function account(cfg,promptpay=false){
- if(!policy.accountVerified(await stripe(cfg,"/v1/account"),cfg.accountId))throw Error("STRIPE_ACCOUNT_MISMATCH");
+ if(!policy.accountVerified(await stripe(cfg,"/v1/account"),cfg.accountId,cfg.key))throw Error("STRIPE_ACCOUNT_MISMATCH");
  if(promptpay&&!policy.promptPayEnabled(await stripe(cfg,"/v1/payment_method_configurations?limit=30")))throw Error("STRIPE_PROMPTPAY_UNAVAILABLE");
 }
 function map(error){
@@ -109,14 +119,38 @@ exports.createStripeWalletSandboxCheckout=onCall(options,async request=>{
   const attempt=await ledger.reserve({db,tenantId,referenceId,amount,accountId:cfg.accountId,uid:request.auth.uid});
   if(attempt.status!=="created")return {ok:true,item:ledger.publicAttempt(attempt)};
   await account(cfg,true);
-  const form=new URLSearchParams({mode:"payment","payment_method_types[0]":"promptpay","line_items[0][price_data][currency]":"thb","line_items[0][price_data][unit_amount]":String(attempt.amountSatang),"line_items[0][price_data][product_data][name]":"PENGUIN Lalamove Sandbox test credit","line_items[0][quantity]":"1",success_url:"https://penguin-food.web.app/admin?lalamove_stripe_return="+referenceId,cancel_url:"https://penguin-food.web.app/admin?lalamove_stripe_cancel="+referenceId});
+  if(!["endive-v1","endive-merchant-v2","endive-merchant-v3"].includes(attempt.checkoutRequestVersion)){
+   const existing=await ledger.findLegacyCheckout(attempt,process.env.PENGUIN_STRIPE_WALLET_LEGACY_RETRY_REFERENCE,async(since,cursor)=>{
+    const query=new URLSearchParams({limit:"100","created[gte]":String(since)});
+    if(cursor)query.set("starting_after",cursor);
+    return stripe(cfg,"/v1/checkout/sessions?"+query.toString());
+   });
+   if(existing){
+    const recovered=existing.status==="open"?await ledger.attachSession({db,attempt,session:existing}):await reconcile(db,cfg,attempt,existing);
+    if(recovered.status==="created")throw Error("SANDBOX_LEGACY_REVIEW_REQUIRED");
+    return {ok:true,item:ledger.publicAttempt(recovered)};
+   }
+  }
+  const form=new URLSearchParams({mode:"payment","allowed_payment_method_types[0]":"promptpay","line_items[0][price_data][currency]":"thb","line_items[0][price_data][unit_amount]":String(attempt.amountSatang),"line_items[0][price_data][product_data][name]":"PENGUIN Lalamove Sandbox test credit","line_items[0][quantity]":"1",success_url:"https://penguin-food.web.app/admin?lalamove_stripe_return="+referenceId,cancel_url:"https://penguin-food.web.app/admin?lalamove_stripe_cancel="+referenceId});
   for(const [name,value] of Object.entries({referenceId,tenantId,purpose:ledger.PURPOSE})){
    form.set("metadata["+name+"]",value);form.set("payment_intent_data[metadata]["+name+"]",value);
   }
-  const session=await stripe(cfg,"/v1/checkout/sessions",{method:"POST",form,idempotency:"penguin-wallet-test-"+tenantId+"-"+referenceId});
+  if(["endive-merchant-v2","endive-merchant-v3"].includes(attempt.checkoutRequestVersion)){
+   const customer=await stripe(cfg,"/v1/customers",{method:"POST",form:merchantBilling.customerForm(attempt),
+    idempotency:"penguin-wallet-test-"+(attempt.checkoutRequestVersion==="endive-merchant-v3"?"merchant-v3":"merchant-v2")+"-"+tenantId+"-"+referenceId});
+   merchantBilling.applyMerchant(form,attempt,customer);
+  }
+  const session=await stripe(cfg,"/v1/checkout/sessions",{method:"POST",form,idempotency:ledger.checkoutIdempotencyKey(attempt)});
   const item=await ledger.attachSession({db,attempt,session});
   return {ok:true,item:ledger.publicAttempt(item)};
- }catch(error){throw map(error);}
+ }catch(error){
+  const reason=String(error?.message||"");
+  if(/^(SANDBOX|STRIPE)_[A-Z0-9_]{1,80}$/.test(reason))console.warn("Stripe Sandbox checkout stopped",{reason});
+  const mapped=map(error);
+  if(!(error instanceof HttpsError)&&/^(SANDBOX|STRIPE)_[A-Z0-9_]{1,80}$/.test(reason))
+    throw new HttpsError(mapped.code,mapped.message,{reason});
+  throw mapped;
+ }
 });
 async function reconcile(db,cfg,attempt,session){
  if(!ledger.validSession(attempt,session)||attempt.sessionId&&attempt.sessionId!==session.id)throw Error("SANDBOX_SESSION_MISMATCH");

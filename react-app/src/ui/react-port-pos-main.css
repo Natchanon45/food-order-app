@@ -1,0 +1,150 @@
+/* SOURCE-first Retail POS /pos page styles.
+ * Exact pinned react-app/src/pages/PosPage.jsx useParityPage stylesheet order:
+ * Natchanon45/food-order-app@3e777250b586a681168b695c2ed7e936ba31a334.
+ * CSS is bundled into the lazy PosPage stylesheet. Do not reconstruct SOURCE.
+ */
+
+/* SOURCE-first Vite integration: shared public ordering app.css uses
+ * .cart-list { display:grid }, stretching a single POS sale row vertically.
+ * SOURCE POS #cartList uses its native block layout; keep all 22 SOURCE
+ * stylesheet blobs and cart-row JSX/CSS unchanged. POS scope only.
+ */
+body[data-module="retail-pos"] #cartList.cart-list { display: block; }
+
+/* The sale discount is one full-width control, not a 96px box.
+   The pinned legacy product-card stylesheet uses max-width:96px!important,
+   while automatic dynamic labels can suppress native label text on this
+   compound input. POS owns this special-case control explicitly. */
+body[data-module="retail-pos"] .cart-panel .summary > label.pos-cart-discount-row {
+  display: grid !important;
+  grid-template-columns: minmax(0,1fr) !important;
+  width: 100% !important;
+  max-width: 100% !important;
+  min-width: 0;
+  align-items: stretch !important;
+  justify-items: stretch;
+  gap: 5px !important;
+  margin: 6px 0 9px !important;
+  font-size: .84rem !important;
+  font-weight: 500;
+  line-height: 1.35 !important;
+}
+body[data-module="retail-pos"] .cart-panel .summary > label.pos-cart-discount-row > span {
+  display: block;
+  width: 100%;
+  font-size: .84rem;
+  color: #174c2e;
+}
+body[data-module="retail-pos"] .cart-panel .summary > label.pos-cart-discount-row > input#discountInput {
+  display: block !important;
+  box-sizing: border-box !important;
+  width: 100% !important;
+  max-width: none !important;
+  min-width: 0 !important;
+  height: 42px !important;
+  min-height: 42px !important;
+  margin: 0 !important;
+  padding: 8px 12px !important;
+  border: 1px solid #bcd9c6 !important;
+  border-radius: 10px !important;
+  background: #fff !important;
+  font-size: 16px !important;
+  text-align: right;
+}
+@media (max-width: 1023px) {
+  /* This is a bottom sheet, not a centered modal. Shared modal decoration
+     is intentionally skipped by app-modal-standard.js. */
+  body[data-module="retail-pos"] .mobile-cart-drawer {
+    box-sizing: border-box !important;
+    left: 0 !important;
+    right: 0 !important;
+    width: 100vw !important;
+    max-width: 100vw !important;
+    min-width: 0 !important;
+    margin: 0 !important;
+    border: 0 !important;
+  }
+  body[data-module="retail-pos"] .mobile-cart-footer,
+  body[data-module="retail-pos"] .mobile-cart-footer > * {
+    width: 100%;
+    min-width: 0;
+    box-sizing: border-box;
+  }
+  body[data-module="retail-pos"] .mobile-cart-discount {
+    display: grid !important;
+    grid-template-columns: minmax(0,1fr) !important;
+    gap: 5px !important;
+    min-width: 0 !important;
+    width: 100% !important;
+    align-items: stretch;
+    font-size: .84rem;
+    font-weight: 500;
+    color: #174c2e;
+  }
+  body[data-module="retail-pos"] .mobile-cart-discount > span {
+    display: block;
+    font-size: .84rem;
+    line-height: 1.3;
+  }
+  body[data-module="retail-pos"] .mobile-cart-discount > input#mobileDiscountInput {
+    display: block !important;
+    box-sizing: border-box !important;
+    width: 100% !important;
+    max-width: none !important;
+    min-width: 0 !important;
+    height: 42px !important;
+    min-height: 42px !important;
+    padding: 8px 12px !important;
+    background: #fff;
+    border: 1px solid #bcd9c6;
+    border-radius: 10px;
+    font-size: 16px;
+    text-align: right;
+  }
+  body[data-module="retail-pos"] .mobile-cart-secondary-actions {
+    display: grid !important;
+    grid-template-columns: repeat(2,minmax(0,1fr)) !important;
+    width: 100%;
+    gap: 8px;
+  }
+  body[data-module="retail-pos"] .mobile-cart-secondary-actions > button,
+  body[data-module="retail-pos"] .mobile-cart-checkout {
+    box-sizing: border-box !important;
+    min-width: 0 !important;
+    width: 100% !important;
+    min-height: 44px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-wrap: wrap;
+    gap: 5px;
+    padding: 8px 6px;
+    text-align: center;
+    line-height: 1.25;
+    white-space: normal;
+    font-size: clamp(12px,3.2vw,15px);
+  }
+  body[data-module="retail-pos"] .mobile-cart-secondary > span {
+    min-width: 0;
+  }
+  body[data-module="retail-pos"] .mobile-cart-checkout {
+    min-height: 48px;
+    font-weight: 700;
+    font-size: 15px;
+    color: #fff;
+    background: linear-gradient(110deg,#0d743b,#159447);
+  }
+}
+@media (min-width: 601px) and (max-width: 1023px) {
+  body[data-module="retail-pos"] .mobile-cart-drawer {
+    left: 50% !important;
+    right: auto !important;
+    bottom: 12px;
+    width: min(720px,calc(100vw - 32px)) !important;
+    max-width: min(720px,calc(100vw - 32px)) !important;
+    transform: translate(-50%,calc(100% + 28px));
+  }
+  body[data-module="retail-pos"] .mobile-cart-drawer.open {
+    transform: translate(-50%,0);
+  }
+}

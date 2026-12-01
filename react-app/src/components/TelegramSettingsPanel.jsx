@@ -134,13 +134,47 @@ function TelegramChannel({ definition, channel, onChange, onSave, onTest, saving
     </fieldset>
   );
 }
-export function TelegramSettingsPanel({ scope = "tenant", onActiveCountChange, hideHeading = false, reloadPortalId = "" }) {
+function parseInitialTelegram(definitions, initialLoad) {
+  if (!initialLoad?.loaded) return null;
+  if (initialLoad.error) {
+    return {
+      channels: Object.fromEntries(definitions.map(def => [def.purpose, emptyChannel(def.purpose)])),
+      status: "error",
+      loadError: errorLabel(initialLoad.error),
+      activeCount: null,
+    };
+  }
+  const data = initialLoad.data;
+  if (data?.ok !== true || data.storageReady !== true || !Array.isArray(data.channels)) {
+    return {
+      channels: Object.fromEntries(definitions.map(def => [def.purpose, emptyChannel(def.purpose)])),
+      status: "error",
+      loadError: errorLabel(new Error("TELEGRAM_SETTINGS_UNAVAILABLE")),
+      activeCount: null,
+    };
+  }
+  const items = Object.fromEntries(definitions.map(def => {
+    const saved = data.channels.find(item => item.purpose === def.purpose) || {};
+    return [def.purpose, {
+      ...emptyChannel(def.purpose), ...saved,
+      botToken: "", clearToken: false,
+      savedChatId: String(saved.chatId || ""),
+      savedEnabled: Boolean(saved.enabled),
+    }];
+  }));
+  const activeCount = definitions.filter(def => items[def.purpose]?.enabled &&
+    items[def.purpose]?.tokenConfigured && items[def.purpose]?.chatId).length;
+  return { channels: items, status: "ready", loadError: "", activeCount };
+}
+export function TelegramSettingsPanel({ scope = "tenant", onActiveCountChange, hideHeading = false, reloadPortalId = "", initialLoad = null }) {
   const definitions = scope === "platform" ? platformChannels : tenantChannels;
   const endpoint = scope === "platform" ? "/api/platform/telegram" : "/api/tenant/telegram";
-  const [channels, setChannels] = useState(() => Object.fromEntries(
-    definitions.map(def => [def.purpose, emptyChannel(def.purpose)])));
-  const [status, setStatus] = useState("loading");
-  const [loadError, setLoadError] = useState("");
+  const initialState = parseInitialTelegram(definitions, initialLoad);
+  const [channels, setChannels] = useState(() => initialState
+    ? initialState.channels
+    : Object.fromEntries(definitions.map(def => [def.purpose, emptyChannel(def.purpose)])));
+  const [status, setStatus] = useState(() => initialState ? initialState.status : "loading");
+  const [loadError, setLoadError] = useState(() => initialState ? initialState.loadError : "");
   const [busy, setBusy] = useState("");
   const [testBusy, setTestBusy] = useState("");
   const [writeUncertain, setWriteUncertain] = useState(false);
@@ -175,7 +209,15 @@ export function TelegramSettingsPanel({ scope = "tenant", onActiveCountChange, h
       showAppToast(message, "error");
     }
   }, [endpoint, scope]);
-  useEffect(() => { void load(); }, [load]);
+  useEffect(() => {
+    if (initialLoad?.loaded) {
+      if (initialState?.activeCount !== null && initialState?.activeCount !== undefined) {
+        onActiveCountChange?.(initialState.activeCount);
+      }
+      return;
+    }
+    void load();
+  }, [initialLoad?.loaded, load]);
   const patch = (purpose, value) => setChannels(current => ({
     ...current, [purpose]: {...current[purpose], ...value},
   }));

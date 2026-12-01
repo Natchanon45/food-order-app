@@ -102,7 +102,7 @@ async function readPage({db,auth,data,scope="merchant"}){
 }
 exports.getOwnHybridIssuedInvoiceStatusPage=onCall(opts,async request=>
  readPage({db:getFirestore(),auth:request.auth,data:request.data}));
-exports.getPlatformHybridIssuedInvoiceStatusPage=onCall(opts,async request=>
+exports.getPlatformHybridIssuedInvoiceStatusPage=onCall({...opts,cpu:"gcf_gen1",concurrency:1,maxInstances:3},async request=>
  readPage({db:getFirestore(),auth:request.auth,data:request.data,
   scope:"platform"}));
 exports._privateForTests={readPage};

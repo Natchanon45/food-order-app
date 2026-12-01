@@ -8,18 +8,21 @@ import "@/ui/payment-companion.css";
 const money=cents=>new Intl.NumberFormat("th-TH",{minimumFractionDigits:2,maximumFractionDigits:2}).format(cents/100);
 const date=value=>{const d=new Date(value||"");return Number.isNaN(d.getTime())?"ยังไม่มีข้อมูล":new Intl.DateTimeFormat("th-TH",{timeZone:"Asia/Bangkok",dateStyle:"medium",timeStyle:"short"}).format(d);};
 const states={candidate:"พบยอดและเวลาที่อาจตรง",ambiguous:"พบหลายรายการ ต้องตรวจสอบ",no_match:"ยังไม่พบรายการตรง",unavailable:"ข้อมูลไม่ครบ ยังยืนยันไม่ได้"};
-export function PaymentCompanionPairingCard({isOwner=false,canPair=isOwner,SettingsGroup,notify=()=>{}}){
- const [data,setData]=useState(null),[error,setError]=useState(""),[label,setLabel]=useState("Android ร้านค้า"),[token,setToken]=useState(""),[visible,setVisible]=useState(false),[busy,setBusy]=useState(false);
+const validDashboard=result=>Boolean(result&&result.paymentVerified===false&&result.bankConfirmed===false&&result.canReleaseKitchen===false&&Array.isArray(result.devices)&&Array.isArray(result.items)&&Array.isArray(result.matches)&&typeof result.enabled==="boolean");
+export function PaymentCompanionPairingCard({isOwner=false,canPair=isOwner,SettingsGroup,notify=()=>{},initialLoad=null}){
+ const hasPreload=Boolean(isOwner&&initialLoad?.loaded);
+ const preloadedValid=hasPreload&&!initialLoad.error&&validDashboard(initialLoad.data);
+ const [data,setData]=useState(()=>preloadedValid?initialLoad.data:null),[error,setError]=useState(()=>hasPreload&&!preloadedValid?"ไม่สามารถอ่านข้อมูลการเชื่อมต่อได้ กรุณารีเฟรช":""),[label,setLabel]=useState("Android ร้านค้า"),[token,setToken]=useState(""),[visible,setVisible]=useState(false),[busy,setBusy]=useState(false);
  const lock=useRef(false),revision=useRef(0);
  const reload=useCallback(async()=>{
   const id=++revision.current;
   try{
    const {data:result}=await httpsCallable(functions,"getPaymentCompanionDashboard")({});
-   if(result?.paymentVerified!==false||result?.bankConfirmed!==false||result?.canReleaseKitchen!==false||!Array.isArray(result.devices)||!Array.isArray(result.items)||!Array.isArray(result.matches)||typeof result.enabled!=="boolean")throw Error("COMPANION_UNCONFIRMED");
+   if(!validDashboard(result))throw Error("COMPANION_UNCONFIRMED");
    if(id===revision.current){setData(result);setError("");}
   }catch{if(id===revision.current){setData(null);setError("ไม่สามารถอ่านข้อมูลการเชื่อมต่อได้ กรุณารีเฟรช");}}
  },[]);
- useEffect(()=>{if(isOwner)void reload();return()=>{revision.current++;};},[isOwner,reload]);
+ useEffect(()=>{if(isOwner&&!initialLoad?.loaded)void reload();return()=>{revision.current++;};},[isOwner,initialLoad?.loaded,reload]);
  const run=async operation=>{
   if(lock.current)return;lock.current=true;setBusy(true);setError("");setToken("");setVisible(false);
   try{await operation();await reload();}
@@ -69,7 +72,7 @@ export function PaymentCompanionPairingCard({isOwner=false,canPair=isOwner,Setti
  if(!canPair||!SettingsGroup)return null;
  const active=data?.devices.filter(d=>d.enabled).length??0,recipient=data?.receiver||{};
  return <div id="paymentCompanionPilot" className="payment-companion-pilot" data-payment-companion-pilot>
- <SettingsGroup id="paymentCompanionSettingsGroup" icon="phone" title="รับแจ้งเงินเข้า Android" description="ตั้งค่าบัญชีรับเงิน การจับคู่อุปกรณ์ และเงื่อนไขปล่อยครัวอัตโนมัติ" status={!data?"ยังไม่ยืนยัน":data.enabled?active+" อุปกรณ์":"ยังไม่เปิดใช้"} statusTone={data?.enabled?"ready":"neutral"}>
+ <SettingsGroup id="paymentCompanionSettingsGroup" icon="phone" title="รับแจ้งเงินเข้า Android" description="ตั้งค่าบัญชีรับเงิน การจับคู่อุปกรณ์ และเงื่อนไขปล่อยครัวอัตโนมัติ" status={!data?"ยังไม่ยืนยัน":data.enabled?active+" อุปกรณ์":"ยังไม่เปิดใช้"} statusTone={data?.enabled?"ready":"neutral"} keepMounted>
   <div className="payment-companion-body">
    <div className="payment-companion-intro"><span className="payment-companion-intro-icon"><i className="bi bi-shield-check" aria-hidden="true"/></span><div><strong>เชื่อมอุปกรณ์รับแจ้งเงินเข้า</strong><p>ใช้ข้อมูลแจ้งเตือนยอดและเวลาเพื่อเสนอรายการที่อาจตรงกันเท่านั้น ไม่ใช่หลักฐานที่ธนาคารรับรอง ไม่เปลี่ยนสถานะ Paid และไม่ปล่อยครัวอัตโนมัติ</p></div><span className="payment-companion-pilot-tag">ตั้งค่า</span></div>
    {isOwner&&data?.enabled&&<>

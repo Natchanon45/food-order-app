@@ -17,7 +17,7 @@ final class CompanionClient {
             "https://penguin-food.web.app/".equals(address);
     }
     static String defaultWebhook(String server) {
-        return server.replaceAll("/$", "") + "/api/companion/notifications";
+        return server.replaceAll("/$", "") + "/api/platform/connect/device/notifications";
     }
     static boolean validWebhook(String server, String url) {
         try {
@@ -29,13 +29,15 @@ final class CompanionClient {
                 && target.getHost() != null && target.getHost().equalsIgnoreCase(base.getHost())
                 && target.getPort() == base.getPort() && target.getUserInfo() == null
                 && target.getQuery() == null && target.getFragment() == null
-                && target.getPath() != null && target.getPath().startsWith("/api/companion/")
+                && target.getPath() != null
+                && (target.getPath().startsWith("/api/platform/connect/device/") || target.getPath().startsWith("/api/companion/"))
                 && !target.getPath().contains("..");
         } catch (Exception ignored) { return false; }
     }
-    static int sendWebhook(String server, String webhook, String token, JSONObject payload) {
-        // Pairing-only UAT never transmits notification contents.
-        throw new IllegalStateException("NOTIFICATION_INGEST_DISABLED");
+    static int sendWebhook(String server, String webhook, String token, JSONObject payload) throws Exception {
+        if (!validWebhook(server, webhook)) throw new IllegalArgumentException("WEBHOOK_INVALID");
+        URI target = new URI(webhook);
+        return request(server, token, target.getRawPath(), payload);
     }
     static int request(String server, String token, String route, JSONObject payload) throws Exception {
         if (!validServer(server) || token == null || !token.matches("[a-f0-9]{64}")) {
@@ -46,10 +48,24 @@ final class CompanionClient {
         } else if ("/api/companion/device/unpair".equals(route) && payload != null) {
             route="/api/platform/connect/device/unpair";
             payload=new JSONObject();
-        } else if ("/api/platform/connect/device/test".equals(route) && payload != null &&
-                   payload.length()==1 && payload.optString("testId").matches("[a-f0-9-]{36}")) {
-            // Explicitly initiated synthetic connectivity test; no notification data.
-        } else throw new IllegalArgumentException("PAIRING_ONLY");
+        } else if ("/api/companion/notifications".equals(route)) {
+            route="/api/platform/connect/device/notifications";
+        }
+        boolean isStatus="/api/platform/connect/device/status".equals(route) && payload == null;
+        boolean isUnpair="/api/platform/connect/device/unpair".equals(route) && payload != null;
+        boolean isTest="/api/platform/connect/device/test".equals(route) && payload != null &&
+                   payload.optString("testId").matches("[a-f0-9-]{36}") &&
+                   (payload.length()==1 || (payload.length()==2 && "hello world".equals(payload.opt("message"))));
+        boolean isNotification="/api/platform/connect/device/notifications".equals(route) && payload != null &&
+                   !"raw_notification".equals(payload.optString("kind")) &&
+                   payload.optString("eventId").matches("[a-f0-9]{64}") &&
+                   !payload.optString("source").isEmpty() &&
+                   !payload.optString("amount").isEmpty() &&
+                   !payload.optString("receiverSuffix").isEmpty() &&
+                   !payload.optString("deviceObservedAt").isEmpty();
+        if (!isStatus && !isUnpair && !isTest && !isNotification) {
+            throw new IllegalArgumentException("UNSUPPORTED_ROUTE");
+        }
         HttpURLConnection connection = (HttpURLConnection) new URL(server.replaceAll("/$", "") + route).openConnection();
         try {
             connection.setConnectTimeout(8000);
@@ -67,7 +83,7 @@ final class CompanionClient {
             }
             int responseCode = connection.getResponseCode();
             // A Hosting fallback can return HTML with HTTP 200. Accept only
-            // the explicit pairing-only JSON acknowledgement from PENGUIN.
+            // the explicit JSON acknowledgement from PENGUIN.
             if (responseCode == 200) {
                 String contentType=connection.getContentType();
                 if(contentType==null || !contentType.toLowerCase(java.util.Locale.ROOT).startsWith("application/json")) return 502;
@@ -80,12 +96,18 @@ final class CompanionClient {
                     }
                 }
                 JSONObject result=new JSONObject(body.toString("UTF-8"));
+                if(isTest && payload.has("message") && !"hello world".equals(result.opt("testMessage"))) return 502;
+                String mode=result.optString("mode");
+                boolean validMode="pairing_only".equals(mode) || "notification_uat".equals(mode);
+                boolean ack=isUnpair ? result.optBoolean("revoked",false)
+                    : isTest ? result.optBoolean("testReceived",false)
+                    : isNotification ? (result.optBoolean("stored",false) || result.optBoolean("duplicate",false))
+                    : result.optBoolean("connected",false);
                 if(!result.optBoolean("ok",false)||(!"platform".equals(result.optString("scope"))&&!"tenant".equals(result.optString("scope")))||
-                    !"pairing_only".equals(result.optString("mode"))||
-                    !Boolean.FALSE.equals(result.opt("notificationEnabled"))||
+                    !validMode||
                     !Boolean.FALSE.equals(result.opt("paymentRoutingEnabled"))||
                     !Boolean.FALSE.equals(result.opt("paymentVerified"))||
-                    !(route.endsWith("/unpair")?result.optBoolean("revoked",false):route.endsWith("/test")?result.optBoolean("testReceived",false):result.optBoolean("connected",false)))return 502;
+                    !ack) return 502;
             }
             return responseCode;
         } finally { connection.disconnect(); }

@@ -114,12 +114,13 @@ test("Superadmin reviews sanitized M7 Source SQL manifest before separately conf
   }
  }finally{await browser?.close();await vite?.close();await rm(dir,{recursive:true,force:true});}
 });
-test("migration UI only calls preflight, is mounted on Superadmin tenant page and has NO finance approval actions",async()=>{
+test("migration UI remains isolated from the normal Source tenant directory and has NO finance approval actions",async()=>{
  const page=await readFile("react-app/src/pages/AdminTenantsPage.jsx","utf8");
  const ui=await readFile("react-app/src/components/M7SourceMigrationPreflight.jsx","utf8");
  const fn=await readFile("functions/index.js","utf8");
  const rules=await readFile("firestore.rules","utf8");
- assert.match(page,/M7SourceMigrationPreflight/);
+ // abf988ec intentionally removed development diagnostics from the normal tenant directory.
+ assert.doesNotMatch(page,/M7SourceMigrationPreflight/);
  assert.match(ui,/previewPlatformM7SourceMigrationPreflight/);
  assert.match(ui,/stagePlatformM7SourceMigrationPreflight/);
  assert.match(ui,/getPlatformM7SourceMigrationPreflightHistory/);

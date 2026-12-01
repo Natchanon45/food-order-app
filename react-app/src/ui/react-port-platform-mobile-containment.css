@@ -1,0 +1,47 @@
+/* LUKKAJA-only correction for global CSS cascade on /platform mobile.
+   Do not edit pinned PENGUIN SOURCE platform-control-center.css.
+   Do not suppress overflow: browser bounding-box tests must detect clipping. */
+@media (max-width: 700px) {
+  #root:has(.platform-shell) {
+    box-sizing: border-box;
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+  }
+  #root .container.platform-shell {
+    box-sizing: border-box;
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+    margin-inline: auto;
+    padding: 14px 12px 80px;
+  }
+  #root .platform-shell > :is(.platform-hero, .platform-cards, .platform-google-api-card, .platform-scope-card) {
+    box-sizing: border-box;
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+  }
+  #root .platform-shell :is(.platform-cards, .platform-branding-grid, .platform-google-api-grid, .platform-slip-receiver-grid) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+  }
+  #root .platform-shell :is(.platform-cards, .platform-branding-grid, .platform-google-api-grid, .platform-slip-receiver-grid) > * {
+    min-width: 0;
+    max-width: 100%;
+    grid-column: auto;
+  }
+  #root .platform-shell .platform-google-api-field :is(input, select, textarea) {
+    box-sizing: border-box;
+    min-width: 0;
+    max-width: 100%;
+    width: 100%;
+  }
+  #root .platform-shell .platform-google-api-actions {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

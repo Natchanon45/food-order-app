@@ -33,3 +33,12 @@ export function generatePromptPayPayload(promptPayId, amount) {
   payload += "6304";
   return payload + crc16(payload);
 }
+
+// Platform bank transfer: use only an explicitly stored alias; never
+// treat the real bank account or the old mixed account type as a QR target.
+export function platformBankPromptPayPayload(accountType,promptPayType,promptPayId,amountCents) {
+ if(!/^01[0-9]{3}$/.test(accountType||"") || !Number.isSafeInteger(amountCents) || amountCents<100)return "";
+ const id=String(promptPayId||"");
+ if(!((promptPayType==="phone"&&/^0[0-9]{9}$/.test(id)) || (promptPayType==="citizen"&&/^[0-9]{13}$/.test(id))))return "";
+ try{return generatePromptPayPayload(id,amountCents/100);}catch{return "";}
+}

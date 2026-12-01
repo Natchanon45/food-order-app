@@ -1,0 +1,21 @@
+/* Exact source parity styles, compiled with Vite, no runtime CSS fetch. */
+
+
+
+
+
+
+/* The source public-contact-card has display:grid, which overrides the
+   browser's [hidden] rule. A failed privileged GET must never reveal a
+   local-default customer-facing preview. */
+.platform-contact-page .platform-contact-preview[hidden] {
+  display: none !important;
+}
+
+/* Preserve the pinned React SOURCE page width despite the shared
+   .container 1120px rule after Vite combines all module CSS. */
+.container.platform-contact-shell {
+  width: min(1480px, 100%);
+  max-width: 100%;
+  margin-inline: auto;
+}

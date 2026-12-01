@@ -13,6 +13,8 @@ import "@/ui/app-modal-standard.js";
 import "@/ui/react-port-modal-standard.css";
 import "@/ui/react-port-dynamic-auto.css";
 import "@/ui/react-port-viewport-footer.css";
+import "@/ui/react-port-platform-mobile-containment.css";
+import "@/ui/react-port-sales-presentation-polish.css";
 import "@/ui/react-port-order-button-font-weight.css";
 import App from "@/app/App";
 

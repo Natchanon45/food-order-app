@@ -9,6 +9,7 @@ import { DynamicField } from "@/components/DynamicField";
 import { sweetConfirm } from "@/components/sweetDialog";
 import { loadPlatformReceiptReceiver, savePlatformReceiptReceiver } from "@/data/platformReceiptReceiver";
 import "@/ui/platform-receiver-redesign.css";
+import "@/ui/react-port-platform.css";
 import { PageReadyOverlay } from "@/components/PageReadyOverlay";
 import { ParityFooter } from "@/components/ParityFooter";
 import { UserMenu } from "@/components/UserMenu";
@@ -170,7 +171,7 @@ export function PlatformPage() {
   const { t, raw, formatNumber, intlLocale } = useI18n();
   const stylesReady = useParityPage({
     title: t("platform.meta.title"),
-    styles: ["platform-control-center.css", "super-admin-header.css"],
+    styles: ["app.css", "icons.css", "platform-control-center.css", "super-admin-header.css"],
     attributes: { "data-roles": "super_admin" },
   });
 

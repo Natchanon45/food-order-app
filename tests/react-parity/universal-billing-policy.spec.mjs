@@ -60,7 +60,11 @@ test("Legacy Hybrid preview remains read-only and directly accessible without du
   assert.match(previewServer, /if \(!tenantAnchorDate\(snap\.data\(\)\)\)/);
   assert.match(previewServer, /firstMonth: month === anchor\.slice\(0, 7\)/);
   assert.match(previewServer, /const minMonth = tenantAnchorDate\(tenant\)\?\.slice\(0, 7\)/);
-  assert.match(home, /\{tenant\?\.billingPolicyVersion === "hybrid_v1" \? \(/);
+  // d6643b1f restored the single Source central-reports card for both legacy and hybrid tenants.
+  assert.equal((home.match(/href="\/reports\/revenue-share"/g)||[]).length,1);
+  assert.doesNotMatch(home,/href="\/reports\/hybrid-billing"/);
+  const router=fs.readFileSync("react-app/src/app/App.jsx","utf8");
+  assert.match(router,/<Route path="\/reports\/hybrid-billing" element=\{<HybridBillingReportPage \/>\}/);
   assert.match(home, /href="\/reports\/revenue-share" cardKey="revenue_share"/);
   assert.doesNotMatch(previewPage, /tenant\?\.billingPolicyVersion !== "hybrid_v1"/);
   assert.match(previewPage, /tenantAnniversaryMonth\(tenant\)/);

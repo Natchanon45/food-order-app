@@ -117,6 +117,19 @@ body.admin-vr-page :is(.admin-promotion-money-input, .admin-promotion-number-inp
 
 /* Section 5: editable delivery-fee rows. Keep the source table's grid
    placement, pickup lock, readonly and native input min/step/change handlers. */
+body.admin-react-store-master #deliveryFeeOptionsList .delivery-fee-row {
+  align-items: start !important;
+}
+body.admin-react-store-master #deliveryFeeOptionsList .delivery-fee-index {
+  margin: 2px auto 0 !important;
+}
+body.admin-react-store-master #deliveryFeeOptionsList .delivery-fee-static-value {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: flex-end !important;
+  min-height: 42px !important;
+  box-sizing: border-box !important;
+}
 body.admin-react-store-master #deliveryFeeOptionsList .admin-delivery-fee-dynamic-field {
   --lk-field-height: 42px;
   min-width: 0;

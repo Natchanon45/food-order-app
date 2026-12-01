@@ -149,6 +149,9 @@ body.admin-vr-page .admin-settings-group-body{
   border-top:1px solid #edf2ef;
   background:#fcfefd;
 }
+body.admin-vr-page .admin-settings-group-body[hidden]{
+  display:none!important;
+}
 body.admin-vr-page .admin-store-basic-grid{
   display:grid;
   grid-template-columns:minmax(0,1fr) minmax(220px,.5fr);

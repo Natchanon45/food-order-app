@@ -11,7 +11,7 @@ const lalamoveLifecycle=require(path.join(root,"functions/lalamove-order-lifecyc
 const test=operational.__test;
 const read=p=>fs.readFileSync(path.join(root,p),"utf8");
 
-assert.deepEqual(Object.keys(operational).sort(),["assignWalkInTable","closeWalkInTable","createWalkInOrder","moveTableSession","releaseQuickOrderHeldBill","settleTableSession"]);
+assert.deepEqual(Object.keys(operational).sort(),["appendUnpaidWalkInItems","assignWalkInTable","cancelDeferredWalkIn","cancelReviewedPaidWalkIn","cashierCancelOrderSafely","cashierPickupAction","cashierRecordCashReceipt","closeWalkInTable","createWalkInOrder","kitchenApplyOrderAction","moveTableSession","releaseQuickOrderHeldBill","settleDeferredWalkIn","settleTableSession","updateDeferredKitchen"]);
 assert.equal(test.queueNumber(3),"Q003");
 assert.equal(test.queueNumber(1012),"Q1012");
 assert.equal(test.bangkokDateKey(new Date("2026-09-27T17:30:00Z")),"2026-09-28");
@@ -129,7 +129,10 @@ for(const marker of [
   'throw new HttpsError("failed-precondition", "LALAMOVE_ACCOUNT_NOT_READY")'
 ]) assert.ok(lalamoveDispatch.includes(marker),"central Lalamove approval gate missing: "+marker);
 for(const marker of [
-  'lalamoveCompletionPatch(context.order, current.status, nowIso)',
+  'lalamoveCompletionPatch(stored, finalStatus, nowIso)',
+  'const finalStatus = storedTerminal ? storedStatus : incomingStatus;',
+  'if (storedTerminal && !lalamoveCompletionNeedsRepair(stored)) return stored;',
+  'tx.set(context.orderRef, patch, { merge: true });',
   'lalamoveCompletionNeedsRepair(context.order)',
   'cached: true, repaired: true'
 ]) assert.ok(lalamoveDispatch.includes(marker),"Lalamove completion close/repair contract missing: "+marker);
@@ -145,16 +148,16 @@ const cashierSource=read("react-app/src/pages/CashierPage.jsx");
 assert.ok(cashierSource.includes('if (isWaitingQueuePlaceholder(order) || order.status === "cancelled") return false;'),"Cashier cancelled-order terminal guard missing");
 assert.ok(cashierSource.includes('if (lalamoveCodAwaitingSettlement(order)) return true;'),"Cashier completed COD settlement exception missing");
 assert.ok(cashierSource.includes('if (order.status === "completed" || lalamoveDeliveryCompleted(order)) return false;'),"Cashier completed-order terminal guard missing");
-assert.ok(cashierSource.includes('normalizedOrders.filter(lalamoveCompletionStale)'),"Cashier stale-completed repair scan missing");
-assert.ok(cashierSource.includes('refreshLalamoveDispatch(tenant.id, orderId)'),"Cashier stale-completed repair callable missing");
-assert.ok(cashierSource.includes('CASHIER_TABLE_SETTLEMENT_REPAIR_FAILED'),"Cashier stale table-settlement repair scan missing");
-assert.ok(cashierSource.includes('settleTableSession(tenant.id, rounds[0].id)'),"Cashier table payment settlement callable missing");
+assert.ok(!cashierSource.includes('normalizedOrders.filter(lalamoveCompletionStale)'),"Cashier must not repair financial state on mount");
+assert.ok(cashierSource.includes('refreshLalamoveDispatch(tenant.id, order.id)'),"Cashier explicit status refresh callable missing");
+assert.ok(!cashierSource.includes('CASHIER_TABLE_SETTLEMENT_REPAIR_FAILED'),"Cashier must not settle tables on mount");
+assert.ok(cashierSource.includes('settleTableSession(tenant.id,rounds[0].id)')&&cashierSource.includes('CASHIER_TABLE_SETTLEMENT_AFTER_PAYMENT_FAILED'),"Cashier signed post-payment settlement callable missing");
 const kitchenSource=read("react-app/src/pages/KitchenPage.jsx");
-assert.ok(kitchenSource.includes('ACTIVE_STATUSES.has(order.status) && !lalamoveDeliveryCompleted(order)'),"Kitchen stale-completed Lalamove guard missing");
-assert.ok(kitchenSource.includes('orders.filter(lalamoveCompletionStale)'),"Kitchen stale-completed repair scan missing");
-assert.ok(kitchenSource.includes('refreshLalamoveDispatch(tenant.id, orderId)'),"Kitchen stale-completed repair callable missing");
+assert.match(kitchenSource,/\(ACTIVE_STATUSES\.has\(order\.status\) \|\| walkInKitchenPending\(order\)\)\s*&&\s*!lalamoveDeliveryCompleted\(order\) && deliveryKitchenAdmitted\(order\)/,"Kitchen admission and terminal-order guards missing");
+assert.ok(!kitchenSource.includes('orders.filter(lalamoveCompletionStale)'),"Kitchen must not repair financial state on mount");
+assert.ok(!kitchenSource.includes('refreshLalamoveDispatch(tenant.id,'),"Kitchen must not mutate courier state on mount");
 assert.ok(kitchenSource.includes('data-serve-item={order.id}'),"Kitchen per-item serve action missing");
-assert.ok(kitchenSource.includes('settleTableSession(tenant.id, order.id)'),"Kitchen final serve table settlement callable missing");
+assert.ok(kitchenSource.includes('settleTableSession(tenant.id,order.id)')&&kitchenSource.includes('if(status==="served" && isTableOrder(order))'),"Kitchen signed final serve table settlement callable missing");
 const notifierSource=read("react-app/src/components/CashierOrderNotifier.jsx");
 assert.ok(notifierSource.includes('new Set(["paid", "completed", "cancelled", "deleted", "voided"])'),"Notifier terminal-order guard missing");
 

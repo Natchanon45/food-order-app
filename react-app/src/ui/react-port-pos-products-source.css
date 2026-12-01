@@ -1,0 +1,54 @@
+/* POS Products SOURCE-first stylesheet manifest, staged until Laravel
+ * API-only WRITE adapters pass full contract and Browser UAT.
+ * SOURCE: Natchanon45/food-order-app@3e777250b586a681168b695c2ed7e936ba31a334
+ * No overrides, no recreated layout, exact SOURCE useParityPage order. */
+
+
+
+
+
+
+
+
+
+
+
+
+/* The SOURCE layout hides overflow at the dialog shell, while the shared
+ * payment-form rule can override its intended inner overflow to visible.
+ * Make the actual product FORM the scrollport; keep title and action bar
+ * accessible for both create and edit, without changing SOURCE CSS. */
+#productDialog.product-editor-dialog {
+  padding: 0 !important;
+  max-height: calc(100dvh - 28px);
+  overflow: hidden !important;
+}
+#productDialog.product-editor-dialog > #productForm.product-editor-form {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 0;
+  max-height: calc(100dvh - 30px) !important;
+  overflow-x: hidden !important;
+  overflow-y: auto !important;
+  overscroll-behavior-y: contain;
+  -webkit-overflow-scrolling: touch;
+}
+#productDialog.product-editor-dialog .product-editor-head {
+  position: sticky !important;
+  top: 0;
+  z-index: 9;
+}
+#productDialog.product-editor-dialog .product-editor-actions {
+  position: sticky !important;
+  bottom: 0;
+  z-index: 9;
+}
+
+/* LUKKAJA wrapper-only bridge for 761–820px. SOURCE uses a stacked
+ * health panel at <=760px, but the 761–820px three-column min track
+ * cannot fit; never edit upstream pinned CSS. */
+@media (min-width:761px) and (max-width:820px) {
+  body[data-module="retail-pos-products"] .products-health-panel {
+    display:block;
+  }
+}

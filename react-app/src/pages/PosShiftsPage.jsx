@@ -1,3 +1,4 @@
+import "@/ui/react-port-pos-shifts.css";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useAuth } from "@/auth/AuthProvider";
 import { canUseRetailPos, getRetailPosSession } from "@/auth/retailPosSession";

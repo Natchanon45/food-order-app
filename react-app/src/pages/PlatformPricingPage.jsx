@@ -45,7 +45,7 @@ export function PlatformPricingPage() {
   const stylesReady = useParityPage({
     title: t("platform.pricing.meta_title"),
     bodyClass: "platform-pricing-page",
-    styles: ["platform-pricing-page.css", "super-admin-header.css"],
+    styles: ["app.css", "icons.css", "platform-pricing-page.css", "super-admin-header.css"],
     attributes: { "data-roles": "super_admin" },
   });
   const [config, setConfig] = useState(DEFAULT_SUBSCRIPTION_PRICING);

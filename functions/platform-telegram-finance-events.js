@@ -49,6 +49,10 @@ function outcomeForNewRecord(channel, row) {
     && provider === "slip2go" && verification === "matched"
     && row.ocr?.amountMatched === true;
   if (trustedApproval) return "verified";
+  if (isWallet && row.status === "approved" && row.reviewedBy === "system:stripe"
+    && provider === "stripe" && verification === "matched" &&
+    row.paymentChannel === "stripe_promptpay" && /^pi_[A-Za-z0-9]{8,240}$/.test(row.stripeIntentId || "")
+    && /^stripe-[0-9a-f-]{36}$/.test(row.walletTransactionId || "")) return "verified";
   const canManual = isWallet ? walletTopupManualReviewAllowed(row) :
     revenueShareManualReviewAllowed(row);
   if (canManual) return "manual_review";
@@ -64,7 +68,28 @@ function outcomeForReview(before, after) {
   if (after.status === "rejected") return "admin_rejected";
   return "";
 }
-function eventMessage({ channel, tenantId, receiptId, outcome, amount }) {
+// Fixed display labels only. A committed server review record remains the
+// source of truth; these labels never authorize a payment or mutate credit.
+const walletRejectedLabels = Object.freeze({
+  mismatch: "ยอดเงินไม่ตรงกับคำขอ",
+  receiver_mismatch: "บัญชีผู้รับไม่ตรง",
+  duplicate: "หลักฐานซ้ำ",
+  invalid: "หลักฐานไม่ถูกต้อง",
+});
+function walletNoticeBody(event) {
+  if (event?.channel !== "wallet_topup") return "มีรายการหลักฐานการชำระเงินที่ต้องตรวจสอบใน Superadmin";
+  const label = {
+    verified: "ตรวจสอบผ่านและบันทึกเครดิตแล้ว",
+    admin_approved: "อนุมัติคำขอแล้ว",
+    admin_rejected: "ปฏิเสธคำขอแล้ว",
+    manual_review: "รอตรวจสอบโดย Superadmin",
+    pending_unverified: "ยังไม่ยืนยันการชำระเงิน",
+    provider_rejected: Object.hasOwn(walletRejectedLabels, event.verificationStatus || "")
+      ? walletRejectedLabels[event.verificationStatus] : "ผลตรวจไม่ผ่าน",
+  }[event.outcome];
+  return "ผลตรวจเติมเครดิต Lalamove: " + (label || "ตรวจสอบสถานะ") + " · เปิดรายการใน Superadmin";
+}
+function eventMessage({ channel, tenantId, receiptId, outcome, amount, verificationStatus }) {
   if (!["wallet_topup", "delivery_share", "delivery_payment"].includes(channel)
     || !TENANT.test(tenantId) || !ID.test(receiptId)
     || !resultText[outcome] || typeof amount !== "number"
@@ -77,17 +102,21 @@ function eventMessage({ channel, tenantId, receiptId, outcome, amount }) {
   const amountLabel = new Intl.NumberFormat("th-TH", {
     minimumFractionDigits: 2, maximumFractionDigits: 2,
   }).format(satang / 100);
+  const rejectedDetail = channel === "wallet_topup" && outcome === "provider_rejected"
+    && Object.hasOwn(walletRejectedLabels, verificationStatus || "")
+    ? verificationStatus : "";
+  const statusLabel = resultText[outcome] + (rejectedDetail ? " · " + walletRejectedLabels[rejectedDetail] : "");
   const text = [
     "PENGUIN | แจ้งผลสลิป: " + labels[channel],
     "ร้าน: " + tenantId,
     "ยอดหลักฐาน: " + amountLabel + " บาท",
-    "สถานะ: " + resultText[outcome],
+    "สถานะ: " + statusLabel,
     "เลขอ้างอิง: " + receiptId,
     "เปิดรายการใน Super Admin: https://penguin-food.web.app/admin/tenants?reviewTenantId="
       + encodeURIComponent(tenantId),
   ].join("\n");
   return { id: key, channel, tenantId, receiptId, outcome,
-    amountSatang: satang, text };
+    amountSatang: satang, text, ...(rejectedDetail ? { verificationStatus: rejectedDetail } : {}) };
 }
 function classifyChange(channel, params, before, after) {
   if (!after || !TENANT.test(String(params.tenantId || ""))
@@ -100,7 +129,7 @@ function classifyChange(channel, params, before, after) {
   const amount = Number(channel === "wallet_topup" ? after.amount :
     after.platformAmountDue);
   return eventMessage({ channel, tenantId: params.tenantId,
-    receiptId: params.receiptId, outcome, amount });
+    receiptId: params.receiptId, outcome, amount, verificationStatus: after.verificationStatus });
 }
 async function enqueue(event) {
   if (!event) return { queued: false, reason: "INVALID_EVENT" };
@@ -226,4 +255,4 @@ exports.deliverPlatformTelegramFinanceEvent = onDocumentCreated({
 }, async event => deliver(event.params.eventId));
 
 exports._privateForTests = { classifyChange, outcomeForNewRecord,
-  outcomeForReview, eventMessage, enqueue, deliver, processDelivery, OUTBOX };
+  outcomeForReview, eventMessage, walletNoticeBody, enqueue, deliver, processDelivery, OUTBOX };

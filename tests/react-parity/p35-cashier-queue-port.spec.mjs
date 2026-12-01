@@ -30,7 +30,7 @@ test("queue opens without automatic table repair; display announces only after a
 });
 test("receipt uses canonical bill number, original revisions and cancelled totals; refuses incomplete combined receipt",()=>{
  const src=read("pages/CashierReceiptPage.jsx");
- assert.match(src,/first.billNo/);
+ assert.match(src,/explicitReceiptBillLabel\(first\)/);
  assert.match(src,/ReceiptOriginalItemRow/);
  assert.match(src,/deliveryReceiptTotals\(first\)/);
  assert.match(src,/loadedOrders.some\(order=>!order\)/);

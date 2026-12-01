@@ -50,7 +50,7 @@ async function signin(origin,browser,uid){
  await page.locator("#loginForm button[type=submit]").click();
  return {context,page,errors};
 }
-test("P2.4 signed Firebase Sales Report: all 261 orders, Bangkok filters, cancelled history, fail-closed read, Tenant/role isolation",{
+test("P2.4 signed Firebase Sales Report: all 263 orders, Bangkok filters, cancelled history, fail-closed read, Tenant/role isolation",{
  timeout:180000,
 },async()=>{
  const [ownerEmail,foreignEmail,cashierEmail]=await Promise.all([
@@ -80,6 +80,21 @@ test("P2.4 signed Firebase Sales Report: all 261 orders, Bangkok filters, cancel
   orderType:"delivery",paymentMethod:"promptpay",createdAt:paidAt,paidAt,
   items:[{name:"Voided Food",price:200,qty:1,cancelled:true,cancellationSource:"cashier"}],
  });
+ batch.set(orders.doc("expired-qr"),{
+  tenantId,id:"expired-qr",billId:"BEXPIRED2026",status:"pending",paymentStatus:"pending_verification",
+  totalAmount:290,subtotalAmount:250,deliveryFee:50,deliveryPromotionDiscount:10,
+  orderType:"delivery",paymentMethod:"promptpay",createdAt:paidAt,
+  paymentQrMode:"confirmed_order_5m",paymentQrStartedAtUTC:"2026-11-24T17:02:00Z",
+  paymentQrExpiresAtUTC:"2026-11-24T17:07:00Z",
+  items:[{name:"Expired Food",price:250,qty:1}],
+ });
+ batch.set(orders.doc("rejected-review"),{
+  tenantId,id:"rejected-review",billNo:"B261125-00999",status:"cancelled",
+  paymentStatus:"pending_verification",financialReviewRequired:true,slipCheckStatus:"cashier_rejected",
+  totalAmount:429,subtotalAmount:400,deliveryFee:29,cancellationSource:"cashier",
+  orderType:"delivery",paymentMethod:"promptpay",createdAt:paidAt,
+  items:[{name:"Rejected Food",price:400,qty:1}],
+ });
  await batch.commit();
  const app=await createServer({configFile:false,root:resolve("react-app"),plugins:[react()],
   resolve:{alias:[{find:"@",replacement:resolve("react-app/src")}]},
@@ -105,18 +120,65 @@ test("P2.4 signed Firebase Sales Report: all 261 orders, Bangkok filters, cancel
   await p.waitForFunction(()=>Number(document.querySelector("#receiptCount")?.textContent.replace(/\D/g,""))===260);
   assert.equal(amount(await p.locator("#totalSales").textContent()),1300);
   assert.equal(amount(await p.locator("#averageReceipt").textContent()),5);
-  assert.equal(await p.locator("#receiptResultCount").textContent().then(x=>x.match(/\d+/g)?.join("")||""),"261",
-   "all 260 paid and one voided row remain in history, unlike last-250 feed");
+  assert.equal(await p.locator("#receiptResultCount").textContent().then(x=>x.match(/\d+/g)?.join("")||""),"263",
+   "all paid, voided and expired rows remain in history, unlike last-250 feed");
   await p.locator("#receiptStatusFilter").selectOption("cancelled");
   await p.locator('[data-view-receipt]').first().waitFor({timeout:12000});
-  assert.equal(await p.locator("#receiptRows tr").count(),1);
+  assert.equal(await p.locator("#receiptRows tr").count(),2);
   assert.equal(amount(await p.locator("#totalSales").textContent()),1300,
    "status history filter NEVER affects sales KPIs");
-  await p.locator('[data-view-receipt]').first().click();
+  const reviewRow=p.locator("#receiptRows tr").filter({has:p.locator("[data-financial-review-required]")});
+  assert.equal(await reviewRow.count(),1);
+  assert.equal(await reviewRow.locator(".receipt-code").textContent(),"B261125-00999");
+  assert.equal(amount(await reviewRow.locator("td.number").textContent()),429);
+  await reviewRow.locator("[data-view-receipt]").click();
+  const reviewDialog=p.locator("#receiptDialog");
+  await reviewDialog.locator("[data-receipt-financial-review]").waitFor();
+  assert.equal(amount(await reviewDialog.locator(".receipt-total-row.grand strong").textContent()),429);
+  assert.equal(amount(await reviewDialog.locator(".receipt-total-row").filter({hasText:/ยอดที่นำไปคิดเป็นยอดขาย/}).locator("strong").textContent()),0);
+  assert.match(await reviewDialog.locator("[data-receipt-financial-review]").textContent(),/ไม่ใช่หลักฐานยืนยันการคืนเงิน/);
+  // Live read-only detail follows the current confirmed snapshot.
+  await orders.doc("rejected-review").update({recipientName:"Updated demo customer"});
+  await reviewDialog.getByText("Updated demo customer",{exact:true}).waitFor({timeout:12000});
+  assert.equal(amount(await reviewDialog.locator(".receipt-total-row.grand strong").textContent()),429);
+
+  const receiptPage=await o.context.newPage();
+  await receiptPage.route("**/*",r=>new URL(r.request().url()).hostname==="127.0.0.1"?r.continue():r.abort());
+  await receiptPage.goto(origin+"/cashier/receipt/?order=rejected-review");
+  await receiptPage.locator("[data-receipt-financial-review]").waitFor({timeout:15000});
+  assert.equal(amount(await receiptPage.locator("#receiptTotal").textContent()),429);
+  assert.equal(await receiptPage.locator("#receiptNumber").textContent(),"B261125-00999");
+  assert.equal(amount(await receiptPage.locator("[data-sales-counted-total] strong").textContent()),0);
+  assert.match(await receiptPage.locator("#receiptPayment").textContent(),/รอตรวจสอบยอดเงิน/);
+  for(const width of [320,390,768,1440]){
+   await receiptPage.setViewportSize({width,height:900});
+   const note=receiptPage.locator("[data-receipt-financial-review]");
+   assert.ok(await note.isVisible());
+   assert.ok(await note.evaluate(el=>el.scrollWidth<=el.clientWidth+2));
+  }
+  await receiptPage.close();
+  await reviewDialog.locator("#closeReceiptDialog").click();
+  // Read-only search includes cancelled food lines, not just active items.
+  await p.locator("#receiptSearch").fill("Voided Food");
+  await p.locator("#receiptRows .receipt-code").waitFor();
+  assert.equal(await p.locator("#receiptRows tr").count(),1);
+  assert.equal(await p.locator("#receiptRows .receipt-code").textContent(),"BVOID2026");
+  await p.locator("#receiptSearch").fill("");
+  await p.locator("#receiptRows tr").filter({hasNot:p.locator("[data-financial-review-required]")}).locator("[data-view-receipt]").click();
   const dialog=p.locator("#receiptDialog");
   await dialog.waitFor({state:"visible"});
   assert.equal(await dialog.locator(".receipt-cancelled-banner").count(),1);
   assert.equal(await dialog.locator(".receipt-item-row.is-cancelled").count(),1);
+  await dialog.locator("#closeReceiptDialog").click();
+  await p.locator("#receiptStatusFilter").selectOption("expired");
+  await p.locator(".receipt-status-expired").waitFor();
+  assert.equal(await p.locator("#receiptRows tr").count(),1);
+  assert.equal(amount(await p.locator("#totalSales").textContent()),1300);
+  assert.equal(await p.locator("#receiptRows .receipt-print-row-action").count(),0);
+  await p.locator('[data-view-receipt]').first().click();
+  await dialog.waitFor({state:"visible"});
+  assert.equal(amount(await dialog.locator(".receipt-total-row.grand strong").textContent()),290);
+  assert.equal(await dialog.locator(".receipt-print-action").count(),0);
   await dialog.locator("#closeReceiptDialog").click();
   await p.locator("#receiptStatusFilter").selectOption("");
   for(const width of [320,390,768,1440]){

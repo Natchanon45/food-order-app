@@ -225,7 +225,7 @@ export function UserMenu({ profile }) {
         <button type="button" className="user-menu-trigger" data-user-menu-trigger aria-expanded={open}
           aria-haspopup="menu" onClick={event => { event.stopPropagation(); setOpen(value => !value); }}>
           <span className="user-menu-avatar"><i className="bi bi-person app-icon" aria-hidden="true"></i></span>
-          <span className="user-menu-trigger-label">{profile.displayName || roleLabel(profile.role, t)}</span>
+          <span className="user-menu-trigger-label" title={String(profile.displayName || profile.name || roleLabel(profile.role, t)).trim()}>{profile.displayName || roleLabel(profile.role, t)}</span>
           <i className="bi bi-chevron-down app-icon user-menu-chevron" aria-hidden="true"></i>
         </button>
         <div className="user-menu-panel" data-user-menu-panel role="menu" hidden={!open}>

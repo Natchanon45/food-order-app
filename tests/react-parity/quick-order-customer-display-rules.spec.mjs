@@ -58,5 +58,7 @@ test("Quick Order publishes a paired tenant document that the customer screen wa
   assert.ok(data.includes('tenantDoc(tenantId, "customerDisplays", id)'));
   assert.ok(data.includes('return onSnapshot(tenantDoc(tenantId, "customerDisplays", id)'));
   assert.ok(display.includes("watchCustomerDisplay("));
-  assert.ok(display.includes("setSnapshot(value || null)"));
+  assert.ok(data.includes("includeMetadataChanges: true"));
+  assert.ok(display.includes("displaySnapshotAvailable(metadata)"));
+  assert.ok(display.includes("setSnapshot(available && matches ? value : null)"));
 });

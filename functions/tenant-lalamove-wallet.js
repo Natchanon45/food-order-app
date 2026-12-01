@@ -5,6 +5,7 @@ const { getFirestore, FieldValue } = require("firebase-admin/firestore");
 const { getStorage } = require("firebase-admin/storage");
 const { createHash, createHmac, randomUUID } = require("crypto");
 const { claimRefs, createClaimsInTransaction } = require("./finance-slip-claims");
+const { readSlipFallback, finishSlipFallback } = require("./platform-promptpay-wallet-draft");
 
 const REGION = "asia-southeast1";
 
@@ -776,6 +777,11 @@ exports.submitTenantLalamoveWalletTopup = onCall({ region: REGION, timeoutSecond
   const topupId = String(request.data?.topupId || "").trim();
   const storagePath = String(request.data?.storagePath || "").trim();
   const slipName = String(request.data?.slipName || "").trim().slice(0, 255);
+  const draftReferenceId = request.data?.draftReferenceId;
+  if (draftReferenceId !== undefined && (typeof draftReferenceId !== "string"
+    || !/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(draftReferenceId)
+    || !/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(topupId)))
+    throw new HttpsError("invalid-argument", "DRAFT_FALLBACK_INVALID");
   if (!(amount >= 1 && amount <= 1000000) || !/^[A-Za-z0-9_-]{8,128}$/.test(topupId)) {
     throw new HttpsError("invalid-argument", "FOD_WALLET_TOPUP_INVALID");
   }
@@ -839,6 +845,17 @@ exports.submitTenantLalamoveWalletTopup = onCall({ region: REGION, timeoutSecond
 
   try {
     await db.runTransaction(async transaction => {
+      let draftLink = null;
+      if (draftReferenceId !== undefined) {
+        try {
+          draftLink = await readSlipFallback(transaction, db, tenantId,
+            draftReferenceId, Math.round(amount * 100), topupId);
+        } catch (error) {
+          if (["DRAFT_FALLBACK_INVALID","DRAFT_FALLBACK_NOT_AVAILABLE","DRAFT_FALLBACK_AMOUNT_MISMATCH"].includes(error.message))
+            throw new HttpsError("failed-precondition", error.message);
+          throw error;
+        }
+      }
       const refsToRead = [topupRef, ...dedupeRefs, ...financeClaims, ...(autoApproved ? [walletRef] : [])];
       const snapshots = [];
       for (const documentRef of refsToRead) snapshots.push(await transaction.get(documentRef));
@@ -884,6 +901,7 @@ exports.submitTenantLalamoveWalletTopup = onCall({ region: REGION, timeoutSecond
         amount,
         currency: "THB",
         paymentChannel: destination.accountType || "",
+        ...(draftLink ? { draftReferenceId } : {}),
         destination: {
           accountType: destination.accountType || "",
           accountName: destination.accountName || "",
@@ -924,9 +942,12 @@ exports.submitTenantLalamoveWalletTopup = onCall({ region: REGION, timeoutSecond
       createClaimsInTransaction(transaction, financeClaims, {
         channel: "wallet_topup", tenantId, recordId: topupId,
       }, FieldValue.serverTimestamp());
+      if (draftLink) finishSlipFallback(transaction, draftLink);
     });
   } catch (error) {
-    await deleteStoragePath(storagePath);
+    if (draftReferenceId === undefined) await deleteStoragePath(storagePath);
+    // On an uncertain linked submission retain the proof for reconciliation.
+    // The authorized fallback_status read can recover a committed submission.
     throw error;
   }
 

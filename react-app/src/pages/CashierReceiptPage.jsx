@@ -1,3 +1,4 @@
+import "@/ui/react-port-cashier-receipt.css";
 import { deliveryReceiptTotals } from "@/utils/deliveryReceiptTotal.mjs";
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { Link, Navigate } from "react-router-dom";
@@ -9,6 +10,7 @@ import { ParityFooter } from "@/components/ParityFooter";
 import { UserMenu } from "@/components/UserMenu";
 import { getOperationalOrder, getOperationalStoreSettings } from "@/data/operationalData";
 import { normalizeOrderGiftItems } from "@/data/salesReportData";
+import { historicalReceiptNet, historicalReceiptBreakdown, receiptFinancialReviewRequired, explicitReceiptBillLabel } from "@/data/salesCancellationReport.mjs";
 import { useI18n } from "@/i18n/I18nProvider";
 import { useParityPage } from "@/hooks/useParityPage";
 import { useTenant } from "@/tenant/TenantProvider";
@@ -111,11 +113,9 @@ export function CashierReceiptPage() {
     sum + (order.status === "cancelled" ? 0 : Number(order.totalAmount || 0)), 0);
   const cancelledReceipt = orders.length > 0 && orders.every(order =>
     String(order.status || "").toLowerCase() === "cancelled");
-  const historicalNet = cancelledReceipt ? orders.reduce((sum, order) => {
-    const source = order.originalPaidTotal ?? order.originalUnpaidTotal ?? order.totalAmount;
-    const value = Number(source);
-    return sum + (Number.isFinite(value) ? value : 0);
-  }, 0) : total;
+  const financialReviewRequired = cancelledReceipt && receiptFinancialReviewRequired(orders);
+  const historicalNet = cancelledReceipt ? orders.reduce((sum, order) => sum + historicalReceiptNet(order), 0) : total;
+  const historicalBreakdown = cancelledReceipt && first ? historicalReceiptBreakdown(first) : null;
   const cancellationSources = new Set(orders.map(order => String(order.cancellationSource || "unknown")));
   const cancellationActor = cancellationSources.size === 1 ? [...cancellationSources][0] : "mixed";
   const money = value => formatNumber(Number(value || 0), { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -146,6 +146,7 @@ export function CashierReceiptPage() {
   const isWalkIn = !combined && first?.orderType === "walkin";
 
   const paymentText = order => {
+    if (financialReviewRequired) return t("sales_report.cancel.financial_review_pending");
     if (order?.paymentStatus === "paid") {
       if (order.orderType === "walkin" && order.paymentMethod === "cash") {
         return `${t("cashier_documents.receipt.paid")} • ${t("quick_order.payment.cash")}`;
@@ -183,7 +184,7 @@ export function CashierReceiptPage() {
   const receiptNumber = first
     ? (combined
       ? `TABLE-${first.tableCode || "-"}-${String(first.tableToken || first.id).slice(0, 8)}`.toUpperCase()
-      : (first.billNo || String(first.id || ids[0] || "").slice(0, 12).toUpperCase()))
+      : (explicitReceiptBillLabel(first) || String(first.id || ids[0] || "").slice(0, 12).toUpperCase()))
     : "-";
   const notes = combined ? orders.map(order => order.note).filter(Boolean) : (first?.note ? [first.note] : []);
   const verifyParams = new URLSearchParams();
@@ -297,10 +298,12 @@ export function CashierReceiptPage() {
               <div className="receipt-row"><span>{t("cashier_documents.receipt.date")}</span><span id="receiptDate">{displayDate(first.createdAt)}</span></div>
               <div className="receipt-row">
                 <span>{t("cashier_documents.receipt.payment")}</span>
-                <strong id="receiptPayment">{combined
+                <strong id="receiptPayment">{financialReviewRequired ? t("sales_report.cancel.financial_review_pending") : combined
                   ? t(orders.every(order => order.paymentStatus === "paid" && order.status !== "cancelled") ? "cashier_documents.receipt.paid" : "cashier_documents.receipt.unpaid")
                   : paymentText(first)}</strong>
               </div>
+
+              {financialReviewRequired && <p className="receipt-financial-review-notice" data-receipt-financial-review>{t("sales_report.cancel.financial_review_note")}</p>}
 
               {isDelivery ? (
                 <div id="deliveryInfo">
@@ -323,7 +326,7 @@ export function CashierReceiptPage() {
                 <tbody id="receiptItems">
                   {combined ? orders.flatMap(order => [
                     <tr key={`round-${order.id}`}><td colSpan="3"><strong>{t("cashier_documents.receipt.round", { round: order.roundNumber || 1 })}</strong></td></tr>,
-                    ...normalizeOrderGiftItems(order).filter(item => !item.cancelled).map((item, index) => (
+                    ...normalizeOrderGiftItems(order).filter(item => cancelledReceipt || !item.cancelled).map((item, index) => (
                       <Fragment key={order.id + "-" + index}>
                         <ReceiptOriginalItemRow item={item} money={money} />
                         <tr>
@@ -350,13 +353,15 @@ export function CashierReceiptPage() {
 
               {isDelivery ? (
                 <div id="receiptDeliverySummary">
-                  <div className="receipt-row"><span>{t("cashier_documents.receipt.food_subtotal")}</span><span><span id="receiptSubtotal">{money(first.subtotalAmount ?? Number(first.totalAmount || 0) - Number(first.deliveryFee || 0))}</span> {t("cashier.common.baht")}</span></div>
-                  <div className="receipt-row"><span>{t("cashier_documents.receipt.delivery_fee")}</span><span><span id="receiptDeliveryFee">{money(first.deliveryFee || 0)}</span> {t("cashier.common.baht")}</span></div>
-                  <div className="receipt-row delivery-before-discount-total"><span>ยอดรวมก่อนส่วนลด</span><span><strong id="cashierReceiptBeforeDiscountTotal">{money(deliveryReceiptTotals(first).beforeDiscount)}</strong> {t("cashier.common.baht")}</span></div>
-                  {Number(first.deliveryPromotionDiscount || 0)>0 ? <div className="receipt-row delivery-promotion-discount-row" id="cashierReceiptDeliveryPromotionDiscount"><span>ส่วนลดค่าจัดส่งตามยอดอาหาร</span><span>−{money(first.deliveryPromotionDiscount)} {t("cashier.common.baht")}</span></div> : null}
+                  <div className="receipt-row"><span>{t("cashier_documents.receipt.food_subtotal")}</span><span><span id="receiptSubtotal">{money(historicalBreakdown ? historicalBreakdown.subtotal : first.subtotalAmount ?? Number(first.totalAmount || 0) - Number(first.deliveryFee || 0))}</span> {t("cashier.common.baht")}</span></div>
+                  <div className="receipt-row"><span>{t("cashier_documents.receipt.delivery_fee")}</span><span><span id="receiptDeliveryFee">{money(historicalBreakdown ? historicalBreakdown.deliveryFee : first.deliveryFee || 0)}</span> {t("cashier.common.baht")}</span></div>
+                  <div className="receipt-row delivery-before-discount-total"><span>ยอดรวมก่อนส่วนลด</span><span><strong id="cashierReceiptBeforeDiscountTotal">{money(historicalBreakdown ? historicalBreakdown.subtotal + historicalBreakdown.deliveryFee : deliveryReceiptTotals(first).beforeDiscount)}</strong> {t("cashier.common.baht")}</span></div>
+                  {Number(historicalBreakdown?.discount ?? first.deliveryPromotionDiscount ?? 0)>0 ? <div className="receipt-row delivery-promotion-discount-row" id="cashierReceiptDeliveryPromotionDiscount"><span>ส่วนลดค่าจัดส่งตามยอดอาหาร</span><span>−{money(historicalBreakdown?.discount ?? first.deliveryPromotionDiscount)} {t("cashier.common.baht")}</span></div> : null}
                 </div>
               ) : null}
-              <div className="receipt-row receipt-total"><span>{t("cashier_documents.receipt.net_total")}</span><span><span id="receiptTotal">{cancelledReceipt ? <>{money(historicalNet)} {t("cashier.common.baht")}</> : <RevisedOrderNet order={first} orders={combined ? orders : undefined} current={combined ? total : first.totalAmount} money={money} unit={t("cashier.common.baht")} />}</span></span></div>
+              <div className="receipt-row receipt-total"><span>{t(cancelledReceipt ? "sales_report.cancel.original_total" : "cashier_documents.receipt.net_total")}</span><span><span id="receiptTotal">{cancelledReceipt ? <>{money(historicalNet)} {t("cashier.common.baht")}</> : <RevisedOrderNet order={first} orders={combined ? orders : undefined} current={combined ? total : first.totalAmount} money={money} unit={t("cashier.common.baht")} />}</span></span></div>
+
+              {cancelledReceipt && <div className="receipt-row" data-sales-counted-total><span>{t("sales_report.cancel.sales_counted_total")}</span><strong>{money(0)} {t("cashier.common.baht")}</strong></div>}
 
               {showCash ? (
                 <div id="receiptCashSummary">

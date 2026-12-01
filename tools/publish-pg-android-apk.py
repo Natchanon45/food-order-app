@@ -13,7 +13,7 @@ import sys
 
 ROOT = Path(__file__).resolve().parents[1]
 apps = {
-    "connect": ("PG Connect", "PG_Connect", "pairing_only", "com.natchanon45.penguin.lkconnect.production.debug"),
+    "connect": ("PG Connect", "PG_Connect", "notification_uat", "com.natchanon45.penguin.lkconnect.production.debug"),
     "notify": ("PG Notify", "PG_Notify", "notification_uat", "com.natchanon45.penguin.lkshop"),
 }
 if len(sys.argv) != 3 or sys.argv[1] not in apps:
@@ -39,7 +39,7 @@ data = dict(version=version, buildCode=code, mode=mode,
             path="/downloads/"+name, sha256=hashlib.sha256(out.read_bytes()).hexdigest(),
             sizeBytes=out.stat().st_size, signing="development")
 if app == "connect":
-    data.update(notificationEnabled=False)
+    data.update(notificationEnabled=True)
 else:
     # Validate compiled native resources without exposing the API key.
     resources = subprocess.check_output([str(sdk/"aapt2"),"dump","resources",str(apk)],text=True)

@@ -5,13 +5,17 @@ import {qrDataUrl} from "@/utils/localQr";
 import {httpsCallable} from "firebase/functions";
 import {functions} from "@/firebase/client";
 const call=(name,data={})=>httpsCallable(functions,name)(data).then(r=>r.data);
-const valid=(r,scope)=>r?.ok===true&&r.scope===scope&&r.mode==="pairing_only"&&r.notificationEnabled===false&&r.paymentRoutingEnabled===false&&r.paymentVerified===false;
+const valid=(r,scope)=>r?.ok===true&&r.scope===scope&&
+  (r.mode==="notification_uat"||r.mode==="pairing_only")&&
+  r.paymentRoutingEnabled===false&&r.paymentVerified===false;
+const formatNoticeMoney=satang=>typeof satang==="number"?(satang/100).toLocaleString("th-TH",{minimumFractionDigits:2,maximumFractionDigits:2})+" บาท":"ข้อความต้นฉบับ";
 import {sweetConfirm} from "./sweetDialog";
 
-export function PlatformCompanionPairing({onDevicesChange,scope="platform",promptPayLast4=""}){
+export function PlatformCompanionPairing({onDevicesChange,onNoticesChange,scope="platform",promptPayLast4=""}){
  const merchant=scope==="tenant",scopeLabel=merchant?"ร้านค้า":"ส่วนกลาง";
  const scopedCall=(name,data={})=>call(name,{...data,scope});
  const [devices,setDevices]=useState([]);
+ const [notices,setNotices]=useState([]);
  const [receiver,setReceiver]=useState(null);
 
  const [apk,setApk]=useState(null);
@@ -33,22 +37,37 @@ export function PlatformCompanionPairing({onDevicesChange,scope="platform",promp
    if(!valid(data,scope)||!Array.isArray(data.devices)||data.devices.length>3||
       data.devices.some(d=>typeof d.id!=="string"||typeof d.label!=="string"||typeof d.connected!=="boolean"))throw Error("INVALID_PAIRING_RESPONSE");
    setDevices(data.devices);
+   const list=Array.isArray(data.notices)?data.notices:[];
+   setNotices(list);
    setReceiver(data.receiver||null);
-   onDevicesChange?.(data.devices.filter(d=>d.connected).length);
+   onDevicesChange?.(data.devices.filter(d=>d.enabled).length);
+   onNoticesChange?.(list.length);
    setReady(true);setError("");
    return data.devices;
   }catch{
    setReady(false);
-   setError("ยังไม่สามารถอ่านสถานะ PG Connect ได้ กรุณาตรวจสอบการตั้งค่า Backend");
+   setError("ยังไม่สามารถอ่านสถานะ PG Connect ส่วนกลางได้ กรุณาตรวจสอบการตั้งค่า Backend");
   }finally{setLoading(false);}
- },[onDevicesChange,scope]);
+ },[onDevicesChange,onNoticesChange,scope]);
  useEffect(()=>{void refresh();},[refresh]);
+ // While the administrator is waiting for first pairing, refresh the web
+ // list only. No heartbeat or recurring request from the Android device.
+ const waitingForPairing=ready&&devices.some(d=>d.enabled&&!d.connected);
+ useEffect(()=>{
+  if(!waitingForPairing||busy||loading)return undefined;
+  const timer=window.setTimeout(()=>{
+   if(document.visibilityState==="visible")void refresh();
+  },5000);
+  const onVisible=()=>{if(document.visibilityState==="visible")void refresh();};
+  document.addEventListener("visibilitychange",onVisible);
+  return()=>{window.clearTimeout(timer);document.removeEventListener("visibilitychange",onVisible);};
+ },[waitingForPairing,busy,loading,refresh]);
  useEffect(()=>{async function loadApk(){
    // A published APK requires an actual versioned release manifest, never a guessed URL.
    try{
     const response=await fetch("/downloads/pg-connect.json",{cache:"no-store"});
     const manifest=await response.json();
-    setApk(response.ok&&manifest?.mode==="pairing_only"&&/^\/downloads\/PG_Connect_V\d+\.\d+\.\d+_\d{4}\.apk$/.test(manifest.path)&&/^[a-f0-9]{64}$/.test(manifest.sha256)?manifest:null);
+    setApk(response.ok&&(manifest?.mode==="pairing_only"||manifest?.mode==="notification_uat")&&/^\/downloads\/PG_Connect_V\d+\.\d+\.\d+_\d{4}\.apk$/.test(manifest.path)&&/^[a-f0-9]{64}$/.test(manifest.sha256)?manifest:null);
    }catch{setApk(null);}
  }void loadApk();},[]);
  useEffect(()=>{
@@ -212,9 +231,9 @@ export function PlatformCompanionPairing({onDevicesChange,scope="platform",promp
          </button>:null}
        </div>
 
-       <div className={"payment-companion-receiver-feedback"+(error?" is-error":merchantReceiver.requiresReconfirmation?" is-warning":merchantReceiver.enabled?" is-success":" is-neutral")} role="status" aria-live="polite">
+       <div className={"payment-companion-receiver-feedback"+(merchantReceiver.requiresReconfirmation?" is-warning":merchantReceiver.enabled?" is-success":" is-neutral")} role="status" aria-live="polite">
         <i className="bi bi-info-circle" aria-hidden="true"/>
-        <span>{error||(!ready?"ยังไม่สามารถอ่านบัญชีจากระบบ":merchantReceiver.requiresReconfirmation?"มีการแก้ไขบัญชีรับเงิน กรุณายืนยันใหม่":merchantReceiver.enabled?"ยืนยันบัญชีแล้ว (ยังไม่เปิดรับแจ้งเงินเข้า)":merchantReceiver.storePaymentReady?"กรุณายืนยันบัญชีรับเงิน":"ยังไม่พบบัญชีรับเงินที่บันทึกและรองรับ")}</span>
+        <span>{!ready?"ยังไม่สามารถอ่านบัญชีจากระบบ":merchantReceiver.requiresReconfirmation?"มีการแก้ไขบัญชีรับเงิน กรุณายืนยันใหม่":merchantReceiver.enabled?"ยืนยันบัญชีแล้ว (ยังไม่เปิดรับแจ้งเงินเข้า)":merchantReceiver.storePaymentReady?"กรุณายืนยันบัญชีรับเงิน":"ยังไม่พบบัญชีรับเงินที่บันทึกและรองรับ"}</span>
        </div>
       </section>
      </section>
@@ -229,7 +248,9 @@ export function PlatformCompanionPairing({onDevicesChange,scope="platform",promp
        <div className="payment-companion-download-copy">
         <strong>ติดตั้งแอป PG Connect</strong>
         <small>ดาวน์โหลดแอป แล้วนำเฉพาะรหัสที่สร้างจากเว็บไปกรอก แอปกำหนดเซิร์ฟเวอร์ไว้แล้ว</small>
-        {apk?.mode==="pairing_only"?<small className="payment-companion-download-warning">
+        {apk?.mode==="notification_uat"?<small className="payment-companion-download-warning" style={{color:"#0b5735"}}>
+         รุ่นทดสอบ Notification UAT · อ่านแจ้งเตือนเงินเข้าและส่งข้อมูลไปยัง Firebase
+        </small>:apk?.mode==="pairing_only"?<small className="payment-companion-download-warning">
          รุ่นทดสอบการจับคู่และส่งเหตุการณ์ทดสอบ · ยังไม่เปิดรับแจ้งเงินเข้า
         </small>:null}
        </div>
@@ -274,7 +295,7 @@ export function PlatformCompanionPairing({onDevicesChange,scope="platform",promp
        devices.length===0?<div className="payment-companion-empty" role="status"><i className="bi bi-phone" aria-hidden="true"/><div><strong>ยังไม่มีอุปกรณ์ที่เชื่อมต่อ</strong><small>สร้างรหัสจับคู่เพื่อเริ่มใช้งานกับ Android</small></div></div>:
        <ul className="payment-companion-device-list">{devices.map(device=><li key={device.id} className="payment-companion-device">
         <span className="payment-companion-device-icon"><i className="bi bi-phone" aria-hidden="true"/></span>
-        <div className="payment-companion-device-info"><strong>{device.label}</strong><small>{device.lastTestAt?"ได้รับเหตุการณ์ทดสอบ (ไม่ใช่ยอดเงินเข้า) · "+new Date(device.lastTestAt).toLocaleString("th-TH",{timeZone:"Asia/Bangkok"}):"ยังไม่ได้รับเหตุการณ์ทดสอบจากอุปกรณ์"}</small></div>
+        <div className="payment-companion-device-info"><strong>{device.label}</strong><small>{device.lastTestAt?"ได้รับเหตุการณ์ทดสอบ (ไม่ใช่ยอดเงินเข้า) · "+(device.lastTestMessage==="hello world"?"hello world · ":"")+new Date(device.lastTestAt).toLocaleString("th-TH",{timeZone:"Asia/Bangkok"}):"ยังไม่ได้รับเหตุการณ์ทดสอบจากอุปกรณ์"}</small></div>
         <span className={"payment-companion-device-state"+(device.enabled?" is-active":"")}>{device.enabled?(device.connected?"เชื่อมต่อแล้ว":"รอเชื่อมต่อ"):"ยกเลิกแล้ว"}</span>
         {device.enabled?<button type="button" className="btn btn-sm payment-companion-revoke" disabled={busy||loading} onClick={()=>revoke(device)}><i className="bi bi-x-circle" aria-hidden="true"/> ยกเลิกการจับคู่</button>:null}
        </li>)}</ul>}
@@ -284,16 +305,16 @@ export function PlatformCompanionPairing({onDevicesChange,scope="platform",promp
  return <section id={merchant?"merchantConnectPairingSection":"platformCompanionPairingSection"} className="platform-companion" aria-label={"การจับคู่ PG Connect "+scopeLabel} data-platform-companion>
   <div className="platform-companion-heading">
    <div><strong><i className="bi bi-phone" aria-hidden="true"/> PG Connect สำหรับบัญชี{merchant?"ร้านค้า":" Platform"}</strong>
-    <small>ทดสอบดาวน์โหลดแอปและจับคู่ด้วยคีย์หรือ QR ตามขอบเขตบัญชี · รุ่นนี้ยังไม่รับแจ้งเงินเข้า</small></div>
+    <small>ดาวน์โหลดแอป จับคู่ด้วยคีย์หรือ QR และตรวจรายการแจ้งเงินเข้าของส่วนกลาง โดยไม่ใช้คีย์ร่วมกับร้านค้า</small></div>
    <span>{devices.filter(d=>d.enabled).length}/3 เครื่อง</span>
   </div>
   {revokeStatus?<p role="status"><i className="bi bi-check-circle" aria-hidden="true"/> {revokeStatus}</p>:null}
   {error?<p role="alert" className="platform-collection-warning">{error}</p>:null}
-  {receiverControls}
+  {receiver&&!receiver.confirmed?receiverControls:null}
   <div className="platform-companion-install">
    {apk?<a className="btn btn-sm" href={apk.path} download={apk.path.split("/").pop()}>
-    <i className="bi bi-download" aria-hidden="true"/> ดาวน์โหลด PG Connect (UAT)</a>:
-    <span className="platform-companion-muted">ยังไม่มี APK รุ่นทดสอบที่เผยแพร่</span>}
+    <i className="bi bi-download" aria-hidden="true"/> ดาวน์โหลด PG Connect</a>:
+    <span className="platform-companion-muted">ยังไม่มีไฟล์ APK หรือยังไม่เปิดใช้งานระบบจับคู่</span>}
    <label htmlFor="platformCompanionDeviceLabel">ชื่ออุปกรณ์
     <input className="input" id="platformCompanionDeviceLabel" maxLength={100} value={label}
      onChange={e=>setLabel(e.target.value)} disabled={busy||loading||!ready}/></label>
@@ -306,7 +327,7 @@ export function PlatformCompanionPairing({onDevicesChange,scope="platform",promp
   {token?<div className="platform-companion-issued" role="status" data-platform-pairing-token>
    <strong>QR สำหรับจับคู่ PG Connect {scopeLabel}</strong>
    <img src={qrDataUrl("lkconnect://pair?v=1&server="+encodeURIComponent("https://penguin-food.web.app")+"&token="+token,{size:210})} width="210" height="210" alt={"QR สำหรับจับคู่ PG Connect "+scopeLabel}/>
-   <small>รหัสนี้เป็นความลับ แสดงเพียงครั้งเดียว มีอายุ 24 ชั่วโมง · หมดอายุ {expiresAt?new Date(expiresAt).toLocaleString("th-TH",{timeZone:"Asia/Bangkok"}):"—"}</small>
+   <small>รหัสนี้เป็นความลับ แสดงเพียงครั้งเดียว ห้ามส่งให้บุคคลภายนอก</small>
    <div className="platform-companion-key-actions">
     <input className="input" type={showToken?"text":"password"} readOnly value={token} aria-label={"คีย์ PG Connect "+scopeLabel}/>
     <button type="button" className="btn btn-sm" onClick={()=>void copy()}>
@@ -320,19 +341,23 @@ export function PlatformCompanionPairing({onDevicesChange,scope="platform",promp
   </div>:null}
   <div className="platform-companion-members">
    <strong>อุปกรณ์ที่เชื่อมต่อ</strong>
-   {visibleDevices.length===0?<small>ยังไม่มีอุปกรณ์ที่เชื่อมต่อ</small>:
+   {visibleDevices.length===0?<small>ยังไม่มีอุปกรณ์ส่วนกลางที่เชื่อมต่อ</small>:
     visibleDevices.map(d=><div className="platform-companion-member" key={d.id}>
-     <span><i className="bi bi-phone" aria-hidden="true"/> {d.label} <small>{d.enabled?(d.connected?"เชื่อมต่อแล้ว":"รอเชื่อมต่อ"):d.keyDeleted===true?"ยกเลิกและลบคีย์แล้ว":"ยกเลิกแล้ว (ยังไม่ยืนยันการลบคีย์)"}</small></span>
+     <span><i className="bi bi-phone" aria-hidden="true"/> {d.label} <small>{d.enabled?"เปิดใช้งาน":d.keyDeleted===true?"ยกเลิกและลบคีย์แล้ว":"ยกเลิกแล้ว (ยังไม่ยืนยันการลบคีย์)"}</small></span>
      {d.enabled?<button type="button" className="btn btn-sm" onClick={()=>void revoke(d)} disabled={busy||loading}>
       <i className="bi bi-x-circle" aria-hidden="true"/> ยกเลิกการจับคู่</button>:null}
     </div>)}
   </div>
   <div className="platform-companion-members">
-   <strong>รายการแจ้งเงินเข้าที่ได้รับล่าสุด</strong>
-   <small>ยังไม่เปิดรับแจ้งเงินเข้าจริง · สามารถส่งเหตุการณ์ทดสอบจากแอปเพื่อยืนยันการเชื่อมต่อ</small>
-   {visibleDevices.filter(d=>d.lastTestAt).map(d=><div className="platform-companion-member" key={"test-"+d.id}>
-    <span><i className="bi bi-check-circle" aria-hidden="true"/> {d.label} <small>ได้รับเหตุการณ์ทดสอบ (ไม่ใช่ยอดเงินเข้า) · {new Date(d.lastTestAt).toLocaleString("th-TH",{timeZone:"Asia/Bangkok"})}</small></span>
-   </div>)}
+   <strong>รายการแจ้งเงินเข้าที่ได้รับล่าสุด <small>(ไม่ใช่ผลยืนยันจากธนาคาร)</small></strong>
+   {notices.length===0?<small>ยังไม่มีข้อมูลแจ้งเงินเข้าจาก Android</small>:
+    notices.slice(0,10).map(n=><div className="platform-companion-member" key={n.id}>
+     <span>{n.deviceLabel} · {n.source}<small>{n.deviceObservedUTC||n.observedAt}</small>
+      {n.autoApproved?<small className="platform-companion-match-label">
+       <i className="bi bi-check-circle" aria-hidden="true"/> จับคู่อัตโนมัติสำเร็จ · {n.matchedTargetKind==="m7_invoice"?"Invoice":"เติมเครดิต Lalamove"} · {n.matchedReference}
+      </small>:<small>ยังไม่จับคู่ · ตรวจเงื่อนไขและคำขอที่ค้างอยู่</small>}</span>
+     <span>{formatNoticeMoney(n.amountSatang)}</span>
+    </div>)}
   </div>
  </section>;
 }

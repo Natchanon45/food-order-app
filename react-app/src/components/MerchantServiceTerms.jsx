@@ -1,4 +1,6 @@
 
+import "@/ui/react-port-merchant-terms.css";
+
 const money = (value, locale) =>
   typeof value === "number" && Number.isFinite(value) && value >= 0
     ? new Intl.NumberFormat(locale, { maximumFractionDigits: 2 }).format(value)

@@ -1,3 +1,4 @@
+import "@/ui/react-port-admin-sales-report.css";
 import { createElement, useEffect, useMemo, useRef, useState } from "react";
 import { Link, Navigate } from "react-router-dom";
 import { useAuth } from "@/auth/AuthProvider";
@@ -7,7 +8,7 @@ import { SalesReportReadFailure } from "@/components/SalesReportReadFailure";
 import { ParityFooter } from "@/components/ParityFooter";
 import { UserMenu } from "@/components/UserMenu";
 import { normalizeOrderGiftItems, subscribeCompleteTenantSalesOrders } from "@/data/salesReportData";
-import { isCancelledSalesOrder, isReceiptHistoryOrder, receiptCancellationSource, itemCancellationSource, reportedSalesNet, historicalReceiptNet } from "@/data/salesCancellationReport.mjs";
+import { isCancelledSalesOrder, isExpiredSalesOrder, isReceiptHistoryOrder, receiptCancellationSource, itemCancellationSource, reportedSalesNet, historicalReceiptNet, historicalReceiptBreakdown, receiptFinancialReviewRequired, explicitReceiptBillLabel } from "@/data/salesCancellationReport.mjs";
 import { useI18n } from "@/i18n/I18nProvider";
 import { useParityPage } from "@/hooks/useParityPage";
 import { useTenant } from "@/tenant/TenantProvider";
@@ -61,6 +62,10 @@ function receiptGroupKey(order) {
   return `order:${order.id}`;
 }
 function receiptCode(receipt) {
+  if (receipt.orders.length === 1) {
+    const bill = explicitReceiptBillLabel(receipt.orders[0]);
+    if (bill) return bill;
+  }
   const explicit = receipt.orders.find(order => order.receiptNumber)?.receiptNumber;
   if (explicit) return String(explicit);
   const date = receipt.paidAt || new Date();
@@ -118,10 +123,15 @@ export function AdminSalesReportPage() {
   const [search, setSearch] = useState("");
   const [receiptStatus, setReceiptStatus] = useState("");
   const [orders, setOrders] = useState([]);
+  const [reportClock, setReportClock] = useState(() => Date.now());
+  useEffect(() => {
+    const timer = setInterval(() => setReportClock(Date.now()), 15000);
+    return () => clearInterval(timer);
+  }, []);
   const [loadError, setLoadError] = useState("");
   const [readyTenantId, setReadyTenantId] = useState("");
   const [page, setPage] = useState(1);
-  const [selectedReceipt, setSelectedReceipt] = useState(null);
+  const [selectedReceiptKey, setSelectedReceiptKey] = useState(null);
   const dialogRef = useRef(null);
   const pageSize = 20;
 
@@ -167,9 +177,11 @@ export function AdminSalesReportPage() {
 
   const receipts = useMemo(() => {
     const groups = new Map();
-    orders.filter(isReceiptHistoryOrder).forEach(order => {
-      // Keep cancelled rounds separate from active rounds sharing a receipt.
-      const key = receiptGroupKey(order) + (isCancelledSalesOrder(order) ? ":void" : ":normal");
+    const historyState = order => isCancelledSalesOrder(order) ? "cancelled"
+      : isExpiredSalesOrder(order, reportClock) ? "expired" : "normal";
+    orders.filter(order => isReceiptHistoryOrder(order) || isExpiredSalesOrder(order, reportClock)).forEach(order => {
+      // Keep cancelled/expired history separate from actual paid receipts.
+      const key = receiptGroupKey(order) + ":" + historyState(order);
       if (!groups.has(key)) groups.set(key, []);
       groups.get(key).push(order);
     });
@@ -180,11 +192,16 @@ export function AdminSalesReportPage() {
         .map(item => ({ ...item, orderId: order.id })));
       const items = allItems.filter(item => !isCancelledItem(item));
       const cancelledReceipt = sorted.every(isCancelledSalesOrder);
-      const subtotal = sorted.reduce((sum, order) => sum + Number(order.subtotalAmount ?? (orderNet(order) - Number(order.deliveryFee || 0))), 0);
-      const deliveryFee = sorted.reduce((sum, order) => sum + Number(order.deliveryFee || 0), 0);
-      const discount = sorted.reduce((sum, order) => sum + Number(order.discountAmount || order.discount || 0), 0);
+      const expiredReceipt = sorted.every(order => isExpiredSalesOrder(order, reportClock));
+      const breakdown = cancelledReceipt || expiredReceipt ? sorted.map(historicalReceiptBreakdown) : null;
+      const subtotal = breakdown ? breakdown.reduce((sum, row) => sum + row.subtotal, 0)
+        : sorted.reduce((sum, order) => sum + Number(order.subtotalAmount ?? (orderNet(order) - Number(order.deliveryFee || 0))), 0);
+      const deliveryFee = breakdown ? breakdown.reduce((sum, row) => sum + row.deliveryFee, 0)
+        : sorted.reduce((sum, order) => sum + Number(order.deliveryFee || 0), 0);
+      const discount = breakdown ? breakdown.reduce((sum, row) => sum + row.discount, 0)
+        : sorted.reduce((sum, order) => sum + Number(order.discountAmount ?? order.discount ?? order.deliveryPromotionDiscount ?? 0), 0);
       const total = sorted.reduce((sum, order) => sum + orderNet(order), 0);
-      const paidAt = paidDate(sorted[sorted.length - 1]) || paidDate(first) || new Date();
+      const paidAt = (expiredReceipt ? toDate(first.paymentQrExpiresAtUTC) : null) || paidDate(sorted[sorted.length - 1]) || paidDate(first) || new Date();
       const type = sorted.some(order => order.orderType === "delivery") ? "delivery"
         : sorted.some(order => order.orderType === "walkin") ? "walkin" : "table";
       const customer = type === "delivery"
@@ -195,28 +212,29 @@ export function AdminSalesReportPage() {
             : t("quick_order.cashier.takeaway_title")))
           : t("sales_report.receipt.table_customer", { code: first.tableCode || "-" });
       const receipt = {
-        key: receiptGroupKey(first) + (cancelledReceipt ? ":void" : ":normal"),
+        key: receiptGroupKey(first) + ":" + historyState(first),
         orders: sorted,
         items,
         allItems,
-        status: cancelledReceipt ? "cancelled" : "normal",
+        status: cancelledReceipt ? "cancelled" : expiredReceipt ? "expired" : "normal",
         cancellationSource: receiptCancellationSource(sorted),
-        originalTotal: sorted.reduce((sum, order) => sum + Number(order.originalPaidTotal ?? order.totalAmount ?? 0), 0),
+        financialReviewRequired: receiptFinancialReviewRequired(sorted),
+        originalTotal: cancelledReceipt ? sorted.reduce((sum, order) => sum + historicalReceiptNet(order), 0) : sorted.reduce((sum, order) => sum + Number(order.originalPaidTotal ?? order.totalAmount ?? 0), 0),
         subtotal, // Historical bill breakdown, also for cancelled receipts.
         deliveryFee,
         discount,
-        total: reportedSalesNet(sorted), // Accounting-only: cancelled = 0.
-        displayTotal: cancelledReceipt ? sorted.reduce((sum, order) => sum + historicalReceiptNet(order), 0) : reportedSalesNet(sorted),
+        total: expiredReceipt ? 0 : reportedSalesNet(sorted, reportClock), // Accounting-only: cancelled/expired = 0.
+        displayTotal: cancelledReceipt || expiredReceipt ? sorted.reduce((sum, order) => sum + historicalReceiptNet(order), 0) : reportedSalesNet(sorted, reportClock),
         paidAt,
         type,
         customer,
         paymentKey: paymentMethodKey(first),
-        itemCount: items.reduce((sum, item) => sum + Number(item.qty || 0), 0),
+        itemCount: (cancelledReceipt || expiredReceipt ? allItems : items).reduce((sum, item) => sum + Number(item.qty || 0), 0),
       };
       receipt.code = receiptCode(receipt);
       return receipt;
     }).sort((a, b) => b.paidAt - a.paidAt);
-  }, [orders, t]);
+  }, [orders, t, reportClock]);
 
   const range = useMemo(() => {
     if (period === "daily") {
@@ -260,7 +278,7 @@ export function AdminSalesReportPage() {
           receipt.customer,
           receipt.cancellationSource,
           ...receipt.orders.map(order => order.id),
-          ...receipt.items.map(item => item.name),
+          ...receipt.allItems.map(item => item.name),
         ].join(" ").toLowerCase();
         if (!haystack.includes(keyword)) return false;
       }
@@ -380,13 +398,23 @@ export function AdminSalesReportPage() {
     return values;
   }, [receiptRows.length, safePage]);
 
+  // A detail dialog tracks its current verified snapshot, not a stale copy
+  // of the row captured at the moment the user clicked it.
+  const selectedReceipt = !loadError && readyTenantId === tenant?.id
+    ? matchingReceipts.find(receipt => receipt.key === selectedReceiptKey) || null : null;
+  useEffect(() => {
+    if (selectedReceiptKey && !selectedReceipt) {
+      dialogRef.current?.close?.();
+      setSelectedReceiptKey(null);
+    }
+  }, [selectedReceiptKey, selectedReceipt]);
   const openReceipt = receipt => {
-    setSelectedReceipt(receipt);
+    setSelectedReceiptKey(receipt.key);
     dialogRef.current?.showModal?.();
   };
   const closeReceipt = () => {
     dialogRef.current?.close?.();
-    setSelectedReceipt(null);
+    setSelectedReceiptKey(null);
   };
 
   if (authState.status === "loading" || tenantState.status === "loading" || !stylesReady ||
@@ -527,7 +555,7 @@ export function AdminSalesReportPage() {
         </section>
 
         <section className="card receipt-section">
-          <div className="section-title receipt-heading"><div><h2><i className="bi bi-table" aria-hidden="true"></i><span>{t("sales_report.sections.receipts")}</span></h2><div className="menu-category" id="receiptRangeLabel">{range.label}</div></div><div className="receipt-cancellation-controls"><fieldset className="sales-dynamic-select sales-receipt-status-filter"><legend><label htmlFor="receiptStatusFilter">{t("sales_report.cancel.status_filter")}</label></legend><select className="input" id="receiptStatusFilter" value={receiptStatus} onChange={e=>setReceiptStatus(e.target.value)}><option value="">{t("sales_report.cancel.all")}</option><option value="normal">{t("sales_report.cancel.normal")}</option><option value="cancelled">{t("sales_report.cancel.cancelled")}</option></select></fieldset><span className="badge" id="receiptResultCount">{t("sales_report.receipt.result_count", { count: formatNumber(receiptRows.length, { maximumFractionDigits: 0 }) })}</span></div></div>
+          <div className="section-title receipt-heading"><div><h2><i className="bi bi-table" aria-hidden="true"></i><span>{t("sales_report.sections.receipts")}</span></h2><div className="menu-category" id="receiptRangeLabel">{range.label}</div></div><div className="receipt-cancellation-controls"><fieldset className="sales-dynamic-select sales-receipt-status-filter"><legend><label htmlFor="receiptStatusFilter">{t("sales_report.cancel.status_filter")}</label></legend><select className="input" id="receiptStatusFilter" value={receiptStatus} onChange={e=>setReceiptStatus(e.target.value)}><option value="">{t("sales_report.cancel.all")}</option><option value="normal">{t("sales_report.cancel.normal")}</option><option value="cancelled">{t("sales_report.cancel.cancelled")}</option><option value="expired">{t("sales_report.cancel.expired")}</option></select></fieldset><span className="badge" id="receiptResultCount">{t("sales_report.receipt.result_count", { count: formatNumber(receiptRows.length, { maximumFractionDigits: 0 }) })}</span></div></div>
           <div className="table-scroll receipt-table-scroll" data-horizontal-scroll="true" aria-label={t("sales_report.sections.receipts")}>
             <table className="table-list receipt-table">
               <thead><tr><th>{t("sales_report.receipt.number")}</th><th>{t("sales_report.receipt.date_time")}</th><th>{t("sales_report.receipt.channel")}</th><th>{t("sales_report.receipt.customer_table")}</th><th>{t("sales_report.receipt.payment")}</th><th>{t("sales_report.receipt.quantity")}</th><th className="number">{t("sales_report.receipt.net_total")}</th><th>{t("sales_report.cancel.status_filter")}</th><th></th></tr></thead>
@@ -541,8 +569,8 @@ export function AdminSalesReportPage() {
                     <td>{paymentLabel(receipt.paymentKey)}</td>
                     <td>{formatNumber(receipt.itemCount, { maximumFractionDigits: 0 })}</td>
                     <td className="number">{money(receipt.displayTotal)}</td>
-                    <td>{receipt.status === "cancelled" ? <span className="receipt-cancelled-stripe">{t("sales_report.cancel.cancelled")} · {t("sales_report.cancel.actor_"+receipt.cancellationSource)}</span> : <span className="receipt-status-normal">{t("sales_report.cancel.normal")}</span>}</td>
-                    <td><div style={{ display: "flex", gap: 6, justifyContent: "flex-end" }}><button type="button" className="btn btn-sm receipt-row-action receipt-view-action" data-view-receipt={receipt.key} onClick={() => openReceipt(receipt)}><i className="bi bi-eye" aria-hidden="true"></i><span>{t("sales_report.receipt.view")}</span></button><a className="btn btn-sm receipt-row-action receipt-print-row-action" href={printUrl(receipt)} target="_blank" rel="noopener"><i className="bi bi-printer" aria-hidden="true"></i><span>{t("sales_report.receipt.print")}</span></a></div></td>
+                    <td>{receipt.status === "cancelled" ? <span className="receipt-cancelled-stripe">{t("sales_report.cancel.cancelled")} · {t("sales_report.cancel.actor_"+receipt.cancellationSource)}</span> : receipt.status === "expired" ? <span className="receipt-status-expired">{t("sales_report.cancel.expired")}</span> : <span className="receipt-status-normal">{t("sales_report.cancel.normal")}</span>}{receipt.financialReviewRequired && <div className="receipt-financial-review-label" data-financial-review-required>{t("sales_report.cancel.financial_review_pending")}</div>}</td>
+                    <td><div style={{ display: "flex", gap: 6, justifyContent: "flex-end" }}><button type="button" className="btn btn-sm receipt-row-action receipt-view-action" data-view-receipt={receipt.key} onClick={() => openReceipt(receipt)}><i className="bi bi-eye" aria-hidden="true"></i><span>{t("sales_report.receipt.view")}</span></button>{receipt.status !== "expired" ? <a className="btn btn-sm receipt-row-action receipt-print-row-action" href={printUrl(receipt)} target="_blank" rel="noopener"><i className="bi bi-printer" aria-hidden="true"></i><span>{t("sales_report.receipt.print")}</span></a> : null}</div></td>
                   </tr>
                 )) : <tr><td colSpan="9"><div className="empty-report">{t("sales_report.receipt.no_results")}</div></td></tr>}
               </tbody>
@@ -563,8 +591,9 @@ export function AdminSalesReportPage() {
           <div className="section-title"><h2><i className="bi bi-receipt" aria-hidden="true"></i><span>{t("sales_report.sections.receipt_detail")}</span></h2><button type="button" className="receipt-dialog-close" id="closeReceiptDialog" aria-label={t("sales_report.receipt.close")} title={t("sales_report.receipt.close")} onClick={closeReceipt}><i className="bi bi-x-lg" aria-hidden="true"></i></button></div>
           <div id="receiptDetail">
             {selectedReceipt ? <>
-              {selectedReceipt.status === "cancelled" ? <div className="receipt-cancelled-banner">{t("sales_report.cancel.cancelled")} · {t("sales_report.cancel.source_"+selectedReceipt.cancellationSource)}</div> : null}
-              <div className="receipt-detail-head"><div className="receipt-detail-identity"><span className="receipt-detail-label">{t("sales_report.receipt.number")}</span><div className="receipt-code">{selectedReceipt.code}</div></div><a className="btn btn-dark receipt-print-action" href={printUrl(selectedReceipt)} target="_blank" rel="noopener"><i className="bi bi-printer" aria-hidden="true"></i><span>{t("sales_report.receipt.print")}</span></a></div>
+              {selectedReceipt.status === "cancelled" ? <div className="receipt-cancelled-banner">{t("sales_report.cancel.cancelled")} · {t("sales_report.cancel.source_"+selectedReceipt.cancellationSource)}</div> : selectedReceipt.status === "expired" ? <div className="receipt-cancelled-banner">{t("sales_report.cancel.expired")}</div> : null}
+              {selectedReceipt.financialReviewRequired && <div className="receipt-financial-review-note" role="status" data-receipt-financial-review><strong>{t("sales_report.cancel.financial_review_pending")}</strong><div>{t("sales_report.cancel.financial_review_note")}</div></div>}
+              <div className="receipt-detail-head"><div className="receipt-detail-identity"><span className="receipt-detail-label">{t("sales_report.receipt.number")}</span><div className="receipt-code">{selectedReceipt.code}</div></div>{selectedReceipt.status !== "expired" ? <a className="btn btn-dark receipt-print-action" href={printUrl(selectedReceipt)} target="_blank" rel="noopener"><i className="bi bi-printer" aria-hidden="true"></i><span>{t("sales_report.receipt.print")}</span></a> : null}</div>
               <div className="receipt-detail-facts">
                 <div><span>{t("sales_report.receipt.date_time")}</span><strong>{formatDateTime(selectedReceipt.paidAt)}</strong></div>
                 <div><span>{t("sales_report.receipt.channel")}</span><strong>{orderTypeLabel(selectedReceipt.type)}</strong></div>
@@ -584,8 +613,8 @@ export function AdminSalesReportPage() {
                 <div className="receipt-total-row"><span>{t("sales_report.receipt.subtotal")}</span><strong>{money(selectedReceipt.subtotal)}</strong></div>
                 {selectedReceipt.discount ? <div className="receipt-total-row"><span>{t("sales_report.receipt.discount")}</span><strong>-{money(selectedReceipt.discount)}</strong></div> : null}
                 <div className="receipt-total-row"><span>{t("sales_report.receipt.delivery_fee")}</span><strong>{money(selectedReceipt.deliveryFee)}</strong></div>
-                {selectedReceipt.status === "cancelled" ? <div className="receipt-total-row"><span>{t("sales_report.cancel.sales_counted_total")}</span><strong>{money(selectedReceipt.total)} {t("sales_report.units.baht")}</strong></div> : null}
-                <div className="receipt-total-row grand"><span>{t("sales_report.receipt.total")}</span><strong>{money(selectedReceipt.displayTotal)} {t("sales_report.units.baht")}</strong></div>
+                {selectedReceipt.status !== "normal" ? <div className="receipt-total-row"><span>{t("sales_report.cancel.sales_counted_total")}</span><strong>{money(selectedReceipt.total)} {t("sales_report.units.baht")}</strong></div> : null}
+                <div className="receipt-total-row grand"><span>{t(selectedReceipt.status === "normal" ? "sales_report.receipt.total" : "sales_report.cancel.original_total")}</span><strong>{money(selectedReceipt.displayTotal)} {t("sales_report.units.baht")}</strong></div>
               </div>
             </> : null}
           </div>

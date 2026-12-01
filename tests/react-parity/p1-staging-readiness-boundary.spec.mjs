@@ -105,3 +105,20 @@ test("local Browser runner refuses a staging context before starting emulators",
  assert.match(source,/Trying to access secret/);
  assert.match(source,/unlinkSync\(temp\)/);
 });
+
+test("shared project inventory requires exact project and acknowledgement; rejects emulator mode",()=>{
+ const script=new URL("../../tools/p13-shared-project-preflight.mjs",import.meta.url);
+ const env={...process.env,VITE_FIREBASE_STAGE:"production",VITE_USE_FIREBASE_EMULATORS:"false",VITE_HYBRID_DEMO_PAYMENT_E2E:"false"};
+ for(const args of [[],["--project","chat-45754"],["--project","other-project","--ack-shared-resources"]]){
+  const r=spawnSync(process.execPath,[script.pathname,...args],{env,encoding:"utf8",timeout:5000});
+  assert.equal(r.status,2,r.stderr);
+  const result=JSON.parse(r.stdout);
+  assert.equal(result.cloudInventoryRead,false);
+  assert.deepEqual(result.blockers,["EXPLICIT_SHARED_PROJECT_ACK_REQUIRED"]);
+  assert.equal(result.deployApproved,false);
+ }
+ const r=spawnSync(process.execPath,[script.pathname,"--project","chat-45754","--ack-shared-resources"],{
+  env:{...env,VITE_USE_FIREBASE_EMULATORS:"true"},encoding:"utf8",timeout:5000});
+ assert.equal(r.status,2,r.stderr);
+ assert.deepEqual(JSON.parse(r.stdout).blockers,["SHARED_UAT_STAGE_OR_EMULATOR_FLAGS_CONFLICT"]);
+});

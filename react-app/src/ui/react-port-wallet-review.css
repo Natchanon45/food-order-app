@@ -1,0 +1,319 @@
+/* Superadmin Lalamove wallet: scoped presentation only.
+   Wallet amounts, review authority, and history always come from signed Go reads. */
+.lalamove-wallet-dialog .tenant-dialog-card {
+  width: min(800px, calc(100vw - 32px));
+  max-width: 800px;
+}
+.lalamove-wallet-dialog .tenant-dialog-body {
+  display: grid;
+  align-content: start;
+  gap: 20px;
+  padding: 20px 24px 26px;
+}
+.lalamove-wallet-dialog .tenant-wallet-summary {
+  display: grid;
+  gap: 8px;
+  padding: 20px 22px 16px;
+  border: 1px solid #cce8d7;
+  border-radius: 18px;
+  background: linear-gradient(130deg, #f0faf4 0%, #f9fcfa 60%, #edf7f1 100%);
+}
+.lalamove-wallet-dialog .tenant-wallet-balance-label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: #31694c;
+  font-weight: 700;
+  font-size: 13px;
+}
+.lalamove-wallet-dialog .tenant-wallet-balance-value {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 7px;
+  color: #075e37;
+}
+.lalamove-wallet-dialog .tenant-wallet-balance-value strong {
+  font-size: clamp(27px, 3.6vw, 34px);
+  letter-spacing: -.05em;
+  font-weight: 800;
+  line-height: 1.15;
+  font-variant-numeric: tabular-nums;
+}
+.lalamove-wallet-dialog .tenant-wallet-balance-value > span {
+  color: #39674e;
+  font-weight: 700;
+  font-size: 13px;
+}
+.lalamove-wallet-dialog .tenant-wallet-balance-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding-top: 12px;
+  border-top: 1px solid #d9e9df;
+}
+.lalamove-wallet-dialog .tenant-wallet-balance-foot > span {
+  display: flex;
+  align-items: flex-start;
+  gap: 7px;
+  color: #547466;
+  font-size: 12px;
+  line-height: 1.45;
+}
+.lalamove-wallet-dialog .tenant-wallet-balance-foot > span .bi { flex: none; }
+.lalamove-wallet-dialog .tenant-wallet-refresh {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+  padding: 7px 10px;
+  border: 1px solid #c9ddce;
+  border-radius: 9px;
+  background: #fff;
+  color: #236047;
+  font-size: 12px;
+  font-weight: 750;
+}
+.lalamove-wallet-dialog .tenant-wallet-section { display: grid; gap: 12px; min-width: 0; }
+.lalamove-wallet-dialog .tenant-wallet-section-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 0;
+}
+.lalamove-wallet-dialog .tenant-wallet-section-heading > div { min-width: 0; }
+.lalamove-wallet-dialog .tenant-wallet-section-heading strong {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: #163b2b;
+  font-size: 16px;
+  line-height: 1.35;
+}
+.lalamove-wallet-dialog .tenant-wallet-section-heading strong .bi { color: #197b4d; }
+.lalamove-wallet-dialog .tenant-wallet-section-heading small {
+  display: block;
+  margin-top: 3px;
+  color: #6e7e75;
+  font-size: 12px;
+  line-height: 1.4;
+}
+.lalamove-wallet-dialog .tenant-wallet-count {
+  display: grid;
+  flex: 0 0 auto;
+  place-items: center;
+  min-width: 28px;
+  height: 28px;
+  padding: 0 7px;
+  border-radius: 99px;
+  background: #e9f4ed;
+  color: #23754d;
+  font-size: 12px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+.lalamove-wallet-dialog .tenant-wallet-history {
+  display: grid;
+  align-content: start;
+  grid-auto-rows: max-content;
+  gap: 10px;
+  max-height: min(36vh, 340px);
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
+  scrollbar-gutter: stable;
+  padding: 2px 5px 4px 2px;
+}
+.lalamove-wallet-dialog .tenant-wallet-row {
+  min-width: 0;
+  padding: 14px 16px;
+  background: #fff;
+  border: 1px solid #e0eae3;
+  border-radius: 14px;
+  box-shadow: 0 2px 7px rgba(14,60,36,.035);
+}
+.lalamove-wallet-dialog .tenant-wallet-topup-row {
+  display: grid;
+  gap: 12px;
+}
+.lalamove-wallet-dialog .tenant-wallet-topup-row.pending { border-left: 4px solid #daa337; }
+.lalamove-wallet-dialog .tenant-wallet-topup-row.approved { border-left: 4px solid #229359; }
+.lalamove-wallet-dialog .tenant-wallet-topup-row.rejected { border-left: 4px solid #cc5952; }
+.lalamove-wallet-dialog .tenant-wallet-request-top,
+.lalamove-wallet-dialog .tenant-wallet-request-identity {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  gap: 11px;
+}
+.lalamove-wallet-dialog .tenant-wallet-request-top { justify-content: space-between; align-items: flex-start; }
+.lalamove-wallet-dialog .tenant-wallet-request-icon,
+.lalamove-wallet-dialog .tenant-wallet-transaction-icon {
+  display: grid;
+  flex: 0 0 38px;
+  place-items: center;
+  height: 38px;
+  border-radius: 12px;
+  background: #eff4f0;
+  color: #287448;
+  font-size: 18px;
+}
+.lalamove-wallet-dialog .tenant-wallet-topup-row.pending .tenant-wallet-request-icon { background: #fff7e6; color: #946b17; }
+.lalamove-wallet-dialog .tenant-wallet-topup-row.rejected .tenant-wallet-request-icon { background: #fff1ef; color: #b53a36; }
+.lalamove-wallet-dialog .tenant-wallet-topup-copy { min-width: 0; }
+.lalamove-wallet-dialog .tenant-wallet-request-amount {
+  display: block;
+  color: #173f2d;
+  font-size: 19px;
+  line-height: 1.35;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+.lalamove-wallet-dialog .tenant-wallet-request-amount span { color: #576d61; font-size: 12px; font-weight: 650; }
+.lalamove-wallet-dialog .tenant-wallet-topup-copy small {
+  display: block;
+  color: #718075;
+  margin-top: 5px;
+  font-size: 12px;
+}
+.lalamove-wallet-dialog .tenant-wallet-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex: 0 0 auto;
+  padding: 5px 9px;
+  border-radius: 99px;
+  background: #fff4d9;
+  color: #795515;
+  font-size: 11px;
+  font-weight: 800;
+  white-space: nowrap;
+}
+.lalamove-wallet-dialog .tenant-wallet-status-approved { background: #e4f6ea; color: #157344; }
+.lalamove-wallet-dialog .tenant-wallet-status-rejected { background: #ffebe8; color: #b22e29; }
+.lalamove-wallet-dialog .tenant-wallet-request-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 15px;
+  color: #64766b;
+  font-size: 12px;
+}
+.lalamove-wallet-dialog .tenant-wallet-request-meta > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.lalamove-wallet-dialog .tenant-wallet-review-note {
+  display: flex;
+  align-items: flex-start;
+  gap: 7px;
+  margin: 0;
+  padding: 9px 11px;
+  border-radius: 8px;
+  background: #f5f7f5;
+  color: #4f6156;
+  font-size: 12px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.lalamove-wallet-dialog .tenant-wallet-topup-actions {
+  display: flex !important;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px !important;
+  padding-top: 11px;
+  border-top: 1px solid #eef2ef;
+  margin-top: 0;
+}
+.lalamove-wallet-dialog .tenant-wallet-topup-actions .btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 36px;
+  min-width: 86px;
+  border-radius: 9px;
+  font-size: 12px;
+  font-weight: 700;
+}
+.lalamove-wallet-dialog .tenant-wallet-ledger-head {
+  margin-top: 0;
+  padding-top: 0;
+  border: 0;
+}
+.lalamove-wallet-dialog .tenant-wallet-transaction {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.lalamove-wallet-dialog .tenant-wallet-transaction-main {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  min-width: 0;
+}
+.lalamove-wallet-dialog .tenant-wallet-transaction-description { display: grid; min-width: 0; gap: 4px; }
+.lalamove-wallet-dialog .tenant-wallet-transaction-description strong {
+  color: #233d2e;
+  font-size: 13px;
+}
+.lalamove-wallet-dialog .tenant-wallet-transaction-description small,
+.lalamove-wallet-dialog .tenant-wallet-transaction-amount small {
+  color: #728276;
+  font-size: 11px;
+}
+.lalamove-wallet-dialog .tenant-wallet-transaction-ref {
+  color: #73837b;
+  font-size: 11px;
+  overflow-wrap: anywhere;
+}
+.lalamove-wallet-dialog .tenant-wallet-transaction.credit .tenant-wallet-transaction-icon { background: #e7f7ed; color: #198050; }
+.lalamove-wallet-dialog .tenant-wallet-transaction.debit .tenant-wallet-transaction-icon { background: #fff1eb; color: #ad5b32; }
+.lalamove-wallet-dialog .tenant-wallet-transaction-amount {
+  display: grid;
+  justify-items: end;
+  gap: 5px;
+  flex: 0 0 auto;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.lalamove-wallet-dialog .tenant-wallet-transaction-amount > strong {
+  color: #187449;
+  font-size: 15px;
+  font-weight: 800;
+  white-space: nowrap;
+}
+.lalamove-wallet-dialog .tenant-wallet-transaction.debit .tenant-wallet-transaction-amount > strong { color: #b45b36; }
+.lalamove-wallet-dialog .tenant-wallet-empty {
+  padding: 24px 18px;
+  border: 1px dashed #dbe9df;
+  border-radius: 12px;
+  color: #718075;
+  background: #f9fcfa;
+  text-align: center;
+}
+.lalamove-wallet-dialog .tenant-wallet-topup-row[data-notification-target="true"] {
+  outline: 3px solid #1877f2;
+  outline-offset: 2px;
+  background: #f1f7ff;
+  scroll-margin: 120px;
+}
+@media (max-width: 640px) {
+  .lalamove-wallet-dialog .tenant-dialog-card { width: 100%; max-width: 100%; }
+  .lalamove-wallet-dialog .tenant-dialog-body { padding: 15px 14px 20px; gap: 18px; }
+  .lalamove-wallet-dialog .tenant-wallet-summary { padding: 16px; }
+  .lalamove-wallet-dialog .tenant-wallet-balance-foot { align-items: stretch; flex-wrap: wrap; }
+  .lalamove-wallet-dialog .tenant-wallet-request-top { flex-wrap: wrap; gap: 10px; }
+  .lalamove-wallet-dialog .tenant-wallet-topup-actions { display: grid !important; grid-template-columns: repeat(3, minmax(0,1fr)); gap: 7px !important; }
+  .lalamove-wallet-dialog .tenant-wallet-topup-actions .btn { min-width: 0; padding: 7px 5px; }
+  .lalamove-wallet-dialog .tenant-wallet-history { max-height: min(36vh, 300px); }
+  .lalamove-wallet-dialog .tenant-wallet-row { padding: 13px 12px; }
+}
+@media (max-width: 390px) {
+  .lalamove-wallet-dialog .tenant-wallet-transaction-icon { display: none; }
+  .lalamove-wallet-dialog .tenant-wallet-transaction-amount > strong { font-size: 13px; }
+  .lalamove-wallet-dialog .tenant-wallet-transaction { align-items: flex-start; }
+  .lalamove-wallet-dialog .tenant-wallet-request-amount { font-size: 17px; }
+}

@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, Navigate } from "react-router-dom";
+import "@/ui/react-port-quick-order.css";
+import "@/ui/react-port-quick-order-redesign.css";
 import { useAuth } from "@/auth/AuthProvider";
 import { LocaleSwitcher } from "@/components/LocaleSwitcher";
 import { PageReadyOverlay } from "@/components/PageReadyOverlay";
@@ -88,7 +90,7 @@ export function QuickOrderPage() {
   const stylesReady = useParityPage({
     title: t("quick_order.meta.title"),
     bodyClass: "quick-order-page",
-    styles: ["app.css", "icons.css", "sweet-dialog.css", "quick-order.css", "quick-order-emerald-port.css", "page-ready-state.css", "store-hero-branding.css"],
+    styles: ["app.css", "icons.css", "sweet-dialog.css", "quick-order.css", "page-ready-state.css", "store-hero-branding.css"],
     attributes: { "data-roles": "owner,admin,manager,cashier" },
   });
   const allowedRole = ["owner", "admin", "manager", "cashier"].includes(profile?.role);
@@ -856,11 +858,19 @@ export function QuickOrderPage() {
           </div>
         </section>
         {loadError ? <div className="upload-error" role="alert">{loadError}</div> : null}
-        {displayIssue && <div className="card" role="alert" style={{padding:"12px",marginBottom:12,border:"1px solid #e0c38b",background:"#fff8e9"}}>
-          <strong>หน้าจอลูกค้าอาจยังไม่อัปเดต</strong>
-          <div>{displayIssue==="stale"?"หน้าจอลูกค้ามีข้อมูลใหม่กว่าจากเครื่องอื่น กรุณาตรวจสอบ":"โปรดตรวจสอบหน้าจอลูกค้าก่อนรับชำระเงิน"}</div>
-          {displayIssue!=="stale"&&<button type="button" className="btn btn-sm" disabled={displayRetryBusy} onClick={retryDisplay}><i className="bi bi-arrow-clockwise" aria-hidden="true"/> ลองส่งอีกครั้ง</button>}
-        </div>}
+        {displayIssue ? <div className="quick-display-sync-warning" id="quickDisplaySyncWarning" role="alert" aria-live="assertive">
+          <i className="bi bi-exclamation-triangle" aria-hidden="true"></i>
+          <div className="quick-display-sync-copy">
+            <strong>หน้าจอลูกค้าอาจยังไม่อัปเดต</strong>
+            <span>{displayIssue === "stale" ? "หน้าจอลูกค้ามีข้อมูลใหม่กว่าจากเครื่องอื่น กรุณาตรวจสอบ" : "โปรดตรวจสอบหน้าจอลูกค้าก่อนรับชำระเงิน"}</span>
+          </div>
+          {displayIssue !== "stale" ? (
+            <button type="button" id="quickDisplayRetry" className="btn quick-display-sync-retry" disabled={displayRetryBusy} onClick={retryDisplay}>
+              <i className="bi bi-arrow-clockwise" aria-hidden="true"></i>
+              <span>{displayRetryBusy ? "กำลังส่ง..." : "ลองส่งอีกครั้ง"}</span>
+            </button>
+          ) : null}
+        </div> : null}
         {appendToId ? <div className="card" data-open-walkin-bill style={{ marginBottom: 12, padding: "12px 16px", border: "1px solid #8bc2a3", background: "#effaf2" }}>
           <strong>{t("quick_order.deferred.add_title")}: {appendBill?.queueNo || appendToId}</strong>
           <p>{appendBill
@@ -879,26 +889,28 @@ export function QuickOrderPage() {
             </div>
             <small className="quick-service-default-help"><i className="bi bi-pin-angle" aria-hidden="true"></i><span>{t("quick_order.service.default_help")}</span></small>
           </div>
-          <label
-            className="field quick-table-field"
+          <div
+            className="quick-order-setting-block quick-table-setting-block"
             id="quickTableField"
             hidden={serviceType !== "dine_in"}
             style={serviceType !== "dine_in" ? { display: "none" } : undefined}
           >
-            <span>{t("quick_order.table.label")}</span>
-            <select
-              className="input"
-              id="quickTableSelect"
-              value={serviceType === "dine_in" ? tableCode : ""}
-              disabled={serviceType !== "dine_in" || Boolean(appendToId)}
-              onChange={e => setTableCode(e.target.value)}
-            >
-              <option value="">{t("quick_order.table.select_placeholder")}</option>
-              {appendBill?.tableCode ? <option value={appendBill.tableCode}>{appendBill.tableName || appendBill.tableCode}</option> : null}
-              {!appendToId ? availableTables.map(table => <option key={table.id} value={table.code || table.id}>{table.name || table.code || table.id}</option>) : null}
-            </select>
-            <small>{t("quick_order.table.optional_help")}</small>
-          </label>
+            <label className="quick-order-setting-label" htmlFor="quickTableSelect">{t("quick_order.table.label")}</label>
+            <div className="quick-table-field">
+              <select
+                className="input"
+                id="quickTableSelect"
+                value={serviceType === "dine_in" ? tableCode : ""}
+                disabled={serviceType !== "dine_in" || Boolean(appendToId)}
+                onChange={e => setTableCode(e.target.value)}
+              >
+                <option value="">{t("quick_order.table.select_placeholder")}</option>
+                {appendBill?.tableCode ? <option value={appendBill.tableCode}>{appendBill.tableName || appendBill.tableCode}</option> : null}
+                {!appendToId ? availableTables.map(table => <option key={table.id} value={table.code || table.id}>{table.name || table.code || table.id}</option>) : null}
+              </select>
+            </div>
+            <small className="quick-table-help">{t("quick_order.table.optional_help")}</small>
+          </div>
         </section>
 
         <div className="quick-order-workspace">
@@ -974,7 +986,7 @@ export function QuickOrderPage() {
                   <div className="quick-cart-note-row">
                     {open ? <div className="quick-cart-note-editor">
                       <input className="quick-cart-row-note" data-item-note={item.id} value={item.note || ""} maxLength="300" placeholder={t("quick_order.cart.item_note_placeholder")} onChange={e => setItemNote(item.id, e.target.value)} />
-                      <button type="button" className="quick-cart-note-close" data-close-item-note={item.id} aria-label={t("quick_order.actions.close_cart")} onClick={() => setNoteOpen(current => ({ ...current, [item.id]: false }))}><i className="bi bi-check-lg" aria-hidden="true"></i></button>
+                      <button type="button" className="quick-cart-note-close" data-close-item-note={item.id} aria-label={t("quick_order.cart.note_save")} onClick={() => setNoteOpen(current => ({ ...current, [item.id]: false }))}><i className="bi bi-check-lg" aria-hidden="true"></i></button>
                     </div> : <button type="button" className={`quick-cart-note-toggle${item.note ? " has-note" : ""}`} data-edit-item-note={item.id} title={item.note || t("quick_order.cart.note_add")} onClick={() => setNoteOpen(current => ({ ...current, [item.id]: true }))}>
                       <i className={`bi ${item.note ? "bi-pencil-square" : "bi-plus-circle"}`} aria-hidden="true"></i><span>{item.note || t("quick_order.cart.note_add")}</span>
                     </button>}

@@ -1,3 +1,4 @@
+import "@/ui/react-port-pos-products-source.css";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Sortable from "sortablejs";
 import { useAuth } from "@/auth/AuthProvider";
@@ -5,6 +6,7 @@ import { canUseRetailPos, getRetailPosSession } from "@/auth/retailPosSession";
 import { AppDeveloperPanel } from "@/components/AppDeveloperPanel";
 import { LocaleSwitcher } from "@/components/LocaleSwitcher";
 import { PageReadyOverlay } from "@/components/PageReadyOverlay";
+import { PosCategoryMetadataFields } from "@/components/PosCategoryMetadataFields";
 import { firstAllowedPosPage, getPosPermissions, PosNavigation } from "@/components/PosNavigation";
 import { sweetAlert, sweetConfirm } from "@/components/sweetDialog";
 import {
@@ -25,10 +27,12 @@ import {
   saveRetailProduct,
   uploadRetailProductImage,
 } from "@/data/retailProductsData";
+import { categoryMetadata, categoryMatchesStatus, nextCategorySortOrder } from "@/data/retailCategoryMetadata.mjs";
 import { loadPosRoleSettings } from "@/data/retailPosSystemData";
 import { useI18n } from "@/i18n/I18nProvider";
 import { useParityPage } from "@/hooks/useParityPage";
 import { useTenant } from "@/tenant/TenantProvider";
+import "@/ui/pos-category-metadata.css";
 
 const PRODUCT_PAGE_SIZES = [10, 25, 50, 100];
 const CATEGORY_PAGE_SIZES = [10, 20, 50];
@@ -183,6 +187,8 @@ export function PosProductsPage({categoriesOnly=false}) {
 
   const [categoryEditing, setCategoryEditing] = useState(null);
   const [categoryName, setCategoryName] = useState("");
+  const [categorySortOrder, setCategorySortOrder] = useState("0");
+  const [categoryActive, setCategoryActive] = useState(true);
   const [categoryFormError, setCategoryFormError] = useState("");
   const [reopenProductAfterCategory, setReopenProductAfterCategory] = useState(false);
 
@@ -440,10 +446,7 @@ export function PosProductsPage({categoriesOnly=false}) {
     return enrichedCategories.filter(item => {
       const names = [item.name, ...(item.aliases || [])];
       if (query && !names.some(name => nameKey(name).includes(query))) return false;
-      if (categoryStatus === "used" && (item.derived || item.productCount <= 0)) return false;
-      if (categoryStatus === "empty" && (item.derived || item.productCount > 0)) return false;
-      if (categoryStatus === "derived" && !item.derived) return false;
-      return true;
+      return categoryMatchesStatus(item, categoryStatus);
     }).sort((a, b) => {
       if (categorySort === "count-desc") return b.productCount - a.productCount || a.name.localeCompare(b.name, "th");
       if (categorySort === "empty-first") return Number(a.productCount > 0) - Number(b.productCount > 0)
@@ -586,6 +589,8 @@ export function PosProductsPage({categoriesOnly=false}) {
   const openCategoryEditor = (item = null, { fromProduct = false } = {}) => {
     setCategoryEditing(item);
     setCategoryName(item?.name || (fromProduct ? categoryPickerSearch : ""));
+    setCategorySortOrder(String(item?.sortOrder ?? nextCategorySortOrder(categories)));
+    setCategoryActive(fromProduct || item?.active !== false);
     setCategoryFormError("");
     setReopenProductAfterCategory(fromProduct);
     if (fromProduct) productDialogRef.current?.close?.();
@@ -593,6 +598,7 @@ export function PosProductsPage({categoriesOnly=false}) {
   };
 
   const closeCategoryEditor = () => {
+    if (saving) return;
     categoryDialogRef.current?.close?.();
     if (reopenProductAfterCategory) {
       setReopenProductAfterCategory(false);
@@ -602,14 +608,17 @@ export function PosProductsPage({categoriesOnly=false}) {
 
   const submitCategory = async event => {
     event.preventDefault();
-    if (saving) return;
+    if (saving || workspaceReadError || !initialReady || !tenant?.id ||
+        (categoryEditing && !categoryEditing.derived ? !canEdit : !canCreate)) return;
     setSaving(true);
     setCategoryFormError("");
     try {
+      const metadata = categoryMetadata({active:categoryActive, sortOrder:categorySortOrder});
+      if (reopenProductAfterCategory && !metadata.active) throw Error("CATEGORY_PICKER_ACTIVE_REQUIRED");
       const saved = await saveRetailCategory(tenant.id, {
         id: categoryEditing?.derived ? "" : (categoryEditing?.id || ""),
         name: categoryName,
-        sortOrder: categoryEditing?.sortOrder ?? categories.length * 10,
+        ...metadata,
       }, categoryEditing);
       const nextCategories = await listRetailCategories(tenant.id);
       setCategories(nextCategories);
@@ -630,6 +639,9 @@ export function PosProductsPage({categoriesOnly=false}) {
         CATEGORY_NAME_REQUIRED: tr("runtime.category_name_required"),
         CATEGORY_RESERVED_NAME: tr("runtime.category_reserved_name"),
         CATEGORY_DUPLICATE: tr("runtime.category_duplicate"),
+        CATEGORY_SORT_INVALID: tr("category_form.sort_invalid"),
+        CATEGORY_ACTIVE_INVALID: tr("category_form.active_invalid"),
+        CATEGORY_PICKER_ACTIVE_REQUIRED: tr("category_form.picker_active_required"),
       };
       setCategoryFormError(messages[code] || code || tr("runtime.category_manage_failed"));
     } finally {
@@ -1038,10 +1050,10 @@ export function PosProductsPage({categoriesOnly=false}) {
         <section className="panel category-manager-panel" id="productCategoryManager">
           <div className="section-heading category-manager-heading"><div><div className="category-manager-title-row"><h2><i className="bi bi-tags-fill pos-context-icon" aria-hidden="true"></i>{tr("categories.title")}</h2><span id="categoryCountBadge" className="category-count-badge">{tr("categories.count", { count: formatNumber(enrichedCategories.length) })}</span></div><p>{tr("categories.description")}</p></div>{canCreate ? <button id="addCategoryBtn" className="btn btn-pay" type="button" onClick={() => openCategoryEditor()}><i className="bi bi-plus-lg"></i><span>{tr("categories.add")}</span></button> : null}</div>
           <div className="category-manager-toolbar">
-            <div className="category-search-control"><i className="bi bi-search"></i><input id="categorySearch" type="search" value={categorySearch} onChange={event => { setCategorySearch(event.target.value); setCategoryPage(1); }} placeholder={tr("categories.search_placeholder")} />{categorySearch ? <button id="clearCategorySearch" className="category-search-clear" type="button" onClick={() => setCategorySearch("")}><i className="bi bi-x-lg"></i></button> : null}</div>
+            <div className="category-search-control"><i className="bi bi-search"></i><input id="categorySearch" type="search" value={categorySearch} onChange={event => { setCategorySearch(event.target.value); setCategoryPage(1); }} placeholder={tr("categories.search_placeholder")} />{categorySearch ? <button id="clearCategorySearch" className="category-search-clear" type="button" onClick={() => { setCategorySearch(""); setCategoryPage(1); }}><i className="bi bi-x-lg"></i></button> : null}</div>
             <div className="category-toolbar-controls">
-              <label className="category-filter-control">{tr("categories.status")}<select id="categoryStatusFilter" value={categoryStatus} onChange={event => { setCategoryStatus(event.target.value); setCategoryPage(1); }}><option value="all">{tr("categories.status_all")}</option><option value="used">{tr("categories.status_used")}</option><option value="empty">{tr("categories.status_empty")}</option><option value="derived">{tr("categories.status_derived")}</option></select></label>
-              <label className="category-filter-control">{tr("categories.sort")}<select id="categorySort" value={categorySort} onChange={event => setCategorySort(event.target.value)}><option value="name">{tr("categories.sort_name")}</option><option value="count-desc">{tr("categories.sort_count")}</option><option value="empty-first">{tr("categories.sort_empty")}</option><option value="manual">{tr("categories.sort_manual")}</option></select></label>
+              <label className="category-filter-control">{tr("categories.status")}<select id="categoryStatusFilter" value={categoryStatus} onChange={event => { setCategoryStatus(event.target.value); setCategoryPage(1); }}><option value="all">{tr("categories.status_all")}</option><option value="used">{tr("categories.status_used")}</option><option value="empty">{tr("categories.status_empty")}</option><option value="derived">{tr("categories.status_derived")}</option><option value="active">{tr("categories.status_active")}</option><option value="inactive">{tr("categories.status_inactive")}</option></select></label>
+              <label className="category-filter-control">{tr("categories.sort")}<select id="categorySort" value={categorySort} onChange={event => { setCategorySort(event.target.value); setCategoryPage(1); }}><option value="name">{tr("categories.sort_name")}</option><option value="count-desc">{tr("categories.sort_count")}</option><option value="empty-first">{tr("categories.sort_empty")}</option><option value="manual">{tr("categories.sort_manual")}</option></select></label>
               <label className="category-filter-control">{tr("categories.page_size")}<select id="categoryPageSize" value={categoryPageSize} onChange={event => { setCategoryPageSize(Number(event.target.value)); setCategoryPage(1); }}>{CATEGORY_PAGE_SIZES.map(size => <option key={size} value={size}>{tr("categories.page_size_option", { count: size })}</option>)}</select></label>
             </div>
           </div>
@@ -1050,7 +1062,7 @@ export function PosProductsPage({categoriesOnly=false}) {
             {categoryPageRows.length ? <><div className="category-list-head"><span>{tr("categories.title")}</span><span>{tr("categories.product_count")}</span><span>{tr("categories.status")}</span><span>{tr("categories.manage")}</span></div>
               {categoryPageRows.map(item => {
                 const status = item.derived ? ["derived", tr("categories.status_derived")] : item.productCount > 0 ? ["used", tr("categories.status_used")] : ["empty", tr("categories.status_empty")];
-                return <article className="category-row" key={(item.id || "derived") + ":" + item.name}><div className="category-main"><span className="category-avatar">{item.name.slice(0, 1)}</span><div className="category-main-text"><strong>{item.name}</strong><small>{item.derived ? tr("categories.derived_help") : tr("categories.ready_pos")}</small></div></div><div className="category-product-count"><strong>{formatNumber(item.productCount)}</strong><span>{tr("common.items")}</span></div><div className="category-status-cell"><span className={"category-status " + status[0]}>{status[1]}</span></div><div className="category-card-actions">{item.derived ? (canCreate ? <button type="button" className="save" onClick={() => openCategoryEditor(item)}><i className="bi bi-cloud-arrow-up"></i>{tr("categories.save_derived")}</button> : null) : <>{canEdit ? <button type="button" className="edit" onClick={() => openCategoryEditor(item)}><i className="bi bi-pencil-square"></i>{tr("common.edit")}</button> : null}{canDelete ? <button type="button" className="delete" onClick={() => removeCategory(item)}><i className="bi bi-trash3"></i>{tr("common.delete")}</button> : null}</>}</div></article>;
+                return <article className="category-row" key={(item.id || "derived") + ":" + item.name}><div className="category-main"><span className="category-avatar">{item.name.slice(0, 1)}</span><div className="category-main-text"><strong>{item.name}</strong><small>{item.derived ? tr("categories.derived_help") : tr("categories.ready_pos")}</small>{!item.derived && <small data-category-sort>{tr("category_form.sort_order")}: {formatNumber(item.sortOrder)}</small>}</div></div><div className="category-product-count"><strong>{formatNumber(item.productCount)}</strong><span>{tr("common.items")}</span></div><div className="category-status-cell"><span className={"category-status " + status[0]}>{status[1]}</span>{!item.derived && <span data-category-active={item.active !== false} className={"category-status "+(item.active !== false?"used":"empty")}>{tr(item.active !== false?"categories.status_active":"categories.status_inactive")}</span>}</div><div className="category-card-actions">{item.derived ? (canCreate ? <button type="button" className="save" onClick={() => openCategoryEditor(item)}><i className="bi bi-cloud-arrow-up"></i>{tr("categories.save_derived")}</button> : null) : <>{canEdit ? <button type="button" className="edit" onClick={() => openCategoryEditor(item)}><i className="bi bi-pencil-square"></i>{tr("common.edit")}</button> : null}{canDelete ? <button type="button" className="delete" onClick={() => removeCategory(item)}><i className="bi bi-trash3"></i>{tr("common.delete")}</button> : null}</>}</div></article>;
               })}
             </> : <div className="category-manager-empty"><strong>{enrichedCategories.length ? tr("categories.no_match") : tr("categories.empty_title")}</strong><span>{enrichedCategories.length ? tr("categories.no_match_help") : tr("categories.empty_help")}</span></div>}
           </div>
@@ -1145,7 +1157,7 @@ export function PosProductsPage({categoriesOnly=false}) {
         </form>
       </dialog>
 
-      <dialog data-pos-management-dialog id="categoryDialog" ref={categoryDialogRef} className="category-editor-dialog">
+      <dialog data-pos-management-dialog id="categoryDialog" ref={categoryDialogRef} className="category-editor-dialog" onCancel={event=>{event.preventDefault();closeCategoryEditor();}}>
         <form id="categoryForm" className="payment-form category-editor-form" onSubmit={submitCategory}>
           <div className="dialog-head category-editor-head">
             <div className="dialog-title-cluster">
@@ -1155,15 +1167,18 @@ export function PosProductsPage({categoriesOnly=false}) {
                 <p>{tr("categories.description")}</p>
               </div>
             </div>
-            <button id="closeCategoryDialog" type="button" className="icon-btn" aria-label={tr("common.close")} onClick={closeCategoryEditor}><i className="bi bi-x-lg"></i></button>
+            <button id="closeCategoryDialog" type="button" className="icon-btn" disabled={saving} aria-label={tr("common.close")} onClick={closeCategoryEditor}><i className="bi bi-x-lg"></i></button>
           </div>
           <div className="category-editor-body">
-            <label className="category-name-field"><span><i className="bi bi-tag-fill" aria-hidden="true"></i>{tr("category_form.name")}</span><input id="categoryName" type="text" maxLength={80} required value={categoryName} onChange={event => setCategoryName(event.target.value)} placeholder={tr("category_form.placeholder")} /></label>
+            <label className="category-name-field"><span><i className="bi bi-tag-fill" aria-hidden="true"></i>{tr("category_form.name")}</span><input id="categoryName" type="text" maxLength={80} required value={categoryName} disabled={saving} onChange={event => setCategoryName(event.target.value)} placeholder={tr("category_form.placeholder")} /></label>
+            <PosCategoryMetadataFields sortOrder={categorySortOrder} active={categoryActive}
+              onSortOrder={setCategorySortOrder} onActive={setCategoryActive} busy={saving}
+              requireActive={reopenProductAfterCategory} tr={tr}/>
             <div id="categoryDialogHint" className="category-dialog-hint-card"><span className="category-hint-icon"><i className="bi bi-info-circle-fill" aria-hidden="true"></i></span><p>{categoryEditing?.productCount ? tr("category_form.hint_with_count", { count: formatNumber(categoryEditing.productCount) }) : tr("category_form.hint_empty")}</p></div>
             <p id="categoryFormError" className="error-text">{categoryFormError}</p>
           </div>
           <div className="dialog-actions category-editor-actions">
-            <button id="cancelCategoryBtn" type="button" className="btn btn-secondary" onClick={closeCategoryEditor}><i className="bi bi-x-circle" aria-hidden="true"></i><span>{tr("common.cancel")}</span></button>
+            <button id="cancelCategoryBtn" type="button" className="btn btn-secondary" disabled={saving} onClick={closeCategoryEditor}><i className="bi bi-x-circle" aria-hidden="true"></i><span>{tr("common.cancel")}</span></button>
             <button id="saveCategoryBtn" type="submit" className="btn btn-pay" disabled={saving}><i className={`bi bi-${saving ? "arrow-repeat dialog-action-spin" : "floppy"}`} aria-hidden="true"></i><span>{tr("category_form.save")}</span></button>
           </div>
         </form>

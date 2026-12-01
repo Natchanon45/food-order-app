@@ -54,7 +54,8 @@ public final class IncomingNotificationService extends NotificationListenerServi
                 // Only extract a message when Android provides an exact bank
                 // sender for that specific message. Never upload the merged
                 // summary that may contain unrelated chats or another bank.
-                if(!handleExactLineMessages(sbn,notification,extras,bank,pkg,customPackage)){
+                if(!handleExactLineMessages(sbn,notification,extras,bank,pkg,customPackage) &&
+                   !handleLineGroupTextLines(sbn,notification,extras,bank,pkg,customPackage)){
                     CompanionDiagnostics.record(this,"groupSummarySkipped",
                         "LINE รวมหลายแชต: กำลังตรวจ Notification รายแชตในกลุ่มเดียวกัน");
                     // Android can deliver the summary before the individual
@@ -68,6 +69,7 @@ public final class IncomingNotificationService extends NotificationListenerServi
             // Prefer structured messages when available. Each message must
             // independently identify the selected bank; do not merge chats.
             if(handleExactLineMessages(sbn,notification,extras,bank,pkg,customPackage))return;
+            if(handleLineGroupTextLines(sbn,notification,extras,bank,pkg,customPackage))return;
             sourceTitle=CompanionParser.matchingLineSender(bank,sourceTitle,
                 charString(extras.getCharSequence(Notification.EXTRA_TITLE_BIG)),
                 charString(extras.getCharSequence(Notification.EXTRA_CONVERSATION_TITLE)),
@@ -123,33 +125,69 @@ public final class IncomingNotificationService extends NotificationListenerServi
     }
     private boolean handleExactLineMessages(StatusBarNotification sbn,
             Notification notification,Bundle extras,String bank,String pkg,String customPackage){
-        // getMessagesFromBundleArray is public only on API 30+; on older
-        // devices preserve the strict title / conversation / subText path.
-        if(Build.VERSION.SDK_INT<Build.VERSION_CODES.R)return false;
         Parcelable[] bundles=extras.getParcelableArray(Notification.EXTRA_MESSAGES);
         if(bundles==null||bundles.length==0)return false;
-        List<Notification.MessagingStyle.Message> messages;
-        try {
-            messages=Notification.MessagingStyle.Message.getMessagesFromBundleArray(bundles);
-        }catch(RuntimeException ex){return false;}
         boolean matched=false;
-        for(Notification.MessagingStyle.Message message:messages){
-            if(message==null||message.getText()==null)continue;
+        long now=System.currentTimeMillis();
+        for(Parcelable p:bundles){
+            if(!(p instanceof Bundle))continue;
+            Bundle msgBundle=(Bundle)p;
+            CharSequence textCs=msgBundle.getCharSequence("text");
+            if(textCs==null||textCs.length()==0)continue;
+            long when=msgBundle.getLong("time",0);
+            if(when<=0)when=sbn.getPostTime();
+            if(!CompanionLineRecovery.recent(now,when))continue;
+            CharSequence senderCs=msgBundle.getCharSequence("sender");
+            if(senderCs==null||senderCs.length()==0){
+                if(msgBundle.containsKey("sender_person")){
+                    Object personObj=msgBundle.get("sender_person");
+                    if(personObj instanceof android.app.Person && Build.VERSION.SDK_INT>=Build.VERSION_CODES.P){
+                        senderCs=((android.app.Person)personObj).getName();
+                    }else if(personObj instanceof Bundle){
+                        senderCs=((Bundle)personObj).getCharSequence("name");
+                    }
+                }
+            }
             String sender=CompanionParser.matchingLineSender(bank,
-                charString(message.getSender()));
+                charString(senderCs),
+                charString(extras.getCharSequence(Notification.EXTRA_CONVERSATION_TITLE)),
+                charString(extras.getCharSequence(Notification.EXTRA_TITLE)),
+                charString(extras.getCharSequence(Notification.EXTRA_TITLE_BIG)),
+                charString(extras.getCharSequence(Notification.EXTRA_SUB_TEXT)));
             if(sender.isEmpty())continue;
-            String body=message.getText().toString();
+            String body=textCs.toString();
             if(body.isEmpty())continue;
-            long when=message.getTimestamp()>0?message.getTimestamp():sbn.getPostTime();
-            // MessagingStyle can contain old conversation history. Do not
-            // replay old transactions as new observations.
-            if(!CompanionLineRecovery.recent(System.currentTimeMillis(),when))continue;
             LinkedHashSet<String> selectedText=new LinkedHashSet<>();
             selectedText.add(body);
             CompanionDiagnostics.record(this,"selectedSource",
                 "พบข้อความ LINE รายแชตจากบริการที่เลือก");
             processSelectedContent(sbn,notification,"line",bank,pkg,customPackage,sender,
-                selectedText,when,sbn.getKey()+"|"+when);
+                selectedText,when,sbn.getKey()+"|"+when+"|"+body.hashCode());
+            matched=true;
+        }
+        return matched;
+    }
+    private boolean handleLineGroupTextLines(StatusBarNotification sbn,
+            Notification notification,Bundle extras,String bank,String pkg,String customPackage){
+        CharSequence[] lines=extras.getCharSequenceArray(Notification.EXTRA_TEXT_LINES);
+        if(lines==null||lines.length==0)return false;
+        boolean matched=false;
+        for(CharSequence lineCs:lines){
+            if(lineCs==null||lineCs.length()==0)continue;
+            String lineStr=lineCs.toString().trim();
+            int colon=lineStr.indexOf(':');
+            if(colon<=0||colon>=lineStr.length()-1)continue;
+            String senderCandidate=lineStr.substring(0,colon).trim();
+            String matchedSender=CompanionParser.matchingLineSender(bank,senderCandidate);
+            if(matchedSender.isEmpty())continue;
+            String bodyCandidate=lineStr.substring(colon+1).trim();
+            if(bodyCandidate.isEmpty())continue;
+            LinkedHashSet<String> selectedText=new LinkedHashSet<>();
+            selectedText.add(bodyCandidate);
+            CompanionDiagnostics.record(this,"selectedSource",
+                "พบข้อความ LINE จากกลุ่มแจ้งเตือน");
+            processSelectedContent(sbn,notification,"line",bank,pkg,customPackage,matchedSender,
+                selectedText,sbn.getPostTime(),sbn.getKey()+"|"+matchedSender+"|"+bodyCandidate.hashCode());
             matched=true;
         }
         return matched;
@@ -160,20 +198,8 @@ public final class IncomingNotificationService extends NotificationListenerServi
         String group=notification.getGroup();
         String groupKey=pkg+"|"+("line".equals(mode)?sourceTitle:bank)
                 +"|"+(group!=null&&!group.isEmpty()?group:identity);
-        // Send every explicitly incoming selected-source observation to both
-        // opt-in Telegram channels, even when financial matching is incomplete.
-        // The raw notification is encrypted at rest in the local retry queue.
-        String raw=String.join("\n",fragments);
-        if(CompanionParser.rawIncoming(pkg,sourceTitle,raw,mode,bank,customPackage)){
-            String rawIdentity="raw|"+pkg+"|"+sourceTitle+"|"+raw+"|"+postedAt+"|"+identity;
-            if(!CompanionQueue.enqueueRaw(this,rawIdentity,CompanionParser.source(mode,bank),
-                                          pkg,sourceTitle,raw,postedAt)){
-                CompanionDiagnostics.record(this,"sendError","ไม่สามารถเข้ารหัสหรือเข้าคิวข้อความดิบได้");
-            }
-        }
-        // Parsed payment candidates remain a separate strict and advisory path.
-        // Count only independently complete fragments, not mixtures from
-        // multiple notifications in LINE's grouped UI.
+        // Structured parsed payment observations only; never queue or upload raw
+        // notification text, OTPs, or unparsed chat fragments.
         CompanionParser.Parsed observedOnly=null;
         boolean ambiguousObservedOnly=false;
         for(String body:fragments){
@@ -204,7 +230,7 @@ public final class IncomingNotificationService extends NotificationListenerServi
         // Do not interpret an old/background LINE notification as a fresh QR
         // transaction. Notification post time is advisory, not bank proof.
         long age=System.currentTimeMillis()-postedAt;
-        if(!ambiguousObservedOnly && observedOnly!=null && age>=0 && age<=60000L){
+        if(!ambiguousObservedOnly && observedOnly!=null && age>=-60000L && age<=900000L){
             String stable=observedOnly.source+"|"+observedOnly.amount+"|"+
                 observedOnly.receiverSuffix+"|observed_only|"+(postedAt/60000L);
             if(CompanionQueue.enqueue(this,stable,observedOnly,pkg)){

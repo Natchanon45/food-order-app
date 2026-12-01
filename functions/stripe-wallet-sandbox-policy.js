@@ -9,9 +9,14 @@ const UUID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 function configurationReady(key, hook, account) {
   return TEST_KEY.test(key || "") && HOOK_KEY.test(hook || "") && ACCOUNT.test(account || "");
 }
-function accountVerified(account, expected) {
-  return ACCOUNT.test(expected || "") && account?.id === expected &&
-    account.country === "TH" && account.charges_enabled === true && account.livemode === false;
+// Stripe Account responses can omit livemode. Require the server's test
+// credential as well as account identity; actual payment objects must
+// still explicitly have livemode:false at settlement.
+function accountVerified(account, expected, key) {
+  return TEST_KEY.test(key || "") && ACCOUNT.test(expected || "") &&
+    account?.id === expected && account.country === "TH" &&
+    account.charges_enabled === true &&
+    (account.livemode === undefined || account.livemode === false);
 }
 function promptPayEnabled(configs) {
   return Array.isArray(configs?.data) && configs.data.some(row =>

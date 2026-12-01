@@ -1,3 +1,4 @@
+import "@/ui/react-port-pos-catalog.css";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Navigate } from "react-router-dom";
 import { useAuth } from "@/auth/AuthProvider";

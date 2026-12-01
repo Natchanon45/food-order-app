@@ -29,10 +29,18 @@ function rounded(ctx,x,y,w,h,r,fill,stroke){
   if(stroke){ctx.strokeStyle=stroke;ctx.lineWidth=1;ctx.stroke();}
 }
 function centeredText(ctx,value,y,size,maxWidth){
-  ctx.fillStyle="#103e29";ctx.textAlign="center";ctx.textBaseline="middle";
+  // WebKit may misplace centered text when Canvas fillText receives maxWidth.
+  // Use an explicit left anchor and scale only when necessary.
+  ctx.save();
+  ctx.fillStyle="#103e29";ctx.textAlign="left";ctx.textBaseline="middle";
   ctx.font=size+"px LKThaiQRCard";
   while(ctx.measureText(value).width>maxWidth&&size>9)ctx.font=(--size)+"px LKThaiQRCard";
-  ctx.fillText(value,W/2,y,maxWidth);
+  const width=ctx.measureText(value).width;
+  const fit=width>maxWidth?maxWidth/width:1;
+  ctx.translate((W-width*fit)/2,y);
+  ctx.scale(fit,1);
+  ctx.fillText(value,0,0);
+  ctx.restore();
 }
 // Source composition, PENGUIN Firebase QR core: high-DPI locally assembled
 // PNG from the exact unchanged bank payload; no provider calls or status writes.
@@ -106,7 +114,7 @@ export function rememberThaiPaymentObservation(scope,reference,observed){
 export function ThaiPaymentQR(props){
   return props.processing?<ThaiPaymentProgress amount={props.amount}/>:<ThaiPaymentArtwork {...props}/>;
 }
-function ThaiPaymentArtwork({payload,amount,recipient,imageId,amountId,recipientId,
+function ThaiPaymentArtwork({payload,amount,recipient,imageId,amountId,recipientId,renderAfter,
   title="ชำระผ่าน PromptPay / โอนเงิน",alt="QR พร้อมเพย์สำหรับชำระเงิน"}){
   const name=recipient||"กรุณาตรวจสอบชื่อผู้รับในแอปธนาคาร";
   const key=JSON.stringify([payload,title,amount,name]);
@@ -123,11 +131,13 @@ function ThaiPaymentArtwork({payload,amount,recipient,imageId,amountId,recipient
   },[key,payload,title,amount,name]);
   if(!payload)return null;
   const current=result?.key===key?result:null;
-  return <section className="lk-thai-payment-qr" data-thai-payment-qr aria-label={title}>
+  return <><section className="lk-thai-payment-qr" data-thai-payment-qr aria-label={title}>
     <span className="lk-thai-payment-accessible" id={amountId}>{amount}</span>
     <span className="lk-thai-payment-accessible" id={recipientId}>{name}</span>
     {current?.src?<img id={imageId} className="lk-thai-payment-card-image" data-thai-payment-card-image
       src={current.src} width={W*SCALE} height={H*SCALE}
       alt={alt+" · "+title+" · "+amount+" · "+name}/>:<p role="status">{current?.error?"ไม่สามารถสร้างภาพ QR ได้ กรุณาลองเปิดรายการใหม่":"กำลังสร้างภาพ QR สำหรับชำระเงิน…"}</p>}
-  </section>;
+  </section>
+  {renderAfter?.(current?.src||"")}
+  </>;
 }

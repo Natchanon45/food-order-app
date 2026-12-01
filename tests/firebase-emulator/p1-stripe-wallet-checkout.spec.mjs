@@ -16,17 +16,23 @@ const tenantId="stripe-sandbox-"+randomUUID(),uid="owner-"+randomUUID(),admin="a
 const tenant=db.collection("tenants").doc(tenantId),auth={uid};
 const root=db.collection("stripeWalletSandboxTenants").doc(tenantId);
 const live=tenant.collection("settings").doc("lalamoveWallet");
-let calls=[],sessions=new Map(),intents=new Map(),events=new Map(),idem=new Map(),next=0;
+let calls=[],sessions=new Map(),intents=new Map(),events=new Map(),idem=new Map(),customers=new Map(),next=0;
 const provider=async(url,opts)=>{
  assert.equal(new URL(url).origin,"https://api.stripe.com");assert.equal(opts.redirect,"error");assert.equal(opts.headers.Authorization,"Bearer "+key);
  const path=url.slice("https://api.stripe.com".length);calls.push(path);
  let result;
  if(path==="/v1/account")result={id:account,country:"TH",charges_enabled:true,livemode:false};
  else if(path.startsWith("/v1/payment_method_configurations"))result={data:[{active:true,promptpay:{available:true,display_preference:{value:"on"}}}]};
+ else if(path==="/v1/customers"&&opts.method==="POST"){
+  const f=opts.body,k=opts.headers["Idempotency-Key"];
+  if(!customers.has(k))customers.set(k,{id:"cus_FAKECUSTOMER"+String(customers.size+1).padStart(8,"0"),livemode:false,email:f.get("email"),name:f.get("name"),phone:f.get("phone"),address:Object.fromEntries(["line1","country","city","state","postal_code"].filter(k=>f.has("address["+k+"]")).map(k=>[k,f.get("address["+k+"]")])),metadata:{tenantId:f.get("metadata[tenantId]"),referenceId:f.get("metadata[referenceId]"),purpose:f.get("metadata[purpose]")}});
+  result=customers.get(k);
+  assert.deepEqual(result.address,{line1:"211 หมู่4 ตำบลหนองปรือ",country:"TH",city:"บางละมุง",state:"ชลบุรี",postal_code:"20150"});
+ }
  else if(path==="/v1/checkout/sessions"&&opts.method==="POST"){
   const request=opts.body,ref=request.get("metadata[referenceId]");
   assert.equal(request.get("metadata[tenantId]"),tenantId);assert.equal(request.get("payment_intent_data[metadata][referenceId]"),ref);
-  assert.equal(request.get("payment_method_types[0]"),"promptpay");assert.equal(request.get("line_items[0][price_data][currency]"),"thb");
+  assert.equal(request.get("allowed_payment_method_types[0]"),"promptpay");assert.ok(request.get("customer")?.startsWith("cus_"));assert.equal(request.get("billing_address_collection"),"required");assert.equal(request.get("line_items[0][price_data][currency]"),"thb");
   if(idem.has(opts.headers["Idempotency-Key"]))result=sessions.get(idem.get(opts.headers["Idempotency-Key"]));
   else{
    const id="cs_test_FAKESESSION"+String(++next).padStart(8,"0");
@@ -47,7 +53,7 @@ const env={PENGUIN_STRIPE_WALLET_SANDBOX_ENABLED:"1",PENGUIN_STRIPE_WALLET_SANDB
 const source=readFileSync("functions/stripe-wallet-sandbox-checkout.js","utf8");
 // Explicit local-only harness: real Firestore emulator, synthetic Stripe transport.
 // Never alter process.env to enable the actual deployed endpoints.
-vm.runInNewContext(source,{exports,require:name=>({"firebase-functions/v2/https":{onCall:(_,fn)=>fn,onRequest:(_,fn)=>fn,HttpsError},"firebase-functions/params":{defineSecret:n=>({value:()=>n.endsWith("_KEY")?key:hook})},"firebase-admin/firestore":{getFirestore:()=>db},"node:crypto":require("node:crypto"),"./stripe-wallet-sandbox-policy":policy,"./stripe-wallet-sandbox-ledger":ledger}[name]),process:{env},fetch:provider,URLSearchParams,AbortSignal});
+vm.runInNewContext(source,{exports,require:name=>({"./managed-email-callable":{onCall:(_,fn)=>fn,onRequest:(_,fn)=>fn,HttpsError},"firebase-functions/params":{defineSecret:n=>({value:()=>n.endsWith("_KEY")?key:hook})},"firebase-admin/firestore":{getFirestore:()=>db},"node:crypto":require("node:crypto"),"./stripe-wallet-sandbox-policy":policy,"./stripe-wallet-sandbox-ledger":ledger,"./stripe-wallet-sandbox-merchant":require("./stripe-wallet-sandbox-merchant")}[name]),process:{env},fetch:provider,URLSearchParams,AbortSignal});
 const call=(name,data={},actor=auth)=>exports[name]({auth:actor,data});
 async function webhook(event,tamper=false){
  events.set(event.id,event);
@@ -59,7 +65,7 @@ async function webhook(event,tamper=false){
 }
 const event=(id,session,type="checkout.session.completed")=>({id,type,livemode:false,data:{object:session}});
 test("actual Firestore + synthetic Stripe: readiness, one reservation, duplicate signed events, expiration and live wallet isolation",async()=>{
- await Promise.all([tenant.set({active:true}),tenant.collection("settings").doc("lalamove").set({accountMode:"fod_central",fodCentralApproved:true}),live.set({balance:777,currency:"THB"}),db.collection("users").doc(uid).set({active:true,role:"owner",tenantId}),db.collection("users").doc(admin).set({active:true,role:"super_admin"}),db.collection("users").doc(other).set({active:true,role:"owner",tenantId:"other"})]);
+ await Promise.all([tenant.set({active:true,ownerEmail:"owner@example.com",ownerDisplayName:"Test Owner"}),tenant.collection("settings").doc("store").set({shopPhone:"0812345678",shopAddress:"211 หมู่4 ตำบลหนองปรือ อำเภอบางละมุง จังหวัดชลบุรี 20150"}),tenant.collection("settings").doc("lalamove").set({accountMode:"fod_central",fodCentralApproved:true}),live.set({balance:777,currency:"THB"}),db.collection("users").doc(uid).set({active:true,role:"owner",tenantId}),db.collection("users").doc(admin).set({active:true,role:"super_admin"}),db.collection("users").doc(other).set({active:true,role:"owner",tenantId:"other"})]);
  const ref=randomUUID(),ref2=randomUUID();
  assert.equal((await call("getOwnStripeWalletSandbox")).available,false);
  await assert.rejects(call("createStripeWalletSandboxCheckout",{referenceId:ref,amount:"300"}),{code:"failed-precondition"});

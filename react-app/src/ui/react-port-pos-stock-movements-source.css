@@ -1,0 +1,37 @@
+/* Desktop stock timeline: keep report title/export, product search and
+ * column labels in view while the movement rows scroll. Keep the original
+ * SOURCE table/thead sticky styling and do not constrain the mobile cards. */
+@media (min-width:1101px) {
+  body[data-module="retail-pos-stock-movements"] .movement-report-panel .table-wrap {
+    max-height: clamp(320px, calc(100dvh - 360px), 700px);
+    overflow-x: auto;
+    overflow-y: auto;
+    overscroll-behavior-y: contain;
+    scrollbar-gutter: stable;
+  }
+  body[data-module="retail-pos-stock-movements"] .movement-report-panel .movement-table thead th {
+    position: sticky;
+    top: 0;
+    z-index: 3;
+    background: #f5faf7;
+  }
+}
+
+/* LUKKAJA wrapper-only tablet bridge. The pinned SOURCE 3-column toolbar
+ * retains a min-content width at 621-920px; do not edit SOURCE CSS. */
+@media (min-width:621px) and (max-width:920px) {
+  body[data-module="retail-pos-stock-movements"] .movement-container {
+    min-width:0;
+    grid-template-columns:minmax(0,1fr);
+  }
+  body[data-module="retail-pos-stock-movements"] .movement-container > * {
+    min-width:0;
+  }
+  body[data-module="retail-pos-stock-movements"] .movement-toolbar {
+    grid-template-columns:repeat(2,minmax(0,1fr))!important;
+  }
+  body[data-module="retail-pos-stock-movements"] .movement-toolbar > * {
+    min-width:0;
+    max-width:100%;
+  }
+}

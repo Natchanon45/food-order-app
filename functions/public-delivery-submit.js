@@ -15,7 +15,8 @@ const REGION = "asia-southeast1";
 const ALLOWED_FIELDS = new Set([
   "id", "orderType", "status", "paymentStatus", "tableCode", "recipientName", "recipientPhone", "deliveryAddress",
   "deliveryProvider", "deliveryZone", "deliveryZoneLabel", "deliveryBaseFee",
-  "deliveryFee", "deliveryFeeDiscount", "freeShippingApplied",
+  "deliveryFee", "deliveryFeeDiscount", "deliveryPromotionDiscount", "discountAmount",
+  "deliveryPromotionDiscountTier", "freeShippingApplied",
   "deliveryFeeMode", "freeGiftMenuIds", "freeGiftApplied", "freeGiftItems",
   "freeGiftMaxSelectableItems", "freeGiftValidFrom", "freeGiftValidUntil",
   "subtotalAmount", "totalAmount", "paymentMethod", "paymentSlipUrl",
@@ -68,7 +69,7 @@ function validateSubmission(data) {
     throw new HttpsError("invalid-argument", "DELIVERY_ORDER_INVALID");
   }
   if(order.paymentQrMode != null && (order.paymentQrMode !== "confirmed_order_5m"
-    || order.paymentMethod !== "promptpay" || order.deliveryProvider !== "lalamove"
+    || order.paymentMethod !== "promptpay"
     || order.paymentSlipPath || order.slipCheckStatus || order.paymentReviewRequired === true)) {
     throw new HttpsError("invalid-argument", "DELIVERY_QR_ORDER_INVALID");
   }
@@ -109,7 +110,7 @@ async function createDeliveryOrderWithGuard(db, tenantId, id, order) {
   const wantsNotification=order.bankTransferReviewFlow===notification.FLOW;
   if(wantsNotification&&!notification.demoEnabled(tenantId))
     throw new HttpsError("failed-precondition","DELIVERY_NOTIFICATION_DISABLED");
-  if(wantsQr&&(!qr.ID.test(String(order.lalamoveQuotationId||""))||
+  if(wantsQr&&((order.deliveryProvider==="lalamove"&&!qr.ID.test(String(order.lalamoveQuotationId||"")))||
     !Array.isArray(order.items)||order.items.length>60||
     order.items.some(item=>!qr.ID.test(String(item.menuId||""))))){
     throw new HttpsError("invalid-argument","DELIVERY_QR_QUOTE_OR_CART_INVALID");
@@ -125,9 +126,11 @@ async function createDeliveryOrderWithGuard(db, tenantId, id, order) {
     // Every transaction attempt re-reads store hours; a concurrent admin close
     // causes Firestore to retry and refuse the pending create.
     const extra=wantsQr?[
-      transaction.get(tenantRef.collection("deliveryCheckoutQuotes").doc(String(order.lalamoveQuotationId||""))),
+      order.deliveryProvider==="lalamove"
+        ? transaction.get(tenantRef.collection("deliveryCheckoutQuotes").doc(String(order.lalamoveQuotationId||"")))
+        : Promise.resolve(null),
       transaction.get(getFirestore().collection("paymentCompanionTenants").doc(tenantId)),
-      ...order.items.filter(item=>!item.isGift).map(item=>transaction.get(tenantRef.collection("menus").doc(String(item.menuId||"")))),
+      ...order.items.map(item=>transaction.get(tenantRef.collection("menus").doc(String(item.menuId||"")))),
     ]:[];
     const [tenantSnap, settingsSnap, existingOrder,...details] = await Promise.all([
       transaction.get(tenantRef), transaction.get(settingsRef), transaction.get(orderRef),...extra,
@@ -163,20 +166,21 @@ async function createDeliveryOrderWithGuard(db, tenantId, id, order) {
     }
     let authoritativeQr=null;
     if(wantsQr){
-      if(qr.configuredTenant()!==tenantId||tenantSnap.data()?.active!==true)
+      if(tenantSnap.data()?.active!==true)
         throw new HttpsError("failed-precondition","DELIVERY_QR_PILOT_DISABLED");
-      const [quote,link,...menuDocs]=details;
+      const [quote,,...menuDocs]=details;
       const now=Date.now();
       try{
-        const binding=qr.receiverReady(settingsSnap,link.data()?.receiver,tenantId,now);
-        const food=qr.verifyCatalog(order.items,menuDocs,order);
-        qr.verifyQuotation({...order,tenantId},quote,food,now);
+        const payeeId=qr.payee(store);
+        const rev=qr.storeQrRevision(settingsSnap);
+        if(!rev)throw Error("QR_RECEIVER_UNCONFIRMED");
+        qr.verifyPublicQrOrder({...order,tenantId},menuDocs,quote,store,now);
         authoritativeQr={
           paymentQrMode:"confirmed_order_5m",paymentQrStartedAtUTC:new Date(now).toISOString(),
           paymentQrExpiresAtUTC:new Date(now+qr.QR_DURATION_MS).toISOString(),
-          paymentQrReceiverRevision:binding.revision,
-          promptPayQRRecipientId:binding.payee,
-          promptPayQRRecipientName:String(settingsSnap.data()?.promptPayName||settingsSnap.data()?.shopName||"").trim().slice(0,100),
+          paymentQrReceiverRevision:rev,
+          promptPayQRRecipientId:payeeId,
+          promptPayQRRecipientName:String(store.promptPayName||store.promptPayAccountName||store.shopName||"").trim().slice(0,100),
           paymentQrCapabilityDigest:capabilityHash,
           paymentQrSlipFallbackStatus:"not_required",
         };
@@ -245,7 +249,7 @@ async function createDeliveryOrderWithGuard(db, tenantId, id, order) {
 }
 
 exports.submitPublicDeliveryOrder = onCall(
-  { region: REGION, timeoutSeconds: 35, memory: "256MiB" },
+  { region: REGION, timeoutSeconds: 35, memory: "256MiB", maxInstances: 3 },
   async request => {
     const { tenantId, id, order } = validateSubmission(request.data);
     return createDeliveryOrderWithGuard(getFirestore(), tenantId, id, order);

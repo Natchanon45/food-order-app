@@ -1,0 +1,83 @@
+/* Source-preserving Tenant Revenue Share Report presentation. Bundled by Vite. */
+
+/* SOURCE has .revenue-share-page (1180px outer) and the later
+   .revenue-share-dashboard (1128px approved dashboard). Do NOT add a higher
+   specificity .container.revenue-share-page override: it defeats SOURCE's
+   1128px dashboard width and mobile margins. */
+/* M2.102: route-scoped UI fixes; pinned SOURCE CSS remains untouched. */
+/* SOURCE report-filter-card uses align-items:center. Its desktop row must
+   NOT be replaced with top alignment or ad-hoc 5px offsets. */
+/* Preserve the full authenticated name on the screen and in the open menu.
+   Do not attempt to assemble an unverified surname from another profile. */
+body.revenue-share-report-page .app-header .user-menu-trigger {
+  width: auto;
+  min-width: 0;
+  max-width: min(47vw, 430px);
+}
+body.revenue-share-report-page .app-header .user-menu-trigger-label {
+  display: block;
+  max-width: min(35vw, 335px);
+  white-space: normal;
+  overflow: visible;
+  text-overflow: clip;
+  overflow-wrap: anywhere;
+  line-height: 1.3;
+}
+body.revenue-share-report-page .app-header .user-menu-panel {
+  width: max-content;
+  min-width: 270px;
+  max-width: min(390px, calc(100vw - 20px));
+  right: 0;
+}
+body.revenue-share-report-page .app-header .user-menu-greeting {
+  white-space: normal;
+  text-overflow: clip;
+  overflow: visible;
+  overflow-wrap: anywhere;
+  line-height: 1.45;
+}
+body.revenue-share-report-page .revenue-share-dashboard .report-channel-grid .report-channel-card > div {
+  min-width: 0;
+}
+body.revenue-share-report-page .revenue-share-dashboard .report-related-amounts .report-payment-zero {
+  margin-top: 14px;
+  display: flex;
+  align-items: center;
+}
+@media (max-width: 700px) {
+  body.revenue-share-report-page .app-header .user-menu-trigger-label {
+    max-width: 28vw;
+    font-size: 12px;
+  }
+  body.revenue-share-report-page .app-header .user-menu-panel {
+    max-width: calc(100vw - 16px);
+  }
+}
+
+/* A genuine signed daily Invoice can be fully settled with Service Credit.
+   Show the issued ledger outcome prominently on desktop and mobile. */
+body.revenue-share-report-page .report-daily-issued-result{
+ display:flex;align-items:flex-start;gap:12px;flex-wrap:wrap;min-width:0;
+ margin:12px 0;padding:14px 16px;border:1px solid #cce4d3;
+ border-radius:14px;background:#f1faf3;color:#174d31
+}
+.report-daily-issued-icon{display:grid;place-items:center;flex:0 0 34px;width:34px;height:34px;border-radius:11px;background:#d8f1df;color:#147f45;font-size:1.1rem}
+.report-daily-issued-content{flex:1 1 260px;min-width:0}
+.report-daily-issued-content strong{font-size:.86rem}
+.report-daily-issued-content p{margin:5px 0;font-size:.78rem;line-height:1.6;color:#4b6b55}
+.report-daily-issued-content p b{font-weight:800;color:#176d3d}
+.report-daily-issued-content small{display:block;margin-top:4px;color:#3f7356;font-weight:650}
+.report-daily-issued-link{display:inline-flex;align-items:center;gap:6px;align-self:center;white-space:nowrap;border:1px solid #c6e1d0;border-radius:999px;background:#fff;color:#176f3b;font-size:.76rem;font-weight:800;padding:9px 13px;text-decoration:none}
+.report-daily-issued-link:hover{background:#e3f5e8}
+.report-settled-invoice-heading{padding:16px 18px 4px}
+.report-settled-invoice-heading h2{display:flex;align-items:center;gap:9px;font-size:1rem}
+@media(max-width:600px){
+ body.revenue-share-report-page .report-daily-issued-result{padding:11px}
+ .report-daily-issued-content{flex-basis:calc(100% - 48px)}
+ .report-daily-issued-link{margin-left:46px}
+ .report-settled-invoice-heading{padding:12px 10px 0}
+}
+
+/* Paid monthly fees reclassified into Service Credit retain their Stripe receipt. */
+.m7-invoice-credit-conversion-note{display:flex;align-items:flex-start;gap:8px;color:#1e6e40;background:#eef8f0;border:1px solid #cce8d3;border-radius:10px;padding:10px 12px;font-size:.76rem;line-height:1.6}
+.m7-invoice-credit-conversion-note i{flex:none;margin-top:1px}

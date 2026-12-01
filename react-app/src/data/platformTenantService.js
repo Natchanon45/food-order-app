@@ -7,8 +7,16 @@ function fn(name) {
   if (!cache.has(name)) cache.set(name, httpsCallable(functions, name));
   return cache.get(name);
 }
+// Only Superadmin web management actions use the separate callable.
+const WEB_MANAGEMENT = new Set([
+  "createTenantOwner", "updateTenantOwner", "getPlatformTenantOwnerOperation",
+  "updateTenantSubscription", "getPlatformTenantSubscriptionOperation",
+  "deleteTenant", "getPlatformTenantDeletionSafety", "getPlatformTenantDeletionStatus",
+]);
 async function call(name, payload = {}) {
-  const response = await fn(name)(payload);
+  const response = WEB_MANAGEMENT.has(name)
+    ? await fn("platformTenantManagementWeb")({ command: name, payload })
+    : await fn(name)(payload);
   return response?.data || {};
 }
 function dateValue(value) {
@@ -117,6 +125,7 @@ export const getPlatformRevenueShareSummary = payload => call("getPlatformRevenu
 export const updateTenantRevenueShare = payload => call("updateTenantRevenueShare", payload);
 export const unlockTenantRevenueShare = payload => call("unlockTenantRevenueShare", payload);
 export const listPlatformRevenueSharePayments = payload => call("listPlatformRevenueSharePayments", payload);
+export const getPlatformRevenueSharePaymentHistory = payload => call("getPlatformRevenueSharePaymentHistory", payload);
 export const reviewRevenueSharePayment = payload => call("reviewRevenueSharePayment", payload);
 export const reconcileRevenueShare = payload => call("reconcileRevenueShare", payload);
 export const createTenantOwner = payload => call("createTenantOwner", payload);

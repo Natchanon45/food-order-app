@@ -1,0 +1,22 @@
+/* Source POS shifts dashboard visuals; financial totals stay server-owned. */
+
+
+
+
+
+/* LUKKAJA-only tablet bridge: SOURCE 3-column insight's fixed minimums
+ * exceed a 768px viewport. Preserve SOURCE assets and markup as pinned. */
+@media (min-width:621px) and (max-width:900px) {
+  body.pos-shifts-page .shift-container,
+  body.pos-shifts-page .shift-container > * {
+    min-width:0;
+  }
+  body.pos-shifts-page .shifts-mix-panel {
+    grid-template-columns:minmax(0,1fr)!important;
+  }
+  body.pos-shifts-page .table-wrap {
+    min-width:0;
+    max-width:100%;
+    overflow-x:auto;
+  }
+}

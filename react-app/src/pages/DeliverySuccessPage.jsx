@@ -2,7 +2,10 @@ import { CompanionConfirmedQr } from "@/components/CompanionConfirmedQr";
 import { DeliveryPaymentCorrection } from "@/components/DeliveryPaymentCorrection";
 import { ReceiptOriginalItemRow, RevisedOrderNet, OrderCancellationWatermark } from "@/components/OrderRevisionDisplay";
 import { deliveryReceiptTotals } from "@/utils/deliveryReceiptTotal.mjs";
-import { Fragment, useEffect, useMemo, useRef, useState } from "react";
+import { chooseTrackingLabelAngle, trackingLabelDimensions } from "@/utils/trackingLabelLayout.mjs";
+import { sweetAlert } from "@/components/sweetDialog";
+import "@/ui/react-port-delivery-success.css";
+import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { PageReadyOverlay } from "@/components/PageReadyOverlay";
 import { Link, useParams } from "react-router-dom";
 import { getPublicOrder, getPublicStoreSettings, resolvePublicTenant, watchPublicOrder } from "@/data/publicStorefrontData";
@@ -112,6 +115,7 @@ export function DeliverySuccessPage() {
     styles: [
       "app.css",
       "receipt-layout.css",
+      "payment-slip.css",
       "icons.css",
       "order-delivery-workspace-theme.css",
       "delivery-success-tracking.css",
@@ -126,7 +130,13 @@ export function DeliverySuccessPage() {
   const [order, setOrder] = useState(null);
   const [errorText, setErrorText] = useState("");
   const [loading, setLoading] = useState(true);
+  const [qrClockMs, setQrClockMs] = useState(() => Date.now());
+  const [qrReviewState, setQrReviewState] = useState(null);
   const [downloading, setDownloading] = useState(false);
+  const timelineRef = useRef(null);
+  const [trackingLabelLayout, setTrackingLabelLayout] = useState({ angle: 90, dotTop: 165, height: 193 });
+  const orderSuccessShownRef = useRef("");
+  const pendingOrderSeenRef = useRef("");
   const receiptRef = useRef(null);
 
   useEffect(() => {
@@ -172,6 +182,13 @@ export function DeliverySuccessPage() {
     };
   }, [slug, orderId, t]);
 
+  useEffect(() => {
+    if (order?.paymentQrMode !== "confirmed_order_5m" ||
+        order?.paymentStatus !== "pending_verification") return undefined;
+    const timer = window.setInterval(() => setQrClockMs(Date.now()), 1000);
+    return () => window.clearInterval(timer);
+  }, [order?.paymentQrMode, order?.paymentStatus]);
+
   const money = value => formatNumber(Number(value || 0), {
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
@@ -200,12 +217,20 @@ export function DeliverySuccessPage() {
     sandboxBadge: showStripeSandboxBadge,
   });
   const orderAgainHref = slug ? "/s/" + encodeURIComponent(slug) + "/delivery" : "/";
-  const mayShowReceipt = Boolean(order && !successView.hideReceipt &&
-    !(order?.paymentQrMode === "confirmed_order_5m" &&
-      order?.paymentStatus === "pending_verification"));
-  const showToolbar = Boolean(order && !successView.hideToolbar &&
-    !(order?.paymentQrMode === "confirmed_order_5m" &&
-      order?.paymentStatus === "pending_verification"));
+  const scanQRPending = order?.paymentQrMode === "confirmed_order_5m" &&
+    order?.paymentMethod === "promptpay" &&
+    order?.paymentStatus === "pending_verification" &&
+    order?.status !== "cancelled" &&
+    !order?.paymentSlipPath &&
+    order?.companionKitchenRelease?.status !== "admitted_unverified";
+  const scanQRExpiresMs = valueMs(order?.paymentQrExpiresAtUTC);
+  const scanQRWindowActive = scanQRPending && (!scanQRExpiresMs || scanQRExpiresMs > qrClockMs);
+  // Display-only transition; the QR callable still authorizes every slip.
+  const qrReviewVisible = order?.paymentQrMode === "confirmed_order_5m" &&
+    order?.paymentStatus === "pending_verification" && order?.status !== "cancelled" &&
+    (Boolean(order.paymentSlipPath) || (qrReviewState?.orderId === orderId && qrReviewState?.visible === true));
+  const mayShowReceipt = Boolean(order && (qrReviewVisible || !successView.hideReceipt));
+  const showToolbar = Boolean(order && (qrReviewVisible || !successView.hideToolbar));
 
   const tracking = trackingState(order || {});
   const trackingText = t("delivery.success.tracking.statuses." + tracking.key);
@@ -217,6 +242,73 @@ export function DeliverySuccessPage() {
     "picked_up",
     "delivered",
   ];
+  const trackingHidden = Boolean(
+    successView.stripePending || successView.stripeFailed ||
+    (order?.paymentQrMode === "confirmed_order_5m" && order?.paymentStatus === "pending_verification" && order?.companionKitchenRelease?.status !== "admitted_unverified"),
+  );
+  const trackingLabelText = trackingSteps.map(key => t("delivery.success.tracking.steps." + key)).join("|");
+  useLayoutEffect(() => {
+    if (!stylesReady || loading || trackingHidden || !timelineRef.current) return undefined;
+    const timeline = timelineRef.current;
+    const viewport = timeline.parentElement;
+    if (!viewport) return undefined;
+    let active = true;
+    let lastWidth = 0;
+    const update = () => {
+      if (!active || !timeline.isConnected) return;
+      const width = viewport.clientWidth;
+      if (!width) return;
+      const steps = [...timeline.querySelectorAll(".delivery-tracking-step")];
+      const labels = steps.map(step => step.querySelector(".delivery-tracking-label"));
+      if (steps.length !== 6 || labels.some(label => !label)) return;
+      const viewportRect = viewport.getBoundingClientRect();
+      const centers = steps.map(step => {
+        const rect = step.getBoundingClientRect();
+        return rect.left + rect.width / 2 - viewportRect.left;
+      });
+      const widths = labels.map(label => label.offsetWidth);
+      const heights = labels.map(label => label.offsetHeight);
+      const angle = chooseTrackingLabelAngle(centers, widths, heights, width);
+      const dimensions = trackingLabelDimensions(angle, widths, heights);
+      setTrackingLabelLayout(previous => previous.angle === angle
+        && previous.dotTop === dimensions.dotTop && previous.height === dimensions.height
+        ? previous : { angle, ...dimensions });
+      lastWidth = width;
+    };
+    update();
+    const observer = typeof ResizeObserver !== "undefined"
+      ? new ResizeObserver(() => {
+          if (viewport.clientWidth !== lastWidth) update();
+        }) : null;
+    observer?.observe(viewport);
+    window.addEventListener("resize", update);
+    document.fonts?.ready?.then(update).catch(() => {});
+    return () => { active = false; observer?.disconnect(); window.removeEventListener("resize", update); };
+  }, [stylesReady, loading, trackingHidden, trackingLabelText]);
+
+  const scanQROrderReceived = order?.paymentQrMode === "confirmed_order_5m" && order?.status !== "cancelled" &&
+    (order?.paymentStatus === "paid" || order?.companionKitchenRelease?.status === "admitted_unverified");
+  const displayedBillNumber = /^B[0-9]{6}-(?:[0-9]{5,10}|L[0-9A-F]{12})$/.test(String(order?.billNo || ""))
+    ? String(order.billNo) : String(order?.billNo || order?.id || orderId || "").slice(0, 12).toUpperCase();
+  useEffect(() => {
+    if (!stylesReady || loading || !order || !orderId) return;
+    const key = "penguin:order-received:v1:" + slug + ":" + orderId;
+    if (scanQRPending) pendingOrderSeenRef.current = key;
+    if (!scanQROrderReceived || orderSuccessShownRef.current === key) return;
+    if (pendingOrderSeenRef.current !== key && (order.status !== "pending" && order.status !== "accepted")) return;
+    if (pendingOrderSeenRef.current !== key && (valueMs(order.paymentQrExpiresAtUTC) || 0) < Date.now()) return;
+    orderSuccessShownRef.current = key;
+    try {
+      if (sessionStorage.getItem(key) === "1") return;
+      sessionStorage.setItem(key, "1");
+    } catch {}
+    void sweetAlert("ร้านค้าได้รับคำสั่งซื้อของคุณแล้ว • เลขที่บิล " + displayedBillNumber, {
+      title: "รับคำสั่งซื้อสำเร็จ",
+      type: "success",
+      confirmText: "ติดตามคำสั่งซื้อ",
+      confirmIcon: "arrow-right",
+    });
+  }, [stylesReady, loading, scanQRPending, scanQROrderReceived, order, slug, orderId, displayedBillNumber]);
   const shareLink = String(order?.lalamoveShareLink || "").trim();
   const showTrackLink = Boolean(shareLink)
     && !["canceled", "dispatch_retry", "completed"].includes(tracking.key);
@@ -249,14 +341,12 @@ export function DeliverySuccessPage() {
 
   return <>
     <PublicStorefrontHeader
-      title={t("delivery.success.header.title")}
+      title={qrReviewVisible ? "แนบหลักฐานการชำระเงิน" : scanQRWindowActive ? "สแกนจ่ายเพื่อยืนยันคำสั่งซื้อ" : scanQRPending ? "แนบหลักฐานการชำระเงิน" : t("delivery.success.header.title")}
       action={!showToolbar ? <Link className="btn btn-sm" id="orderAgainLink" to={orderAgainHref}><i className="bi bi-plus-circle app-icon" aria-hidden="true"></i><span>{t("delivery.success.header.order_again")}</span></Link> : null}
     />
 
     <main className="receipt-page">
-      {order?.paymentQrMode === "confirmed_order_5m" &&
-        <CompanionConfirmedQr tenant={tenant} order={order}
-          orderId={orderId} onToast={showStorefrontToast} />}
+
 
       {/* Three high-frequency customer controls sit immediately below the
           storefront header in one equal-width card on mobile and desktop. */}
@@ -313,6 +403,10 @@ export function DeliverySuccessPage() {
         </Link>
       </nav>}
 
+      {order?.paymentQrMode === "confirmed_order_5m" && order?.status !== "cancelled" &&
+        <CompanionConfirmedQr key={String(tenant?.id||"")+":"+orderId} tenant={tenant} order={order}
+          orderId={orderId} onReviewStateChange={setQrReviewState} onToast={showStorefrontToast} />}
+
       {successView.orderReceived && <section className="card customer-order-received"
         id="customerQROrderReceived" role="status" data-paid={successView.verifiedPaid}>
         <span className="customer-order-received-icon" aria-hidden="true">
@@ -363,31 +457,41 @@ export function DeliverySuccessPage() {
           </div>
         </section>}
 
-      {!successView.stripePending && !successView.stripeFailed &&
-        !(order?.paymentQrMode==="confirmed_order_5m"&&order?.paymentStatus==="pending_verification"&&order?.companionKitchenRelease?.status!=="admitted_unverified")&&<section className="delivery-tracking-card" id="deliveryTrackingCard">
+      {!trackingHidden && <section className="delivery-tracking-card" id="deliveryTrackingCard">
         <div className="delivery-tracking-head">
-          <div>
-            <h2>{t("delivery.success.tracking.title")}</h2>
-            <p id="deliveryTrackingMessage">{loading ? t("delivery.success.tracking.loading") : trackingText}</p>
-          </div>
-          <span className="delivery-tracking-badge" id="deliveryTrackingBadge">
+          <h2>{t("delivery.success.tracking.title")}</h2>
+          <span className="delivery-tracking-badge" id="deliveryTrackingBadge" role="status" aria-live="polite">
             {loading ? t("delivery.success.tracking.loading_short") : trackingText}
           </span>
         </div>
 
-        <ol className="delivery-tracking-timeline" id="deliveryTrackingTimeline">
-          {trackingSteps.map((key, index) => {
-            const done = index < tracking.progress || (tracking.terminal && tracking.progress === 5);
-            const current = index === tracking.progress && !(tracking.terminal && tracking.progress === 5);
-            return <li
-              className={"delivery-tracking-step" + (done ? " is-done" : "") + (current ? " is-current" : "")}
-              data-tracking-step={index}
-              key={key}
-            >
-              <span className="delivery-tracking-label">{t("delivery.success.tracking.steps." + key)}</span>
-            </li>;
-          })}
-        </ol>
+        <div className="delivery-tracking-timeline-viewport">
+          <ol
+            className="delivery-tracking-timeline"
+            id="deliveryTrackingTimeline"
+            ref={timelineRef}
+            data-label-angle={trackingLabelLayout.angle}
+            style={{
+              "--tracking-label-rotation": "-" + trackingLabelLayout.angle + "deg",
+              "--tracking-dot-top": trackingLabelLayout.dotTop + "px",
+              "--tracking-height": trackingLabelLayout.height + "px",
+            }}
+            aria-label="ลำดับสถานะคำสั่งซื้อ"
+          >
+            {trackingSteps.map((key, index) => {
+              const done = index < tracking.progress || (tracking.terminal && tracking.progress === 5);
+              const current = index === tracking.progress && !(tracking.terminal && tracking.progress === 5);
+              return <li
+                className={"delivery-tracking-step" + (done ? " is-done" : "") + (current ? " is-current" : "")}
+                data-tracking-step={index}
+                key={key}
+              >
+                <span className="delivery-tracking-label">{t("delivery.success.tracking.steps." + key)}</span>
+                <span className="delivery-tracking-leader" aria-hidden="true" />
+              </li>;
+            })}
+          </ol>
+        </div>
 
         <div className="delivery-tracking-actions">
           <span className="delivery-tracking-updated" id="deliveryTrackingUpdated">
@@ -409,7 +513,21 @@ export function DeliverySuccessPage() {
       {loading ? <section className="card empty">{t("delivery.success.tracking.loading")}</section> : null}
       {errorText ? <section className="card empty">{errorText}</section> : null}
 
-      {order?.paymentStatus === "pending_verification" &&
+      {order?.status === "cancelled" && order?.financialReviewRequired === true &&
+        <section className="card delivery-payment-review-card" role="status" aria-live="polite" data-cashier-rejected-payment>
+          <div className="delivery-payment-review-header">
+            <span className="delivery-payment-review-icon" aria-hidden="true"><i className="bi bi-x-circle"/></span>
+            <div className="delivery-payment-review-heading">
+              <small>สถานะคำสั่งซื้อ</small>
+              <h3>คำสั่งซื้อถูกยกเลิก</h3>
+            </div>
+            <span className="badge warning">รอตรวจสอบยอดเงิน</span>
+          </div>
+          {order.cancellationSource === "cashier" && order.slipCheckStatus === "cashier_rejected" &&
+            <p>ร้านค้าไม่อนุมัติการชำระเงินของรายการนี้</p>}
+          <p>หากโอนเงินแล้วโปรดติดต่อร้านค้าพร้อมหลักฐานเดิม ระบบยังไม่ได้ยืนยันการคืนเงิน กรุณาอย่าโอนเงินซ้ำ</p>
+        </section>}
+      {order?.paymentStatus === "pending_verification" && order?.status !== "cancelled" && order?.paymentQrMode !== "confirmed_order_5m" && !scanQRWindowActive &&
         <section className="card delivery-payment-review-card" id="customerPaymentReviewNotice"
           role="status" aria-live="polite" data-public-order-unverified="true">
           <div className="delivery-payment-review-header">
@@ -445,7 +563,7 @@ export function DeliverySuccessPage() {
 
         <hr className="receipt-rule" />
 
-        <div className="receipt-row"><span>{t("delivery.success.receipt.fields.order_number")}</span><strong id="receiptNumber">{String(order.id || orderId).slice(0, 12).toUpperCase()}</strong></div>
+        <div className="receipt-row"><span>{t("delivery.success.receipt.fields.order_number")}</span><strong id="receiptNumber">{successView.billNo || String(order.id || orderId).slice(0, 12).toUpperCase()}</strong></div>
         <div className="receipt-row"><span>{t("delivery.success.receipt.fields.date")}</span><span id="receiptDate">{formatDeliveryTime(order.createdAt || order.createdAtText)}</span></div>
         <div className="receipt-row"><span>{t("delivery.success.receipt.fields.payment")}</span><strong id="receiptPayment">{paymentText}</strong></div>
 

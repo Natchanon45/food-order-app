@@ -1,0 +1,103 @@
+/* Original SOURCE CashierReceiptPage receipt frame, print sizing and typography. */
+
+
+/* M2.164: keep ONE separator below the printed receipt title.
+   On a cancelled receipt the watermark (M2.163) is the first DOM child,
+   so the shop header is no longer :first-child. Suppress the inherited
+   header border but preserve the following actual receipt-rule HR. */
+#receipt > .receipt-header:first-child,
+#receipt > .receipt-cancelled-watermark + .receipt-header {
+  border-bottom: 0 !important;
+  box-shadow: none !important;
+}
+#receipt > .receipt-header:first-child::after,
+#receipt > .receipt-cancelled-watermark + .receipt-header::after {
+  content: none !important;
+}
+#receipt hr.receipt-rule {
+  border: 0 !important;
+  border-top: 1px dashed #000 !important;
+  height: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+}
+#receipt hr.receipt-rule::before,
+#receipt hr.receipt-rule::after {
+  display: none !important;
+  content: none !important;
+}
+/* The verification QR closes the receipt: do not draw a final footer line. */
+#receipt {
+  border-bottom: 0 !important;
+}
+#receipt > .receipt-header:last-child {
+  border-bottom: 0 !important;
+  box-shadow: none !important;
+}
+#receipt > .receipt-header:last-child::before,
+#receipt > .receipt-header:last-child::after,
+#receipt::after {
+  content: none !important;
+}
+
+/* M2.163: identical PENGUIN cancelled receipt frame and red bill code. */
+/* LUKKAJA 31 Oct parity: actor-framed cancelled paid/unpaid receipt.
+   Display-only, never changes payment, cash received or sales history. */
+body.od-receipt-page #receipt.receipt-is-cancelled {
+  position: relative;
+}
+body.od-receipt-page #receipt .receipt-cancelled-watermark {
+  position: absolute;
+  top: 42%; left: 50%;
+  z-index: 8;
+  box-sizing: border-box;
+  width: max-content;
+  max-width: 90%;
+  padding: 17px 24px;
+  border: 3px solid #ad1717;
+  border-radius: 13px;
+  color: #ad1717;
+  background: rgba(255,255,255,.12);
+  opacity: .28;
+  font-weight: 900;
+  font-size: clamp(19px, 5vw, 34px);
+  text-align: center;
+  letter-spacing: .035em;
+  transform: translate(-50%, -50%) rotate(-30deg);
+  transform-origin: center;
+  pointer-events: none;
+  user-select: none;
+}
+body.od-receipt-page #receipt .receipt-cancelled-code {
+  color: #b91c1c !important;
+  font-weight: 900;
+}
+
+/* A 58 mm roll is substantially narrower than 80 mm. Keep the same
+   cancellation text and diagonal stamp, but scale its lettering and frame
+   so the whole stamp fits the thermal-paper preview AND printed paper. */
+body.od-receipt-page #receipt.size-58.receipt-is-cancelled .receipt-cancelled-watermark {
+  font-size: 14px;
+  line-height: 1.2;
+  letter-spacing: 0;
+  padding: 7px 10px;
+  border-width: 2px;
+  border-radius: 8px;
+  max-width: calc(100% - 16px);
+  white-space: nowrap;
+}
+@media print {
+  body.od-receipt-page #receipt .receipt-cancelled-watermark {
+    color: #ad1717 !important;
+    border-color: #ad1717 !important;
+    opacity: .28 !important;
+    background: transparent !important;
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
+  }
+  body.od-receipt-page #receipt .receipt-cancelled-code {
+    color: #b91c1c !important;
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
+  }
+}

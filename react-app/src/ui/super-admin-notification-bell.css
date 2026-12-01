@@ -1,0 +1,123 @@
+/* Facebook-inspired Superadmin review inbox anchored left of language globe.
+   Financial operations remain in their existing tenant-specific dialogs. */
+.app-locale-switcher:has(.sa-review-bell){gap:12px}
+.sa-review-bell{position:relative;display:inline-flex;align-items:center;flex:0 0 auto}
+.sa-review-bell-trigger{
+ position:relative;width:36px;height:36px;display:inline-grid;place-items:center;
+ border:1px solid #cfe4d6;border-radius:50%;color:#145f36;background:#f3fbf6;
+ cursor:pointer;font:inherit;transition:background .2s,border-color .2s;
+}
+.sa-review-bell-trigger .bi{font-size:19px;line-height:1}
+.sa-review-bell-trigger:hover,.sa-review-bell-trigger.is-open{
+ background:#e6f4ea;border-color:#9dcaaa;
+}
+.sa-review-bell-trigger:focus-visible{outline:3px solid #93c5fd;outline-offset:2px}
+.sa-review-bell-count{
+ position:absolute;right:-9px;top:-10px;min-width:26px;height:26px;padding:0 5px;
+ background:#e52d41;color:#fff;border:2px solid #fff;border-radius:999px;
+ display:grid;place-items:center;font-size:13px;line-height:1;font-weight:800;
+ font-variant-numeric:tabular-nums;box-sizing:border-box;
+}
+.sa-review-bell-alert{
+ position:absolute;left:-6px;top:-7px;min-width:18px;height:18px;
+ padding:0 3px;box-sizing:border-box;display:grid;place-items:center;
+ border-radius:12px;border:2px solid #fff;background:#c2410c;color:#fff;
+ font-size:11px;font-weight:900;line-height:1;
+}
+.sa-review-bell-popover{
+ position:absolute;top:calc(100% + 12px);right:-48px;z-index:1900;
+ width:min(388px,calc(100vw - 28px));min-width:0;max-width:calc(100vw - 28px);max-height:min(78vh,650px);
+ display:flex;flex-direction:column;overflow:hidden;
+ background:#fff;color:#1c2521;border:1px solid #e1e5e4;
+ border-radius:18px;box-shadow:0 15px 40px rgba(15,23,42,.2);
+ text-align:left;box-sizing:border-box;
+}
+.sa-review-bell-heading{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:16px 18px 7px}
+.sa-review-bell-heading h2{font-size:22px;line-height:1.2;font-weight:800;margin:0;color:#17211c}
+.sa-review-bell-heading-actions{display:flex;gap:5px}
+.sa-review-bell-heading-actions button{
+ border:0;background:#f0f2f3;border-radius:50%;height:32px;width:32px;
+ display:grid;place-items:center;color:#273c32;cursor:pointer;
+}
+.sa-review-bell-heading-actions button:hover{background:#e6eaed}
+.sa-review-bell-heading-actions button:focus-visible,.sa-review-bell-item:focus-visible{
+ outline:2px solid #2563eb;outline-offset:-2px;
+}
+.sa-review-bell-filter{
+ padding:4px 18px 10px;display:flex;gap:5px;align-items:center;flex-wrap:wrap;
+}
+.sa-review-bell-pill{
+ border-radius:20px;padding:6px 9px;color:#166534;background:#e9f7ed;
+ font-size:11px;font-weight:800;
+}
+.sa-review-bell-category{
+ background:#f2f5f3;color:#476452;border-radius:18px;
+ padding:5px 7px;font-weight:700;font-size:10px;
+}
+.sa-review-bell-scroll{overflow-y:auto;overscroll-behavior:contain;padding:1px 8px 12px;min-height:56px}
+.sa-review-bell-item{
+ display:flex;align-items:center;gap:10px;min-height:76px;padding:10px;
+ border-radius:11px;text-decoration:none!important;color:#1f2937!important;
+ transition:background .14s;box-sizing:border-box;
+}
+.sa-review-bell-item:hover{background:#f0f2f5}
+.sa-review-bell-type{flex:0 0 43px;width:43px;height:43px;display:grid;place-items:center;border-radius:50%;background:#eef2f8;color:#325a8c}
+.sa-review-bell-type .bi{font-size:19px}
+.sa-review-bell-type-wallet{background:#eaf6f0;color:#167347}
+.sa-review-bell-type-platform{background:#e8f0fe;color:#2e64bb}
+.sa-review-bell-type-daily{background:#f5eaff;color:#8042a4}
+.sa-review-bell-item-copy{min-width:0;flex:1;display:flex;flex-direction:column;gap:3px;font-size:13px;line-height:1.35}
+.sa-review-bell-item-copy strong{color:#18201d;font-size:13px;font-weight:700;overflow-wrap:anywhere}
+.sa-review-bell-item-copy span{color:#353b40;overflow-wrap:anywhere}
+.sa-review-bell-item-copy small{color:#2173c4;font-size:11px;font-weight:600}
+.sa-review-bell-dot{font-size:9px;color:#1877f2;margin:0 3px;flex-shrink:0}
+.sa-review-bell-empty{display:flex;align-items:center;justify-content:center;flex-direction:column;gap:10px;padding:25px 10px;text-align:center;color:#6b7280;font-size:13px}
+.sa-review-bell-empty .bi{font-size:24px}
+.sa-review-bell-empty small{
+ display:block;max-width:320px;color:#667a6d;font-size:11px;
+ line-height:1.55;font-weight:500;
+}
+.sa-review-bell-warning{font-size:12px;margin:3px 15px 7px;padding:7px 10px;background:#fff8e1;color:#795600;border-radius:8px}
+@media(max-width:560px){
+ .sa-review-bell-trigger{width:34px;height:34px}
+ .sa-review-bell-popover{
+  position:fixed;right:auto;left:28px;top:64px;width:calc(100vw - 48px);max-width:calc(100vw - 48px);min-width:0;
+  max-height:calc(100dvh - 76px);border-radius:16px;
+ }
+ .sa-review-bell-heading h2{font-size:20px}
+}
+
+
+/* Deep-linked targets retain original review buttons and receive focus. */
+.tenant-review-item[data-notification-target="true"],
+.tenant-wallet-topup-row[data-notification-target="true"]{
+ outline:3px solid #1877f2;outline-offset:2px;background:#eff6ff;
+ scroll-margin:120px;
+}
+
+/* Explicitly opted-in desktop notifications + short in-tab message chime. */
+.sa-review-bell-alert-controls{padding:0 18px 9px;display:grid;gap:6px;}
+.sa-review-bell-alert-controls button{
+ display:inline-flex;align-items:center;justify-content:center;gap:8px;
+ min-height:33px;padding:7px 12px;cursor:pointer;
+ border:1px solid #b9dcc8;border-radius:9px;color:#15643c;
+ background:#eff9f2;font-size:12px;font-weight:750;
+}
+.sa-review-bell-alert-controls button:hover{background:#dff2e6;}
+.sa-review-bell-alert-controls button:focus-visible{outline:2px solid #2563eb;outline-offset:2px;}
+.sa-review-bell-alert-controls small{color:#52715f;line-height:1.4;font-size:11px;}
+
+/* Sound preference: enabled is brand green; muted is neutral grey. */
+.sa-review-bell-alert-controls button[data-superadmin-alerts-toggle][aria-pressed="true"]{
+ background:#e1f5e8;border-color:#94d1ac;color:#126b3a;
+}
+.sa-review-bell-alert-controls button[data-superadmin-alerts-toggle][aria-pressed="true"]:hover{
+ background:#caedd8;border-color:#65bc88;
+}
+.sa-review-bell-alert-controls button[data-superadmin-alerts-toggle][aria-pressed="false"]{
+ background:#f1f2f4;border-color:#d6dae0;color:#707781;
+}
+.sa-review-bell-alert-controls button[data-superadmin-alerts-toggle][aria-pressed="false"]:hover{
+ background:#e7e9ec;border-color:#bfc6cd;color:#565e67;
+}
+.sa-review-bell-alert-controls button[data-superadmin-alerts-toggle] .bi{font-size:15px;line-height:1}

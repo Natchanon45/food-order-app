@@ -2,6 +2,7 @@ import {useCallback,useEffect,useMemo,useRef,useState} from "react";
 import {httpsCallable} from "firebase/functions";
 import {functions} from "@/firebase/client";
 import {projectMerchantObserver} from "@/data/merchantCompanionObserver.mjs";
+import {ProviderReceiptHistory} from "./ProviderReceiptHistory";
 import "@/ui/payment-companion.css";
 import "@/ui/merchant-companion-observer.css";
 
@@ -21,10 +22,17 @@ const observedState=status=>({
  unavailable:"ยังยืนยันข้อมูลไม่ได้",
 })[status]||"ยังไม่ยืนยัน";
 
-export function PaymentCompanionObserverCard({isOwner=false}){
- const [state,setState]=useState(null);
+function parseObserverPreload(isOwner,initialLoad){
+ if(!isOwner||!initialLoad?.loaded)return null;
+ if(initialLoad.error)return {state:null,error:"ไม่สามารถยืนยันประวัติแจ้งเงินเข้าจาก Firebase ได้ กรุณารีเฟรช"};
+ try{return {state:projectMerchantObserver(initialLoad.data),error:""};}
+ catch{return {state:null,error:"ไม่สามารถยืนยันประวัติแจ้งเงินเข้าจาก Firebase ได้ กรุณารีเฟรช"};}
+}
+export function PaymentCompanionObserverCard({isOwner=false,initialLoad=null}){
+ const preloaded=parseObserverPreload(isOwner,initialLoad);
+ const [state,setState]=useState(()=>preloaded?preloaded.state:null);
  const [loading,setLoading]=useState(false);
- const [error,setError]=useState("");
+ const [error,setError]=useState(()=>preloaded?preloaded.error:"");
  const current=useRef(0),pending=useRef(false);
  const reload=useCallback(async()=>{
   if(!isOwner||pending.current)return;
@@ -45,9 +53,9 @@ export function PaymentCompanionObserverCard({isOwner=false}){
   }
  },[isOwner]);
  useEffect(()=>{
-  if(isOwner)void reload();
+  if(isOwner&&!initialLoad?.loaded)void reload();
   return()=>{current.current++;};
- },[isOwner,reload]);
+ },[isOwner,initialLoad?.loaded,reload]);
  useEffect(()=>{
   if(!isOwner)return;
   const interval=window.setInterval(()=>{
@@ -136,6 +144,7 @@ export function PaymentCompanionObserverCard({isOwner=false}){
     </p>
    </section>
   </div>
+  <ProviderReceiptHistory scope="tenant" />
   <section className="payment-companion-panel payment-companion-lkshop-compare" aria-label="เปรียบเทียบรายการแจ้งเตือนกับ PG Notify">
    <div className="payment-companion-section-title"><i className="bi bi-chat-left-text" aria-hidden="true"/>
     <div><strong>รายการแจ้งเตือนที่ส่งเข้า PG Notify</strong><small>ข้อมูลจาก Outbox จริงเท่านั้น ไม่ใช้ยอดแจ้งเงินเข้าแทนการส่งข้อความ</small></div>

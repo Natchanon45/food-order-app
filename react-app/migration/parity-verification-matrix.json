@@ -1035,6 +1035,26 @@
       ]
     },
     {
+      "route": "/admin/store-settings",
+      "group": "admin",
+      "priority": "P0",
+      "laravelView": null,
+      "verificationStatus": "inventory_pending",
+      "requiredDimensions": {
+        "routeAccess": "pending",
+        "visual": "pending",
+        "actions": "pending",
+        "dataSideEffects": "pending",
+        "failurePaths": "pending",
+        "languages": "pending",
+        "responsive": "pending"
+      },
+      "actionInventory": [],
+      "notes": [
+        "Existing React route and physical shell registered; behavioral parity remains unverified."
+      ]
+    },
+    {
       "route": "/admin/tenants",
       "group": "admin",
       "priority": "P0",
@@ -3711,6 +3731,26 @@
       "notes": []
     },
     {
+      "route": "/home",
+      "group": "home",
+      "priority": "P2",
+      "laravelView": null,
+      "verificationStatus": "inventory_pending",
+      "requiredDimensions": {
+        "routeAccess": "pending",
+        "visual": "pending",
+        "actions": "pending",
+        "dataSideEffects": "pending",
+        "failurePaths": "pending",
+        "languages": "pending",
+        "responsive": "pending"
+      },
+      "actionInventory": [],
+      "notes": [
+        "Existing React route and physical shell registered; behavioral parity remains unverified."
+      ]
+    },
+    {
       "route": "/kitchen",
       "group": "kitchen",
       "priority": "P1",
@@ -4545,6 +4585,26 @@
       "notes": []
     },
     {
+      "route": "/pos/categories",
+      "group": "pos",
+      "priority": "P2",
+      "laravelView": null,
+      "verificationStatus": "inventory_pending",
+      "requiredDimensions": {
+        "routeAccess": "pending",
+        "visual": "pending",
+        "actions": "pending",
+        "dataSideEffects": "pending",
+        "failurePaths": "pending",
+        "languages": "pending",
+        "responsive": "pending"
+      },
+      "actionInventory": [],
+      "notes": [
+        "Existing React route and physical shell registered; behavioral parity remains unverified."
+      ]
+    },
+    {
       "route": "/pos/customer-display",
       "group": "pos",
       "priority": "P2",
@@ -4961,6 +5021,26 @@
       "notes": []
     },
     {
+      "route": "/session",
+      "group": "session",
+      "priority": "P0",
+      "laravelView": null,
+      "verificationStatus": "inventory_pending",
+      "requiredDimensions": {
+        "routeAccess": "pending",
+        "visual": "pending",
+        "actions": "pending",
+        "dataSideEffects": "pending",
+        "failurePaths": "pending",
+        "languages": "pending",
+        "responsive": "pending"
+      },
+      "actionInventory": [],
+      "notes": [
+        "Existing React route and physical shell registered; behavioral parity remains unverified."
+      ]
+    },
+    {
       "route": "/super-admin/saas-setup",
       "group": "super-admin",
       "priority": "P0",
@@ -5087,6 +5167,26 @@
       },
       "actionInventory": [],
       "notes": []
+    },
+    {
+      "route": "/verify-account",
+      "group": "verify-account",
+      "priority": "P0",
+      "laravelView": null,
+      "verificationStatus": "inventory_pending",
+      "requiredDimensions": {
+        "routeAccess": "pending",
+        "visual": "pending",
+        "actions": "pending",
+        "dataSideEffects": "pending",
+        "failurePaths": "pending",
+        "languages": "pending",
+        "responsive": "pending"
+      },
+      "actionInventory": [],
+      "notes": [
+        "Existing React route and physical shell registered; behavioral parity remains unverified."
+      ]
     },
     {
       "route": "/waiting-queue",

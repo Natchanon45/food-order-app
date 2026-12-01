@@ -2,12 +2,23 @@
   <uses-permission android:name="android.permission.INTERNET" />
   <uses-permission android:name="android.permission.CAMERA" />
   <uses-feature android:name="android.hardware.camera" android:required="false" />
+  <!-- UAT sideload: owner chooses one installed bank app, never enumerate apps remotely. Requires Play approval for store release. -->
+  <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES" tools:ignore="QueryAllPackagesPermission" />
   <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+  <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
   <application android:theme="@style/LukkajaCompanionTheme" android:label="@string/app_name" android:usesCleartextTraffic="false" android:allowBackup="false" android:dataExtractionRules="@xml/data_extraction_rules" android:icon="@mipmap/ic_launcher" android:roundIcon="@mipmap/ic_launcher" android:supportsRtl="true">
     <activity android:name=".MainActivity" android:exported="true" android:windowSoftInputMode="adjustResize">
       <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
     </activity>
     <activity android:name=".LKQRScanActivity" android:exported="false"
       android:screenOrientation="portrait" android:theme="@style/LukkajaCompanionTheme" />
+    <service android:name=".IncomingNotificationService" android:label="@string/notification_service_name"
+      android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE" android:exported="false">
+      <intent-filter><action android:name="android.service.notification.NotificationListenerService"/></intent-filter>
+    </service>
+    <service android:name=".PendingUploadJob" android:permission="android.permission.BIND_JOB_SERVICE" android:exported="false" />
+    <receiver android:name=".BootRetryReceiver" android:enabled="true" android:exported="true">
+      <intent-filter><action android:name="android.intent.action.BOOT_COMPLETED" /></intent-filter>
+    </receiver>
   </application>
 </manifest>

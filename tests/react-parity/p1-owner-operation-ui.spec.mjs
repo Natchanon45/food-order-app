@@ -92,3 +92,8 @@ test("Owner recovery notice stacks without horizontal overflow on four sizes",as
   }
  }finally{await browser.close();}
 });
+
+test("Source Owner page retains its 1480px container despite the shared 1120px cap",()=>{
+ const css=readFileSync(new URL("../../react-app/src/ui/PlatformOwnersPage-dynamic.css",import.meta.url),"utf8");
+ assert.match(css,/\.container\.platform-owners-page\s*\{[^}]*width:\s*min\(1480px, 100%\)[^}]*max-width:\s*100%[^}]*margin-inline:\s*auto/s);
+});

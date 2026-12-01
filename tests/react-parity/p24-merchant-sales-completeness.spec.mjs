@@ -6,8 +6,8 @@ import {verifyCompleteTenantSalesSnapshot,MAX_COMPLETE_SALES_ORDERS} from
 import {bangkokDateKey,bangkokMonthKey,bangkokHour,bangkokStartOfDay,
  bangkokEndOfDay,bangkokDaysInRange,bangkokMonthRange,bangkokYearRange} from
  "../../react-app/src/utils/salesReportBangkok.mjs";
-import {isReceiptHistoryOrder,isCancelledSalesOrder,reportedSalesNet,
- receiptHistoryDisplayNet} from "../../react-app/src/data/salesCancellationReport.mjs";
+import {isReceiptHistoryOrder,isCancelledSalesOrder,isExpiredSalesOrder,reportedSalesNet,
+ receiptHistoryDisplayNet,historicalReceiptNet,historicalReceiptBreakdown,receiptFinancialReviewRequired,explicitReceiptBillLabel} from "../../react-app/src/data/salesCancellationReport.mjs";
 const read=p=>readFileSync(new URL("../../"+p,import.meta.url),"utf8");
 const TENANT="p24-merchant-tenant";
 const d=(id,values={})=>({id,data:()=>({tenantId:TENANT,totalAmount:250,
@@ -104,4 +104,74 @@ test("Sales Report preserves the centered 1320px Source layout on desktop",()=>{
  assert.ok(page.indexOf('"sales-report-source-cascade.css"')>page.indexOf('"admin-sales-source-polish.css"'));
  assert.match(cascade,/font-size:\.86rem;font-weight:800/);
  assert.match(cascade,/\.sales-back-link\s*\{\s*padding: 10px 14px/);
+});
+
+test("Source Nov26 cancelled receipt preserves original unpaid and adjusted amounts, never books revenue",()=>{
+ const cancelled={orderType:"delivery",status:"cancelled",paymentStatus:"pending_verification",
+  totalAmount:0,subtotalAmount:0,deliveryFee:0,originalUnpaidTotal:290,deliveryPromotionDiscount:10,
+  items:[{name:"Rice",qty:2,price:125,cancelled:true}]};
+ assert.equal(historicalReceiptNet(cancelled),290);
+ assert.deepEqual(historicalReceiptBreakdown(cancelled),{net:290,subtotal:250,deliveryFee:50,discount:10});
+ assert.equal(historicalReceiptNet({...cancelled,originalUnpaidTotal:0,originalTotalAmount:290}),290);
+ assert.equal(historicalReceiptNet({...cancelled,totalAmount:120,originalPaidTotal:290}),120);
+ assert.equal(reportedSalesNet([cancelled]),0);
+ assert.equal(receiptHistoryDisplayNet([cancelled]),290);
+ assert.match(read("react-app/src/pages/AdminSalesReportPage.jsx"),/sorted\.map\(historicalReceiptBreakdown\)/);
+ assert.match(read("react-app/src/pages/CashierReceiptPage.jsx"),/sum \+ historicalReceiptNet\(order\)/);
+});
+
+test("Abandoned confirmed QR appears only after exact expiry, never if slip, review or paid",()=>{
+ const start=Date.parse("2026-11-26T10:00:00Z"), end=start+300000;
+ const order={orderType:"delivery",status:"pending",paymentStatus:"pending_verification",paymentMethod:"promptpay",
+  paymentQrMode:"confirmed_order_5m",paymentQrStartedAtUTC:new Date(start).toISOString(),
+  paymentQrExpiresAtUTC:new Date(end).toISOString(),totalAmount:290};
+ assert.equal(isExpiredSalesOrder(order,end-1),false);
+ assert.equal(isExpiredSalesOrder(order,end),true);
+ assert.equal(reportedSalesNet([order],end),0);
+ assert.equal(historicalReceiptNet(order),290);
+ for(const patch of [{paymentStatus:"paid"},{status:"cancelled"},{paymentSlipPath:"existing"},
+  {paymentSlipUrl:"existing"},{slipEvidenceSha256:"existing"},{slipCheckStatus:"manual_review"},
+  {paymentSlipHistory:[{}]},{paymentReviewRequired:true},{bankSlipRecheck:"requested"},
+  {companionKitchenRelease:{status:"admitted_unverified"}},{paymentQrExpiresAtUTC:"invalid"},
+  {paymentQrStartedAtUTC:"2026-11-26T09:59:00Z"},{paymentQrMode:"legacy"}]){
+  assert.equal(isExpiredSalesOrder({...order,...patch},end),false,JSON.stringify(patch));
+ }
+ const page=read("react-app/src/pages/AdminSalesReportPage.jsx");
+ assert.match(page,/expiredReceipt \? 0 : reportedSalesNet/);
+ assert.match(page,/matchingReceipts\.filter\(r => r\.status === "normal"\)/);
+ assert.match(page,/receipt\.status !== "expired" \?/);
+ assert.match(page,/value="expired"/);
+ const translations=JSON.parse(read("react-app/src/i18n/parity-translations.json"));
+ for(const locale of Object.values(translations)) assert.ok(locale.sales_report?.cancel?.expired);
+});
+
+
+test("Cancelled financial review is visible without treating cancellation as payment or refund",()=>{
+ const order={status:"cancelled",paymentStatus:"pending_verification",totalAmount:429,
+   financialReviewRequired:true,cancellationSource:"cashier",slipCheckStatus:"cashier_rejected"};
+ assert.equal(receiptFinancialReviewRequired([order]),true);
+ assert.equal(reportedSalesNet([order]),0);
+ assert.equal(receiptHistoryDisplayNet([order]),429);
+ for(const row of [{...order,status:"pending"},{...order,financialReviewRequired:false},
+   {...order,financialReviewRequired:"true"},{status:"cancelled"}])
+   assert.equal(receiptFinancialReviewRequired([row]),false);
+ assert.equal(receiptFinancialReviewRequired(null),false);
+ for(const locale of Object.values(JSON.parse(read("react-app/src/i18n/parity-translations.json")))){
+   assert.ok(locale.sales_report.cancel.financial_review_pending);
+   assert.ok(locale.sales_report.cancel.financial_review_note);
+ }
+});
+
+test("Single-order bill identity uses the same saved label in history and print",()=>{
+ assert.equal(explicitReceiptBillLabel({billNo:"B261125-00999",receiptNumber:"R-old",billId:"legacy"}),"B261125-00999");
+ assert.equal(explicitReceiptBillLabel({receiptNumber:"R-123"}),"R-123");
+ assert.equal(explicitReceiptBillLabel({billNumber:"B-123"}),"B-123");
+ assert.equal(explicitReceiptBillLabel({billNo:" ",billId:"B00001"}),"B00001");
+ assert.equal(explicitReceiptBillLabel({billNo:"not a valid label"}),"");
+ assert.equal(explicitReceiptBillLabel(null),"");
+ const page=read("react-app/src/pages/AdminSalesReportPage.jsx");
+ assert.match(page,/explicitReceiptBillLabel\(receipt.orders\[0\]\)/);
+ assert.match(page,/matchingReceipts.find\(receipt => receipt.key === selectedReceiptKey\)/);
+ assert.match(page,/receipt.allItems.map\(item => item.name\)/);
+ assert.match(read("react-app/src/pages/CashierReceiptPage.jsx"),/explicitReceiptBillLabel\(first\)/);
 });

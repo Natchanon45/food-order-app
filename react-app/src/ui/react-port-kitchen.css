@@ -1,0 +1,209 @@
+/* SOURCE kitchen layout. No source network script or dynamic external CSS. */
+
+/* Kitchen line actions: readable icon+text rounded rectangles, not icon-only
+   circles. Keep these rules scoped to Kitchen; Cashier shares the SOURCE CSS. */
+body.kitchen-page .kitchen-item-actions .btn[data-edit-item],
+body.kitchen-page .kitchen-item-actions .btn[data-cancel-item] {
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  flex: 0 0 auto;
+  width: auto !important;
+  height: auto !important;
+  min-width: 0 !important;
+  min-height: 34px !important;
+  padding: 7px 10px !important;
+  gap: 6px !important;
+  border-radius: 9px !important;
+  font-size: .78rem;
+  font-weight: 700;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+body.kitchen-page .kitchen-item-actions .btn[data-edit-item] {
+  color: #fff;
+  background: #087341;
+  border: 1px solid #065b35;
+  box-shadow: 0 2px 5px rgba(6, 91, 53, .14);
+}
+body.kitchen-page .kitchen-item-actions .btn[data-cancel-item] {
+  color: #fff;
+  background: #b9232c;
+  border: 1px solid #9e1b24;
+  box-shadow: 0 2px 5px rgba(158, 27, 36, .14);
+}
+body.kitchen-page .kitchen-item-actions .btn[data-edit-item]:hover:not(:disabled) {
+  background: #065d36;
+  border-color: #054b2c;
+}
+body.kitchen-page .kitchen-item-actions .btn[data-cancel-item]:hover:not(:disabled) {
+  background: #991b23;
+  border-color: #7e1720;
+}
+body.kitchen-page .kitchen-item-actions .btn[data-edit-item]:focus-visible,
+body.kitchen-page .kitchen-item-actions .btn[data-cancel-item]:focus-visible {
+  outline: 3px solid rgba(23, 143, 84, .32);
+  outline-offset: 2px;
+}
+body.kitchen-page .kitchen-item-actions .btn[data-edit-item] > span,
+body.kitchen-page .kitchen-item-actions .btn[data-cancel-item] > span {
+  display: inline !important;
+  white-space: nowrap;
+}
+body.kitchen-page .kitchen-item-actions .btn[data-edit-item] .app-icon,
+body.kitchen-page .kitchen-item-actions .btn[data-cancel-item] .app-icon {
+  width: auto !important;
+  height: auto !important;
+  margin: 0 !important;
+  font-size: 14px;
+  line-height: 1 !important;
+}
+
+body.kitchen-page .kitchen-item-locked-actions .kitchen-lock-label-compact { display: none; }
+body.kitchen-page .kitchen-item-locked-actions .kitchen-lock-label-full { display: inline; }
+
+/* On phones, make the status and bill share the first row, then use the full
+   card width for the customer/title. Prevents 'Delivery: น้องนัท' from
+   breaking into vertical fragments between badge and bill number. */
+@media (max-width: 760px) {
+  body.kitchen-page .order-card > .order-head:first-child:has(> .order-heading-with-queue) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    column-gap: 9px;
+    row-gap: 7px;
+    align-items: start;
+  }
+  body.kitchen-page .order-card > .order-head:first-child > .order-heading-with-queue {
+    display: contents;
+  }
+  body.kitchen-page .order-card > .order-head:first-child .order-queue-badge {
+    grid-column: 1;
+    grid-row: 1;
+    justify-self: start;
+  }
+  body.kitchen-page .order-card > .order-head:first-child > .badge {
+    grid-column: 2;
+    grid-row: 1;
+    justify-self: end;
+    align-self: start;
+    max-width: 145px;
+    text-align: center;
+  }
+  body.kitchen-page .order-card > .order-head:first-child .order-heading-with-queue > div {
+    grid-column: 1 / -1;
+    grid-row: 2;
+    min-width: 0;
+    width: 100%;
+  }
+  body.kitchen-page .order-card > .order-head:first-child .order-heading-with-queue h2 {
+    margin: 0;
+    max-width: 100%;
+    font-size: clamp(.96rem, 3.7vw, 1.13rem);
+    line-height: 1.4;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  /* Standard Kitchen lines: full menu label on the left, both text buttons
+     on the right on the SAME row. Keep narrow names readable on two lines. */
+  body.kitchen-page .order-card .order-items > li {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) max-content;
+    column-gap: 8px;
+    row-gap: 4px;
+    align-items: center;
+    min-width: 0;
+    padding: 9px 0;
+  }
+  body.kitchen-page .order-card .order-items > li > strong {
+    grid-column: 1;
+    grid-row: 1;
+    display: block;
+    min-width: 0;
+    font-size: clamp(11.5px, 2.95vw, 14px);
+    line-height: 1.42;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    word-break: normal;
+  }
+  body.kitchen-page .order-card .order-items > li > .order-revision-item-row {
+    grid-column: 1 / -1;
+    grid-row: 1;
+  }
+  body.kitchen-page .order-card .order-items > li:has(> .order-revision-item-row) > strong {
+    grid-row: 2;
+  }
+  body.kitchen-page .order-card .order-items > li > br {
+    display: none;
+  }
+  body.kitchen-page .order-card .order-items > li > small,
+  body.kitchen-page .order-card .order-items > li > .badge {
+    grid-column: 1 / -1;
+    min-width: 0;
+  }
+  body.kitchen-page .order-card .kitchen-item-actions {
+    position: static;
+    grid-column: 2;
+    grid-row: 1;
+    display: flex;
+    flex-wrap: nowrap;
+    align-items: center;
+    justify-self: end;
+    justify-content: flex-end;
+    gap: 5px;
+    margin: 0;
+    width: max-content;
+    min-width: 0;
+    white-space: nowrap;
+  }
+  body.kitchen-page .order-card .order-items > li:has(> .order-revision-item-row) > .kitchen-item-actions {
+    grid-row: 2;
+  }
+  /* Serving controls and served-state badges need their own action row to
+     avoid squeezing item names into a vertical stack on narrow screens. */
+  body.kitchen-page .order-card .order-items > li:has([data-serve-item]) > .kitchen-item-actions,
+  body.kitchen-page .order-card .order-items > li:has(.kitchen-item-actions .badge) > .kitchen-item-actions {
+    grid-row: auto;
+    grid-column: 1 / -1;
+    flex-wrap: wrap;
+    max-width: 100%;
+  }
+  body.kitchen-page .order-card .kitchen-item-actions .badge {
+    margin-right: auto;
+  }
+  /* Locked Lalamove items have only a status badge (no action buttons).
+     Keep this badge to the right of the product name, not on a new row. */
+  body.kitchen-page .order-card .order-items > li:has(> .kitchen-item-locked-actions) > .kitchen-item-locked-actions {
+    grid-column: 2 !important;
+    grid-row: 1 !important;
+    justify-self: end;
+    align-self: center;
+    max-width: 100%;
+    width: auto;
+    flex-wrap: nowrap;
+  }
+  body.kitchen-page .order-card .kitchen-item-locked-actions > .badge {
+    display: inline-flex;
+    justify-content: center;
+    align-items: center;
+    flex: 0 0 auto;
+    width: auto;
+    max-width: 100%;
+    min-width: 0;
+    padding: 5px 7px;
+    margin: 0;
+    text-align: center;
+    font-size: clamp(9px, 2.2vw, 11px);
+    line-height: 1.2;
+    white-space: nowrap;
+  }
+  body.kitchen-page .kitchen-item-locked-actions .kitchen-lock-label-full { display: none; }
+  body.kitchen-page .kitchen-item-locked-actions .kitchen-lock-label-compact { display: inline; }
+}
+@media (max-width: 375px) {
+  body.kitchen-page .kitchen-item-actions .btn[data-edit-item],
+  body.kitchen-page .kitchen-item-actions .btn[data-cancel-item] {
+    padding: 7px 8px !important;
+    min-height: 33px !important;
+  }
+}

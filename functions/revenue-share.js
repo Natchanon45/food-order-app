@@ -999,7 +999,7 @@ exports.listPlatformRevenueSharePayments = onCall({ region: REGION }, async requ
 
 // Read-only projection of existing Firebase Revenue Share payment records.
 // No record is reclassified as a Stripe settlement or issued M7 invoice.
-exports.getPlatformRevenueSharePaymentHistory = onCall({ region: REGION }, async request => {
+exports.getPlatformRevenueSharePaymentHistory = onCall({ region: REGION, memory: "256MiB", cpu: "gcf_gen1", concurrency: 1, maxInstances: 3 }, async request => {
   await assertSuperAdmin(request.auth);
   const db = getFirestore();
   const filter = request.data?.status ?? "all";

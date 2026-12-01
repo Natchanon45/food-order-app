@@ -1,0 +1,6 @@
+/* Ensure hidden QR/paid panels cannot be made visible by legacy layout CSS. */
+body.pos-customer-display-page #paymentQrPanel[hidden],
+body.pos-customer-display-page #paymentQrImage[hidden],
+body.pos-customer-display-page #paymentQrError[hidden],
+body.pos-customer-display-page #paidState[hidden],
+body.pos-customer-display-page #displayThanks[hidden] { display:none!important; }

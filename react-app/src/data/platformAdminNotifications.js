@@ -1,3 +1,4 @@
+import { walletNoticeKind } from "./platformWalletNoticePolicy.mjs";
 import {
   getTenantLalamoveWallet,
   listPlatformRevenueSharePayments,
@@ -11,7 +12,7 @@ let cachedSummary = null;
 
 export const EMPTY_PLATFORM_ADMIN_NOTIFICATIONS = Object.freeze({
   total: 0,
-  wallet: Object.freeze({ total: 0, pending: 0, autoApprovedToday: 0 }),
+  wallet: Object.freeze({ total: 0, pending: 0, autoApprovedToday: 0, approvedToday: 0, rejectedToday: 0 }),
   revenueShare: Object.freeze({ total: 0, pending: 0, autoApprovedToday: 0 }),
   byTenant: Object.freeze({}),
   todayKey: "",
@@ -119,6 +120,8 @@ export async function loadPlatformAdminNotificationSummary({ force = false, tena
   );
   let walletPending = 0;
   let walletAutoApprovedToday = 0;
+  let walletApprovedToday = 0;
+  let walletRejectedToday = 0;
   let walletLoadFailures = 0;
 
   const walletResults = await mapWithConcurrency(walletTenants, WALLET_CONCURRENCY, async tenant => {
@@ -133,12 +136,16 @@ export async function loadPlatformAdminNotificationSummary({ force = false, tena
   });
 
   walletResults.forEach(({ tenant, items }) => {
+    const seen = new Set();
     items.forEach(item => {
-      const pending = String(item?.status || "").toLowerCase() === "pending";
-      const autoApprovedToday = autoApprovedBySlip2Go(item) && submittedToday(item, todayKey);
-      if (pending) walletPending += 1;
-      if (autoApprovedToday) walletAutoApprovedToday += 1;
-      if (!pending && !autoApprovedToday) return;
+      if (!item?.id || seen.has(item.id)) return;
+      seen.add(item.id);
+      const kind = walletNoticeKind(item, todayKey, bangkokDateKey);
+      if (!kind) return;
+      if (kind === "pending") walletPending += 1;
+      if (kind === "autoApprovedToday") walletAutoApprovedToday += 1;
+      if (kind === "approvedToday") walletApprovedToday += 1;
+      if (kind === "rejectedToday") walletRejectedToday += 1;
       addTenantNotice(byTenant, tenant.id, tenant.name || tenant.slug, "wallet");
     });
   });
@@ -151,7 +158,9 @@ export async function loadPlatformAdminNotificationSummary({ force = false, tena
   const wallet = {
     pending: walletPending,
     autoApprovedToday: walletAutoApprovedToday,
-    total: walletPending + walletAutoApprovedToday,
+    approvedToday: walletApprovedToday,
+    rejectedToday: walletRejectedToday,
+    total: walletPending + walletAutoApprovedToday + walletApprovedToday + walletRejectedToday,
   };
 
   const summary = {

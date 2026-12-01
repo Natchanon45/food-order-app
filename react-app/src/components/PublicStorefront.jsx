@@ -60,7 +60,7 @@ function pageNumbers(page, total) {
 
 export function PublicMenuCatalog({
   menus = [], prefix, activeCategory, setActiveCategory, search, setSearch,
-  page, setPage, onAdd, disabled = false, mobilePageSize = Number.MAX_SAFE_INTEGER,
+  page, setPage, onAdd, disabled = false, addDisabled = false, mobilePageSize = Number.MAX_SAFE_INTEGER,
   desktopPageSize = 10, extraCategory = null, extraFilter = null, extraLabel = "",
   favoriteIds = null, onToggleFavorite = null, favoriteAddLabel = "", favoriteRemoveLabel = "",
   searchId = undefined, paginationId = undefined,
@@ -90,11 +90,12 @@ export function PublicMenuCatalog({
   const [highlightedCategory, setHighlightedCategory] = useState(all);
   const scrollSpyEnabled = mobile && prefix === "order.menu" && activeCategory === all;
   const deliveryScrollSpyEnabled = mobile && prefix === "delivery.checkout.menu" && activeCategory === all && !String(search || "").trim();
-  const trackCategoryScroll = scrollSpyEnabled || deliveryScrollSpyEnabled;
+  const takeawayScrollSpyEnabled = mobile && prefix === "takeaway.menu" && activeCategory === all && !String(search || "").trim();
+  const trackCategoryScroll = scrollSpyEnabled || deliveryScrollSpyEnabled || takeawayScrollSpyEnabled;
   const selectedCategory = trackCategoryScroll ? highlightedCategory : activeCategory;
   const [deliveryTabsFixed, setDeliveryTabsFixed] = useState(false);
   useEffect(() => {
-    if (!mobile || prefix !== "delivery.checkout.menu") {
+    if (!mobile || (prefix !== "delivery.checkout.menu" && prefix !== "takeaway.menu" && prefix !== "order.menu")) {
       setDeliveryTabsFixed(false);
       return undefined;
     }
@@ -143,7 +144,7 @@ export function PublicMenuCatalog({
       if (!userHasScrolled) return;
 
       const menuGrid = document.getElementById("menuGrid");
-      const filterArea = document.getElementById("categoryTabs");
+      const filterArea = document.getElementById(prefix === "takeaway.menu" || prefix === "order.menu" ? "menuListStart" : "categoryTabs");
       if (!menuGrid || !filterArea) return;
 
       const cards = [...menuGrid.querySelectorAll(":scope > .menu-card")]
@@ -188,7 +189,7 @@ export function PublicMenuCatalog({
   }, [trackCategoryScroll, activeCategory, all, visible.length]);
 
   useEffect(() => {
-    if (!mobile || (prefix !== "order.menu" && prefix !== "delivery.checkout.menu")) return;
+    if (!mobile || (prefix !== "order.menu" && prefix !== "delivery.checkout.menu" && prefix !== "takeaway.menu")) return;
     const tabs = document.getElementById("categoryTabs");
     if (!tabs) return;
     const target = [...tabs.querySelectorAll("[data-category]")]
@@ -207,8 +208,8 @@ export function PublicMenuCatalog({
 
   return (
     <div className="delivery-menu-column">
-      {mobile && prefix === "delivery.checkout.menu" ? <div id="deliveryCategoryAnchor" className={deliveryTabsFixed ? "delivery-category-anchor is-fixed" : "delivery-category-anchor"} aria-hidden="true" /> : null}
-      <div className={"menu-filter-area" + (deliveryTabsFixed && prefix === "delivery.checkout.menu" ? " delivery-filters-fixed" : "")} id="menuListStart">
+      {mobile && (prefix === "delivery.checkout.menu" || prefix === "takeaway.menu" || prefix === "order.menu") ? <div id="deliveryCategoryAnchor" className={deliveryTabsFixed ? "delivery-category-anchor is-fixed" : "delivery-category-anchor"} aria-hidden="true" /> : null}
+      <div className={"menu-filter-area" + (deliveryTabsFixed && (prefix === "delivery.checkout.menu" || prefix === "takeaway.menu" || prefix === "order.menu") ? " delivery-filters-fixed" : "")} id="menuListStart">
         <div className="category-tabs" id="categoryTabs" role="tablist" aria-label={t(prefix + ".category_aria")}>
           {categories.map(category => (
             <button key={category} type="button" data-category={category} className={"category-tab" + (category === selectedCategory ? " active" : "")}
@@ -243,7 +244,7 @@ export function PublicMenuCatalog({
             <div className="menu-category">{label(String(item.category || other))}</div>
             <div className="menu-footer">
               <span className="price">{t(prefix.replace(/\.menu$/, ".cart") + ".amount", { amount: formatNumber(Number(item.price || 0), { minimumFractionDigits: 2, maximumFractionDigits: 2 }) })}</span>
-              <button type="button" className="btn btn-primary btn-sm menu-add-button" disabled={disabled}
+              <button type="button" className="btn btn-primary btn-sm menu-add-button" disabled={disabled || addDisabled}
                 aria-label={t(prefix + ".add")} title={t(prefix + ".add")} onClick={() => onAdd(item)}>
                 <i className="bi bi-plus-lg" aria-hidden="true"></i>
               </button>

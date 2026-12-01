@@ -1,0 +1,90 @@
+/* Original SOURCE POS purchases and scanner CSS. */
+
+/* Purchase form: four equal-height native controls with shared floating
+   captions and global FormValidationUi feedback. Keep native date picker. */
+#purchaseForm .purchase-meta-grid > .purchase-meta-field {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: flex-start;
+  gap: 6px;
+  min-width: 0;
+  margin: 0;
+}
+#purchaseForm .purchase-meta-field > .lk-dynamic-field {
+  display: grid;
+  gap: 5px;
+  align-self: start;
+  min-width: 0;
+  --lk-field-height: 50px;
+}
+#purchaseForm .pos-purchase-dynamic-field .lk-dynamic-control {
+  min-width: 0;
+  min-height: 50px;
+  height: 50px;
+}
+#purchaseForm .pos-purchase-dynamic-field .lk-dynamic-control > input {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  height: 50px;
+  min-height: 50px;
+  padding: 18px 12px 3px;
+  font-size: 15px;
+}
+#purchaseForm .pos-purchase-dynamic-field .lk-dynamic-caption {
+  display: flex;
+  align-items: center;
+  height: auto;
+  gap: 4px;
+  font-size: 12px;
+  font-weight: 400;
+  max-width: calc(100% - 26px);
+}
+#purchaseForm .pos-purchase-dynamic-field .lk-dynamic-caption-text {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+#purchaseForm .pos-purchase-date-field .lk-dynamic-caption {
+  top: 3px;
+  left: 12px;
+  transform: none;
+  font-size: 10px;
+  font-weight: 400;
+}
+#purchaseForm .pos-purchase-date-field input[type="date"] {
+  padding: 17px 10px 2px;
+  font-size: 16px;
+  appearance: auto;
+  color-scheme: light;
+}
+#purchaseForm .pos-purchase-dynamic-field .lk-dynamic-help {
+  display: flex;
+  margin: 3px 0 0;
+  font-size: 11px;
+  font-weight: 400;
+  min-height: 15px;
+}
+#purchaseForm .purchase-meta-field > .purchase-meta-info {
+  margin: 0;
+  min-height: 18px;
+  font-size: 11px;
+  font-weight: 400;
+  color: #6a8475;
+}
+/* Use native central validation state and colors; the shared controller
+   applies data-validation-state, is-valid and is-invalid itself. */
+#purchaseForm .pos-purchase-dynamic-field .lk-dynamic-control > input[data-validation-state="invalid"] {
+  border-color: #dc2626 !important;
+  background: #fff7f7 !important;
+}
+#purchaseForm .pos-purchase-dynamic-field .lk-dynamic-control > input[data-validation-state="valid"] {
+  border-color: #15803d !important;
+  background: #f4fcf6 !important;
+}
+
+
+/* Errors are announced by the existing global app-toast overlay. The hidden
+   legacy error node remains for aria-live but must occupy no form height. */
+#purchaseForm #purchaseError[hidden] { display: none !important; }

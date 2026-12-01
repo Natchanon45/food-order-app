@@ -1,0 +1,41 @@
+/* Wallet navigation: keep operational and test money in separate views. */
+#lalamoveFodWallet .wallet-workspace-nav {
+ display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;
+ margin:16px 0 12px;padding:6px;background:#f2f6f3;border-radius:14px;
+}
+#lalamoveFodWallet .wallet-workspace-choice {
+ display:flex;align-items:center;gap:10px;min-width:0;min-height:65px;
+ padding:10px 12px;border:1px solid transparent;border-radius:11px;
+ background:transparent;color:#52685b;text-align:left;cursor:pointer;
+ font:inherit;line-height:1.4;
+}
+#lalamoveFodWallet .wallet-workspace-choice > i {font-size:20px;flex:none}
+#lalamoveFodWallet .wallet-workspace-choice > span {display:grid;gap:3px;min-width:0}
+#lalamoveFodWallet .wallet-workspace-choice strong {font-size:14px;overflow-wrap:anywhere}
+#lalamoveFodWallet .wallet-workspace-choice small {font-size:11px;font-weight:400}
+#lalamoveFodWallet .wallet-workspace-choice.is-active {background:#fff;border-color:#a8d4b7;color:#12663a;box-shadow:0 2px 6px #1638230d}
+#lalamoveFodWallet .wallet-workspace-choice.is-test {color:#6350a0}
+#lalamoveFodWallet .wallet-workspace-choice.is-test.is-active {border-color:#c9bdec;background:#f8f5ff}
+#lalamoveFodWallet .wallet-workspace-choice:focus-visible {outline:2px solid #287b4c;outline-offset:2px}
+#lalamoveFodWallet .wallet-workspace-panel {min-width:0;display:grid;gap:12px}
+#lalamoveFodWallet .wallet-workspace-panel[hidden] {display:none!important}
+#lalamoveFodWallet .wallet-workspace-heading {display:grid;gap:4px;padding:4px 2px}
+#lalamoveFodWallet .wallet-workspace-heading strong {font-size:16px;color:#174731}
+#lalamoveFodWallet .wallet-workspace-heading small {font-size:12px;color:#65766a}
+#lalamoveFodWallet .wallet-workspace-test .wallet-workspace-heading strong {color:#6350a0}
+#lalamoveFodWallet .wallet-workspace-draft {border:1px solid #e6e8df;border-radius:12px;background:#fafbf8;min-width:0}
+#lalamoveFodWallet .wallet-workspace-draft summary {display:flex;align-items:center;justify-content:space-between;gap:8px;cursor:pointer;padding:12px;font-size:13px;font-weight:600;list-style:none}
+#lalamoveFodWallet .wallet-workspace-draft summary::-webkit-details-marker {display:none}
+#lalamoveFodWallet .wallet-workspace-draft[open] summary>i {transform:rotate(180deg)}
+#lalamoveFodWallet .wallet-workspace-draft .bankalert-wallet-topup {margin:0 8px 8px;padding:12px;border-radius:10px;box-shadow:none}
+#lalamoveFodWallet .wallet-workspace-note {margin:0;padding:12px;border:1px solid #f0e1bd;background:#fff9ef;border-radius:10px;color:#8b601d;font-size:13px}
+#lalamoveFodWallet .wallet-workspace-panel > .admin-lalamove-wallet-topup,
+#lalamoveFodWallet .wallet-workspace-panel > .admin-lalamove-wallet-ledger,
+#lalamoveFodWallet .wallet-workspace-panel > .admin-lalamove-wallet-topup-history {margin-top:0}
+@media(max-width:600px){
+ #lalamoveFodWallet .wallet-workspace-nav {gap:5px;padding:4px}
+ #lalamoveFodWallet .wallet-workspace-choice {flex-direction:column;align-items:center;text-align:center;gap:4px;padding:8px 3px;min-height:60px}
+ #lalamoveFodWallet .wallet-workspace-choice strong {font-size:12px}
+ #lalamoveFodWallet .wallet-workspace-choice small {display:none}
+ #lalamoveFodWallet .wallet-workspace-choice > i {font-size:18px}
+}

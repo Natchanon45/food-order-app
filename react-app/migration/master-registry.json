@@ -53,6 +53,14 @@
       "target": "react"
     },
     {
+      "route": "/admin/store-settings",
+      "group": "admin",
+      "firebaseHtml": "admin/store-settings/index.html",
+      "laravelView": null,
+      "status": "pending",
+      "target": "react"
+    },
+    {
       "route": "/admin/tenants",
       "group": "admin",
       "firebaseHtml": "admin/tenants/index.html",
@@ -121,6 +129,14 @@
       "group": "delivery",
       "firebaseHtml": "delivery/success/index.html",
       "laravelView": "migrated.delivery__success",
+      "status": "pending",
+      "target": "react"
+    },
+    {
+      "route": "/home",
+      "group": "home",
+      "firebaseHtml": "home/index.html",
+      "laravelView": null,
       "status": "pending",
       "target": "react"
     },
@@ -201,6 +217,14 @@
       "group": "pos",
       "firebaseHtml": "pos/catalog/index.html",
       "laravelView": "migrated.pos__catalog",
+      "status": "pending",
+      "target": "react"
+    },
+    {
+      "route": "/pos/categories",
+      "group": "pos",
+      "firebaseHtml": "pos/categories/index.html",
+      "laravelView": null,
       "status": "pending",
       "target": "react"
     },
@@ -389,6 +413,14 @@
       "target": "react"
     },
     {
+      "route": "/session",
+      "group": "session",
+      "firebaseHtml": "session/index.html",
+      "laravelView": null,
+      "status": "pending",
+      "target": "react"
+    },
+    {
       "route": "/super-admin/saas-setup",
       "group": "super-admin",
       "firebaseHtml": "super-admin/saas-setup/index.html",
@@ -417,6 +449,14 @@
       "group": "verify",
       "firebaseHtml": "verify/index.html",
       "laravelView": "migrated.verify",
+      "status": "pending",
+      "target": "react"
+    },
+    {
+      "route": "/verify-account",
+      "group": "verify-account",
+      "firebaseHtml": "verify-account/index.html",
+      "laravelView": null,
       "status": "pending",
       "target": "react"
     },

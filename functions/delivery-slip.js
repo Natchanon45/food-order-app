@@ -108,8 +108,25 @@ exports.verifyDeliveryPaymentSlip = onCall(
       return { id, qty, priceCents: amountCents(menu.price) };
     }));
     const foodCents = menuRows.reduce((sum, row) => sum + row.qty * row.priceCents, 0);
+    const settingsForDiscount = storeSnap.data() || {};
+    const freeShippingCfg = settingsForDiscount.deliveryPromotion?.freeShipping || {};
+    const freeShippingHit = freeShippingCfg.enabled === true && Number(freeShippingCfg.minimumSubtotal) > 0
+      && foodCents >= amountCents(freeShippingCfg.minimumSubtotal);
+    const discountCfg = settingsForDiscount.deliveryPromotion?.deliveryDiscount || {};
+    let discountCents = 0;
+    if (discountCfg.enabled === true && !freeShippingHit && Array.isArray(discountCfg.tiers)) {
+      let bestThreshold = 0;
+      for (const tier of discountCfg.tiers) {
+        const minCents = amountCents(tier?.minimumSubtotal);
+        const offCents = amountCents(tier?.amount);
+        if (minCents > 0 && offCents > 0 && offCents <= minCents && foodCents >= minCents && minCents > bestThreshold) {
+          bestThreshold = minCents;
+          discountCents = Math.min(offCents, foodCents);
+        }
+      }
+    }
     const actualTotalCents = amountCents(amount);
-    if (foodCents <= 0 || foodCents + feeCents !== actualTotalCents) {
+    if (foodCents <= 0 || foodCents + feeCents - discountCents !== actualTotalCents) {
       throw new HttpsError("failed-precondition", "DELIVERY_CHECKOUT_TOTAL_MISMATCH");
     }
     const itemsSignature = normalizedItems(menuRows);
@@ -360,6 +377,7 @@ exports.finalizeDeliveryPaymentSlip = onDocumentCreated(
       const [snapshot, proofSnap] = await Promise.all([tx.get(orderRef), tx.get(proofRef)]);
       if (!snapshot.exists || !proofSnap.exists) return;
       const current = snapshot.data() || {};
+      if (["cancelled", "canceled"].includes(String(current.status || "").toLowerCase())) return;
       const proof = proofSnap.data() || {};
       if (proofValidForOrder(current, proof)) {
         // Claim is only issued by the server-side Slip2Go check, never the customer.
@@ -423,6 +441,7 @@ exports.approveDeliveryPaymentReview = onCall(
       const proof = proofSnap.data() || {};
       const technicalProof = proof.manualReviewEvidence;
       if (auditSnap.exists || !proofSnap.exists
+        || ["cancelled", "canceled"].includes(String(order.status || "").toLowerCase())
         || order.orderType !== "delivery" || order.paymentMethod !== "promptpay"
         || order.paymentStatus !== "pending_verification"
         || order.paymentReviewRequired !== true

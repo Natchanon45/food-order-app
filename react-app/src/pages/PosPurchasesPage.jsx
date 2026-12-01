@@ -1,3 +1,5 @@
+import "@/ui/react-port-pos-purchases.css";
+import { DynamicField } from "@/components/DynamicField";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { canUseRetailPos, getRetailPosSession } from "@/auth/retailPosSession";
 import { useAuth } from "@/auth/AuthProvider";
@@ -928,38 +930,51 @@ export function PosPurchasesPage() {
 
         <form id="purchaseForm" onSubmit={submit}>
           <div className="purchase-meta-grid">
-            <label>{tr("form.supplier")}
-              <input id="supplierName" maxLength={120} required list="supplierList"
-                autoComplete="off" placeholder={tr("form.supplier_placeholder")}
-                disabled={!canCreate || busy}
-                value={supplierName} onChange={event => setSupplierName(event.target.value)} />
+            <div className="purchase-meta-field">
+              <DynamicField id="supplierName" label={tr("form.supplier")} value={supplierName}
+                className="pos-purchase-dynamic-field"
+                description={tr("form.supplier_placeholder")}>
+                <input id="supplierName" maxLength={120} required list="supplierList"
+                  autoComplete="off"
+                  disabled={!canCreate || busy}
+                  value={supplierName} onChange={event => setSupplierName(event.target.value)} />
+              </DynamicField>
               <datalist id="supplierList">
                 {suppliers.map(item =>
                   <option key={item.id || item.name} value={item.name}>
                     {[item.contact, item.phone].filter(Boolean).join(" • ")}
                   </option>)}
               </datalist>
-              <small id="supplierHint">{supplierHint}</small>
-            </label>
+              <small id="supplierHint" className="purchase-meta-info">{supplierHint}</small>
+            </div>
 
-            <label>{tr("form.invoice")}
-              <input id="purchaseInvoice" maxLength={80}
-                placeholder={tr("form.invoice_placeholder")}
-                disabled={!canCreate || busy}
-                value={invoiceNo} onChange={event => setInvoiceNo(event.target.value)} />
-            </label>
+            <div className="purchase-meta-field">
+              <DynamicField id="purchaseInvoice" label={tr("form.invoice")} value={invoiceNo}
+                className="pos-purchase-dynamic-field"
+                description={tr("form.invoice_placeholder")}>
+                <input id="purchaseInvoice" maxLength={80}
+                  disabled={!canCreate || busy}
+                  value={invoiceNo} onChange={event => setInvoiceNo(event.target.value)} />
+              </DynamicField>
+            </div>
 
-            <label>{tr("form.received_date")}
-              <input id="purchaseDate" type="date" required
-                disabled={!canCreate || busy}
-                value={purchaseDate} onChange={event => setPurchaseDate(event.target.value)} />
-            </label>
+            <div className="purchase-meta-field">
+              <DynamicField id="purchaseDate" label={tr("form.received_date")} value={purchaseDate}
+                className="pos-purchase-dynamic-field pos-purchase-date-field">
+                <input id="purchaseDate" type="date" required
+                  disabled={!canCreate || busy}
+                  value={purchaseDate} onChange={event => setPurchaseDate(event.target.value)} />
+              </DynamicField>
+            </div>
 
-            <label>{tr("form.note")}
-              <input id="purchaseNote" maxLength={200}
-                disabled={!canCreate || busy}
-                value={note} onChange={event => setNote(event.target.value)} />
-            </label>
+            <div className="purchase-meta-field">
+              <DynamicField id="purchaseNote" label={tr("form.note")} value={note}
+                className="pos-purchase-dynamic-field">
+                <input id="purchaseNote" maxLength={200}
+                  disabled={!canCreate || busy}
+                  value={note} onChange={event => setNote(event.target.value)} />
+              </DynamicField>
+            </div>
           </div>
 
           <div className="purchase-lines-heading">

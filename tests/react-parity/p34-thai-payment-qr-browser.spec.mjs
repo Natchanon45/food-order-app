@@ -6,7 +6,7 @@ import {tmpdir} from "node:os";
 import {execFileSync} from "node:child_process";
 import {createServer} from "vite";
 import react from "@vitejs/plugin-react";
-import {chromium} from "playwright";
+import {chromium,webkit} from "playwright";
 import {generatePromptPayPayload} from "../../react-app/src/utils/promptPay.js";
 const cases=[["0812345678",219],["1234567890123",268.15]];
 test("P3.4 Source Thai QR high DPI PNG exact native scan, safe observation hides real QR",{
@@ -24,7 +24,7 @@ test("P3.4 Source Thai QR high DPI PNG exact native scan, safe observation hides
    resolve:{alias:[{find:"@",replacement:resolve(root,"src")}]},
    publicDir:resolve("public"),server:{host:"127.0.0.1",port:0},clearScreen:false});
   await server.listen();
-  browser=await chromium.launch({channel:"chrome",headless:true});
+  browser=process.env.P34_QR_BROWSER==="webkit" ? await webkit.launch({headless:true}) : await chromium.launch({channel:"chrome",headless:true});
   const files=[],expected=[];
   for(const width of [320,390,768,1440]){
    const page=await browser.newPage({viewport:{width,height:1000},deviceScaleFactor:width<=390?2:1});

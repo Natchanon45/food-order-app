@@ -85,3 +85,17 @@ body.sales-report-workspace .report-breakdown-grid .breakdown-list {
   min-width: 0;
   max-width: 100%;
 }
+
+/* Source Nov26: expired payment is distinct from a cancelled bill. */
+body.sales-report-workspace .receipt-status-expired { color:#92400e; background:#fff4dc; border:1px solid #e7b866; border-radius:5px; padding:4px 8px; font-weight:700; white-space:nowrap; }
+
+/* Historical review is a distinct status, never an accounting amount. */
+body.sales-report-workspace .receipt-financial-review-label {
+  color: #92400e; font-size: .78rem; font-weight: 700; margin-top: 5px; white-space: normal;
+}
+body.sales-report-workspace .receipt-financial-review-note {
+  padding: 10px 12px; margin: 8px 0 12px; border: 1px solid #e7b866;
+  border-radius: 8px; background: #fff8e9; color: #78350f; line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+body.sales-report-workspace .receipt-financial-review-note strong { display: block; margin-bottom: 3px; }

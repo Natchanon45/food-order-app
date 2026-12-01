@@ -1,5 +1,6 @@
 import { useRef } from "react";
 import { useI18n } from "@/i18n/I18nProvider";
+import { SuperAdminNotificationBell } from "@/components/SuperAdminNotificationBell";
 
 const META = {
   th: { label: "ไทย", htmlLang: "th" },
@@ -21,6 +22,7 @@ export function LocaleSwitcher({ style }) {
   return (
     <form className="app-locale-switcher" data-locale-switcher style={style} onSubmit={event => event.preventDefault()}>
       <input type="hidden" name="locale" value={locale} data-locale-value readOnly />
+      <SuperAdminNotificationBell />
       <details className="app-locale-menu" data-locale-menu ref={detailsRef}>
         <summary
           className="app-locale-trigger"

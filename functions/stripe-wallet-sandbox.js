@@ -39,7 +39,7 @@ exports.getPlatformStripeWalletSandboxStatus = onCall({region,timeoutSeconds:25,
   let verified=false,promptPay=false,providerReadFailed=false;
   if(configured && request.data?.verify===true){
     try{
-      verified=accountVerified(await stripeRead(key,"/v1/account"),expected);
+      verified=accountVerified(await stripeRead(key,"/v1/account"),expected,key);
       if(verified) promptPay=promptPayEnabled(await stripeRead(key,"/v1/payment_method_configurations?limit=30"));
     }catch{providerReadFailed=true;}
   }

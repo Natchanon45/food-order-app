@@ -1,5 +1,8 @@
 # P1.3f — Staging Provider UAT Readiness and Real Signed Browser Emulator Test
 
+> **2026-11-26 decision update:** Owner authorizes shared-project cloud UAT on the existing PENGUIN project `chat-45754` because there are no live customers. The independent project quota is no longer a prerequisite. The historical independent-staging guard and results below remain unchanged; use the separate read-only `audit:p13-shared-project` workflow documented in WORKLOG and NEXT_CHAT_HANDOFF. Shared cloud resources are not an isolated Staging project, and signed/real-provider UAT is still pending.
+
+
 **Date:** 2026-11-23 (Asia/Bangkok).
 **Destination:** `Natchanon45/food-order-app`, `feature/react-firebase-port` (baseline `d8d7354d9ba3afb3a7c548f80a86ce559f3d03bc`).
 **Source (strictly read-only):** `cosmatch/lukkhaja`, `feature/lukkaja_bankalert_stripe@8b108f1278b7c59bd44c02133d659b8e6cd6fd3f`.

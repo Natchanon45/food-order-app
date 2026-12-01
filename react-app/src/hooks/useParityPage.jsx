@@ -16,7 +16,12 @@ function ensureStylesheet(name) {
     link.dataset.parityPageStyle = name;
     link.onload = () => resolve(link);
     link.onerror = () => reject(new Error(`PARITY_STYLE_LOAD_FAILED:${name}`));
-    document.head.appendChild(link);
+    const viteBundleStyle = document.head.querySelector('link[rel="stylesheet"][href*="/react/assets/"]');
+    if (viteBundleStyle) {
+      document.head.insertBefore(link, viteBundleStyle);
+    } else {
+      document.head.appendChild(link);
+    }
   });
 }
 

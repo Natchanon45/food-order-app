@@ -73,4 +73,94 @@ function verifyCapability(token,digest){
  const calculated=Buffer.from(createHash("sha256").update(token).digest("hex"),"hex"),expected=Buffer.from(digest,"hex");
  return timingSafeEqual(calculated,expected);
 }
-module.exports={QR_DURATION_MS,ID,SHA,PURPOSE,configuredTenant,satang,payee,receiverReady,verifyCatalog,verifyQuotation,qrSnapshot,verifyCapability};
+function storeQrRevision(storeSnapshot){
+ const data=storeSnapshot?.data?.()||{};
+ if(data.deliveryPromptPayEnabled===false)return "";
+ let id="";
+ try{id=payee(data);}catch{return "";}
+ return createHash("sha256").update(JSON.stringify([
+  "penguin-store-qr-v1",id,
+  String(data.promptPayName||data.promptPayAccountName||data.shopName||"").trim(),
+  data.deliveryPromptPayEnabled!==false,
+ ])).digest("hex");
+}
+function verifyPublicQrOrder(order,menuDocs,quote,store,now=Date.now()){
+ const items=Array.isArray(order?.items)?order.items:[];
+ if(items.length<1||items.length>60||!Array.isArray(menuDocs)||menuDocs.length!==items.length)error("QR_CART_INVALID");
+ const giftCfg=store?.deliveryPromotion?.freeGift||{};
+ const allowedGifts=new Set(Array.isArray(giftCfg.menuIds)?giftCfg.menuIds.map(String):[]);
+ let food=0,giftCount=0;
+ for(let i=0;i<items.length;i++){
+  const item=items[i],snap=menuDocs[i],menu=snap?.data?.()||{};
+  const identifier=String(item.menuId||"");
+  if(!ID.test(identifier)||!snap?.exists||menu.active===false||menu.hidden===true||!Number.isInteger(item.qty)||item.qty<1||item.qty>100)error("QR_CART_INVALID");
+  if(item.isGift===true){
+   if(item.qty!==1||Number(item.price||0)!==0||!giftCfg.enabled||!allowedGifts.has(identifier))error("QR_GIFT_INVALID");
+   giftCount+=1;
+   continue;
+  }
+  const unit=satang(Number(menu.price)),claimed=satang(Number(item.price));
+  if(claimed!==unit)error("QR_MENU_PRICE_CHANGED");
+  food+=unit*item.qty;
+ }
+ const maxGifts=Math.max(1,Number(giftCfg.maxSelectableItems||1)||1);
+ if(giftCount>maxGifts)error("QR_GIFT_INVALID");
+ if(!Number.isSafeInteger(food)||food<=0||satang(Number(order.subtotalAmount))!==food)error("QR_CART_TOTAL_MISMATCH");
+ const feeCents=Math.round(Number(order.deliveryFee||0)*100);
+ const baseFeeCents=Math.round(Number(order.deliveryBaseFee??order.deliveryFee??0)*100);
+ if(!Number.isSafeInteger(feeCents)||feeCents<0||!Number.isSafeInteger(baseFeeCents)||baseFeeCents<0)error("QR_FEE_INVALID");
+ if(order.deliveryProvider==="lalamove"){
+  const q=quote?.data?.()||{},id=String(order.lalamoveQuotationId||"");
+  if(!ID.test(id)||!quote?.exists||q.tenantId!==order.tenantId||q.quotationId!==id||q.paymentMethod!=="promptpay"||!Number.isFinite(q.latitude)||!Number.isFinite(q.longitude)||q.latitude!==order.deliveryLatitude||q.longitude!==order.deliveryLongitude)error("QR_QUOTE_UNCONFIRMED");
+  const quoteFee=satang(Number(q.fee)),expiry=Date.parse(q.expiresAt||"");
+  if(!Number.isFinite(expiry)||expiry<=now+10000||expiry>now+15*60*1000||baseFeeCents!==quoteFee)error("QR_QUOTE_UNCONFIRMED");
+ }
+ const freeShip=store?.deliveryPromotion?.freeShipping||{};
+ const freeShipMin=Math.max(0,Math.round(Number(freeShip.minimumSubtotal||0)*100));
+ const freeShipOk=freeShip.enabled===true&&freeShipMin>0&&food>=freeShipMin;
+ const expectedFee=freeShipOk?0:baseFeeCents;
+ if(feeCents!==expectedFee)error("QR_FEE_MISMATCH");
+ const discountCents=Math.max(0,Math.round(Number(order.deliveryPromotionDiscount??order.discountAmount??0)*100));
+ const discountCfg=store?.deliveryPromotion?.deliveryDiscount||{};
+ let maxDiscountCents=0;
+ if(discountCfg.enabled===true&&Array.isArray(discountCfg.tiers)&&!freeShipOk){
+  for(const tier of discountCfg.tiers){
+   const minC=Math.round(Number(tier?.minimumSubtotal||0)*100);
+   const discC=Math.round(Number(tier?.discountAmount||0)*100);
+   if(minC>0&&discC>0&&food>=minC&&discC>maxDiscountCents)maxDiscountCents=discC;
+  }
+ }
+ if(discountCents>maxDiscountCents||discountCents>food+feeCents)error("QR_DISCOUNT_INVALID");
+ const expectedTotal=food+feeCents-discountCents;
+ if(expectedTotal<=0||satang(Number(order.totalAmount))!==expectedTotal)error("QR_TOTAL_MISMATCH");
+ return {foodSatang:food,feeSatang:feeCents,discountSatang:discountCents,totalSatang:expectedTotal};
+}
+function publicQrSnapshot(order,storeSnapshot,link,tenantId,now=Date.now()){
+ if(!order||order.orderType!=="delivery"||order.paymentMethod!=="promptpay"||order.paymentQrMode!=="confirmed_order_5m")return {mode:"none",active:false,canUploadSlip:false};
+ const started=Date.parse(order.paymentQrStartedAtUTC||""),expires=Date.parse(order.paymentQrExpiresAtUTC||"");
+ const orderCreated=order.createdAt?.toMillis?.()||Date.parse(order.createdAtUTC||"");
+ if(!Number.isFinite(started)||!Number.isFinite(expires)||expires-started!==QR_DURATION_MS||
+    started>now+60000||!Number.isFinite(orderCreated)||started<orderCreated-120000||started>orderCreated+60000||
+    !SHA.test(order.paymentQrReceiverRevision||"")||order.tenantId!==tenantId)return {mode:"invalid",active:false,canUploadSlip:false};
+ if(order.companionKitchenRelease?.status==="admitted_unverified")
+  return {mode:"confirmed_order_5m",active:false,canUploadSlip:false,reason:"kitchen_admitted"};
+ if(order.paymentStatus!=="pending_verification"||order.status!=="pending")return {mode:"resolved",active:false,canUploadSlip:false};
+ const expired=now>=expires,hasSlip=typeof order.paymentSlipPath==="string"&&!!order.paymentSlipPath;
+ const storeData=storeSnapshot?.data?.()||{};
+ const storeRev=storeQrRevision(storeSnapshot);
+ const legacyRev=receiverRevision(storeSnapshot);
+ const payeeUnchanged=Boolean(storeRev&&storeRev===order.paymentQrReceiverRevision)||
+  Boolean(legacyRev&&legacyRev===order.paymentQrReceiverRevision);
+ let displayId="";
+ if(payeeUnchanged){try{displayId=payee(storeData);}catch{displayId="";}}
+ const active=!expired&&!hasSlip&&payeeUnchanged&&!!displayId;
+ return {
+  mode:"confirmed_order_5m",active,
+  canUploadSlip:!hasSlip&&(expired||!payeeUnchanged||!displayId),
+  expiresAtUTC:new Date(expires).toISOString(),serverNowMs:now,
+  recipientId:active?displayId:"",
+  recipientName:active?String(storeData.promptPayName||storeData.promptPayAccountName||storeData.shopName||"").trim().slice(0,100):"",
+  reason:!payeeUnchanged?"receiver_changed":expired?"expired":hasSlip?"slip_submitted":"awaiting",
+ };
+}
+module.exports={QR_DURATION_MS,ID,SHA,PURPOSE,configuredTenant,satang,payee,receiverReady,verifyCatalog,verifyQuotation,qrSnapshot,verifyCapability,storeQrRevision,verifyPublicQrOrder,publicQrSnapshot};
