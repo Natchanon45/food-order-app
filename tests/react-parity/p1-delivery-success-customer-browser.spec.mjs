@@ -167,10 +167,35 @@ test("Delivery Success uses newest Source top-action/green-card layout, Firebase
       return a.top<b.top&&b.top<c.top;
     }));
 
+    // A server-persisted slip ends QR collection but does not verify payment.
+    await page.evaluate(()=>window.__emit({
+      paymentStatus:"pending_verification",paymentQrMode:"confirmed_order_5m",
+      paymentSlipPath:"synthetic-slip",status:"pending"}));
+    const timeline=page.locator("#deliveryTrackingCard");
+    await timeline.waitFor();
+    await toolbar.waitFor();
+    await page.locator("#customerReceipt").waitFor();
+    assert.equal(await page.locator("#customerOriginalSlipUpload").count(),0);
+    assert.equal(await page.locator("[data-firebase-confirmed-qr]").count(),0);
+    assert.equal(await green.count(),0);
+    assert.match(await page.locator("#deliveryTrackingBadge").innerText(),/ร้านได้รับคำสั่งซื้อแล้ว/);
+    assert.match(await page.locator("#customerReceipt").innerText(),/รอตรวจสอบการชำระเงิน/);
+    assert.equal(await timeline.locator(".delivery-tracking-step").count(),6);
+    assert.equal(await timeline.locator(".delivery-tracking-step.is-current").getAttribute("data-tracking-step"),"0");
+    assert.ok(await page.evaluate(()=>{
+      const a=document.querySelector(".receipt-toolbar").getBoundingClientRect();
+      const b=document.querySelector("#deliveryTrackingCard").getBoundingClientRect();
+      const c=document.querySelector("#customerReceipt").getBoundingClientRect();
+      return a.top<b.top&&b.top<c.top;
+    }));
+    // Actual kitchen progress still comes only from the server.
+    await page.evaluate(()=>window.__emit({status:"cooking"}));
+    await timeline.locator('.delivery-tracking-step.is-current[data-tracking-step="2"]').waitFor();
+
     // Fixture snapshot only: a cancelled order is not a payment or refund receipt.
     await page.evaluate(()=>window.__emit({
       paymentStatus:"pending_verification",paymentQrMode:"confirmed_order_5m",
-      status:"cancelled",financialReviewRequired:true,cancellationSource:"cashier",
+      status:"cancelled",paymentSlipPath:null,financialReviewRequired:true,cancellationSource:"cashier",
       slipCheckStatus:"cashier_rejected"}));
     const cancelled=page.locator("[data-cashier-rejected-payment]");
     await cancelled.getByRole("heading",{name:"คำสั่งซื้อถูกยกเลิก"}).waitFor();

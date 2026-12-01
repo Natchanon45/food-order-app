@@ -19,7 +19,7 @@ export function deliverySuccessCustomerState(order, { sandboxBadge = false } = {
     order?.companionKitchenRelease?.status === "admitted_unverified";
   const paymentPending = paymentStatus === "pending_verification";
   const confirmedQrPending = order?.paymentQrMode === "confirmed_order_5m" &&
-    paymentPending && !admittedUnverified;
+    paymentPending && !admittedUnverified && (!order?.paymentSlipPath || cancelled);
   const failedStripe = stripe && FAILED_PAYMENT.has(paymentStatus);
   const pendingStripe = stripe && !verifiedPaid && !failedStripe;
   // A persisted order can be accepted without money (COD or supervised

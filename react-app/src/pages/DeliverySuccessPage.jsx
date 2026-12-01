@@ -226,9 +226,8 @@ export function DeliverySuccessPage() {
   const scanQRExpiresMs = valueMs(order?.paymentQrExpiresAtUTC);
   const scanQRWindowActive = scanQRPending && (!scanQRExpiresMs || scanQRExpiresMs > qrClockMs);
   // Display-only transition; the QR callable still authorizes every slip.
-  const qrReviewVisible = order?.paymentQrMode === "confirmed_order_5m" &&
-    order?.paymentStatus === "pending_verification" && order?.status !== "cancelled" &&
-    (Boolean(order.paymentSlipPath) || (qrReviewState?.orderId === orderId && qrReviewState?.visible === true));
+  const qrReviewVisible = scanQRPending &&
+    qrReviewState?.orderId === orderId && qrReviewState?.visible === true;
   const mayShowReceipt = Boolean(order && (qrReviewVisible || !successView.hideReceipt));
   const showToolbar = Boolean(order && (qrReviewVisible || !successView.hideToolbar));
 
@@ -244,7 +243,7 @@ export function DeliverySuccessPage() {
   ];
   const trackingHidden = Boolean(
     successView.stripePending || successView.stripeFailed ||
-    (order?.paymentQrMode === "confirmed_order_5m" && order?.paymentStatus === "pending_verification" && order?.companionKitchenRelease?.status !== "admitted_unverified"),
+    scanQRPending,
   );
   const trackingLabelText = trackingSteps.map(key => t("delivery.success.tracking.steps." + key)).join("|");
   useLayoutEffect(() => {
@@ -403,7 +402,7 @@ export function DeliverySuccessPage() {
         </Link>
       </nav>}
 
-      {order?.paymentQrMode === "confirmed_order_5m" && order?.status !== "cancelled" &&
+      {scanQRPending &&
         <CompanionConfirmedQr key={String(tenant?.id||"")+":"+orderId} tenant={tenant} order={order}
           orderId={orderId} onReviewStateChange={setQrReviewState} onToast={showStorefrontToast} />}
 
@@ -563,7 +562,7 @@ export function DeliverySuccessPage() {
 
         <hr className="receipt-rule" />
 
-        <div className="receipt-row"><span>{t("delivery.success.receipt.fields.order_number")}</span><strong id="receiptNumber">{successView.billNo || String(order.id || orderId).slice(0, 12).toUpperCase()}</strong></div>
+        <div className="receipt-row"><span>{t("cashier_documents.receipt.bill_number")}</span><strong id="receiptNumber">{displayedBillNumber}</strong></div>
         <div className="receipt-row"><span>{t("delivery.success.receipt.fields.date")}</span><span id="receiptDate">{formatDeliveryTime(order.createdAt || order.createdAtText)}</span></div>
         <div className="receipt-row"><span>{t("delivery.success.receipt.fields.payment")}</span><strong id="receiptPayment">{paymentText}</strong></div>
 

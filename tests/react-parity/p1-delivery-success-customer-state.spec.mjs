@@ -79,3 +79,12 @@ test("input from public order is safely reduced to sanitized bill label",()=>{
  assert.equal(r.billNo.includes("script>"),false);
  assert.equal(r.verifiedPaid,false);
 });
+
+test("a persisted QR slip reveals receipt and toolbar while payment remains pending",()=>{
+ const r=view({...base,paymentQrMode:"confirmed_order_5m",paymentSlipPath:"synthetic-slip"});
+ assert.equal(r.hideReceipt,false);
+ assert.equal(r.hideToolbar,false);
+ assert.equal(r.orderReceived,false);
+ assert.equal(r.verifiedPaid,false);
+ assert.equal(r.paymentNeedsReview,true);
+});
