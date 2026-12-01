@@ -41,7 +41,7 @@ test("Stripe checkout is sandbox-only and no unverified paid status is implement
 test("Admin stores preference explicitly as not activated; restaurant display reuses Delivery artwork only",()=>{
  const admin=readFileSync("react-app/src/pages/AdminPage.jsx","utf8"),display=readFileSync("react-app/src/components/PosCustomerDisplayPayment.jsx","utf8");
  assert.match(admin,/quickOrderElectronicPaymentMethod:quickOrderPaymentPreference\(s\)/);
- assert.match(admin,/PromptPay รูปแบบใหม่ยังไม่เปิดใช้งาน/);
+ assert.match(admin,/PromptPay สำหรับร้านทดสอบต้องยืนยันบัญชี PG Connect/);
  assert.match(display,/displayId\?\.startsWith\("quick-order-"\)/);
  assert.match(display,/<ThaiPaymentQR key=\{payload\}/);
 });

@@ -174,6 +174,38 @@ async function closeUnpaid(db,d,proof){
   return true;
  });
 }
+// Expiry is not evidence that no transfer occurred. Only a cashier's
+// explicit bank-account check can close an unmatched expired draft.
+async function closePromptPayUnpaid(db,ctx,displayId,orderId,{now=Date.now()}={}){
+ const r=refs(db,ctx.tenantId,displayId,orderId);
+ return db.runTransaction(async tx=>{
+  const [reg,draft,order]=await tx.getAll(r.register,r.draft,r.order),d=draft.data();
+  if(!d||d.tenantId!==ctx.tenantId||d.displayId!==displayId||d.orderId!==orderId||
+   reg.data()?.orderId!==orderId||order.exists||d.method!=="promptpay"||
+   d.state!=="awaiting"||d.noticeId||d.reconciliationRequired||now<d.expiresAtMs+60000)
+   fail("POS_PAYMENT_RECONCILIATION_REQUIRED");
+  let table=null;
+  if(d.tableId)table=await tx.get(r.tenant.collection("tables").doc(d.tableId));
+  if(table&&(!table.exists||table.data().quickOrderPaymentId!==orderId||table.data().walkInOrderId!==orderId))fail("POS_PAYMENT_TABLE_REVIEW");
+  if(table)tx.update(table.ref,tableRelease());
+  tx.update(r.draft,{state:"expired",terminalVerified:true,closedAt:FieldValue.serverTimestamp(),closedBy:ctx.uid,unpaidBankAccountAttested:true});
+  return true;
+ });
+}
+// A printer request is claimed once across cashiers/tabs, not proof that
+// physical printing succeeded. A manual reprint remains available.
+async function claimAutoPrint(db,ctx,displayId,orderId){
+ const r=refs(db,ctx.tenantId,displayId,orderId);
+ return db.runTransaction(async tx=>{
+  const [reg,draft,order]=await tx.getAll(r.register,r.draft,r.order),d=draft.data();
+  if(!d||d.tenantId!==ctx.tenantId||d.displayId!==displayId||d.orderId!==orderId||
+   reg.data()?.orderId!==orderId||d.method!=="promptpay"||d.state!=="paid"||
+   d.terminalVerified!==true||order.data()?.paymentStatus!=="paid")fail("POS_PAYMENT_RECONCILIATION_REQUIRED");
+  if(d.autoPrintClaimedAt)return false;
+  tx.update(r.draft,{autoPrintClaimedAt:FieldValue.serverTimestamp(),autoPrintClaimedBy:ctx.uid});
+  return true;
+ });
+}
 async function acknowledge(db,ctx,displayId,orderId){
  const r=refs(db,ctx.tenantId,displayId,orderId);
  return db.runTransaction(async tx=>{
@@ -184,4 +216,4 @@ async function acknowledge(db,ctx,displayId,orderId){
   return true;
  });
 }
-module.exports={eligible,context,refs,reserve,current,finishPaid,closeUnpaid,acknowledge,tableFree,requestedSignature,queueDate};
+module.exports={eligible,context,refs,reserve,current,finishPaid,closeUnpaid,closePromptPayUnpaid,claimAutoPrint,acknowledge,tableFree,requestedSignature,queueDate};

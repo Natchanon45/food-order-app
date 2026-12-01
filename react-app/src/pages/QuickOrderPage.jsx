@@ -369,8 +369,22 @@ export function QuickOrderPage() {
   const electronicMode=newStripe?"stripe_connect":newPromptPay?"promptpay":"";
   const [electronicBusy,setElectronicBusy]=useState(false);
   const electronicPending=useRef(null);
-  const electronicError=electronic.active&&(!electronic.ready||Boolean(electronic.error))&&
-    (storeSettings.quickOrderElectronicPaymentMethod==="stripe_connect"||electronic.preference==="stripe_connect");
+  const configuredElectronic=storeSettings.quickOrderElectronicPaymentMethod||electronic.preference;
+  const electronicError=electronic.active&&["stripe_connect","promptpay"].includes(configuredElectronic)&&
+    (!electronic.ready||Boolean(electronic.error)||!electronic.methods.includes(configuredElectronic));
+  const autoPrintAttempt=useRef("");
+  const [autoPrintUrl,setAutoPrintUrl]=useState("");
+  useEffect(()=>{
+    if(lockedPayment?.method!=="promptpay"||lockedPayment.state!=="paid"||!lockedPayment.terminalVerified||
+       lockedPayment.autoPrintClaimed||electronicBusy||autoPrintAttempt.current===lockedPayment.orderId)return;
+    const id=lockedPayment.orderId;
+    autoPrintAttempt.current=id;
+    electronic.run("claimAutoPrint",{orderId:id}).then(result=>{
+      if(result.printClaimed===true)setAutoPrintUrl(cashierRoute(`/receipt/?order=${encodeURIComponent(id)}&autoprint=1`));
+    }).catch(()=>showToast("ไม่สามารถเริ่มพิมพ์อัตโนมัติได้ กรุณากดพิมพ์ใบเสร็จ","error"));
+  },[lockedPayment?.orderId,lockedPayment?.state,lockedPayment?.terminalVerified,lockedPayment?.autoPrintClaimed,electronicBusy,electronic.run]);
+  useEffect(()=>{if(!lockedPayment)setAutoPrintUrl("");},[lockedPayment?.orderId]);
+
   useEffect(()=>{
     if(paymentMethod==="stripe_connect"&&!newStripe&&!lockedPayment)setPaymentMethod("cash");
     if(newStripe&&paymentMethod==="promptpay"&&!lockedPayment)setPaymentMethod("stripe_connect");
@@ -1087,6 +1101,7 @@ export function QuickOrderPage() {
         </div>
       </main>
 
+      {autoPrintUrl&&<iframe title="พิมพ์ใบเสร็จอัตโนมัติ" src={autoPrintUrl} style={{position:"fixed",left:"-10000px",top:0,width:800,height:900,border:0,pointerEvents:"none"}} aria-hidden="true"/>}
       <QuickOrderPaymentDialog payment={lockedPayment} error={electronic.error} money={money}
         busy={electronicBusy} onAction={electronicAction} onPrint={printElectronicReceipt}/>
 

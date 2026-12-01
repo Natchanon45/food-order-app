@@ -27,7 +27,7 @@ export function QuickOrderPaymentPanel({payment,error="",money,customer=false}){
   {payment.terminalVerified&&state==="paid"?<div className="quick-electronic-confirmed"><i className="bi bi-check-circle-fill" aria-hidden="true"/><strong>ชำระเงินสำเร็จ</strong></div>:
    payment.terminalVerified? <div className="quick-electronic-review">รายการชำระถูกปิดแล้ว</div>:
    error?<div className="quick-electronic-review" role="status">ไม่สามารถตรวจสอบสถานะล่าสุดได้ กรุณาอย่าชำระเงินซ้ำ</div>:
-   state==="observed"?<ThaiPaymentProgress amount={amount}/>:
+   state==="observed"?<ThaiPaymentProgress amount={amount} reviewMessage="ตรวจพบแจ้งเงินเข้า กรุณารอแคชเชียร์ยืนยันรับเงินจริง"/>:
    payable&&qr?<div className="quick-electronic-stripe">
     <div className="quick-electronic-stripe-head">stripe <span>Sandbox</span></div>
     <img src={qr} alt="QR สำหรับเปิด Stripe Checkout (Sandbox)" width="480" height="480"/>

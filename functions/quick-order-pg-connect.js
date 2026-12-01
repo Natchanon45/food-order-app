@@ -3,13 +3,13 @@ const P=require("./quick-order-payment-policy");
 const bank=require("./payment-companion-policy");
 const receiver=require("./platform-connect-receiver-policy");
 const {FieldValue}=require("firebase-admin/firestore");
-const enabled=env=>env.PENGUIN_QUICK_ORDER_PAYMENT_ENABLED==="1";
+const enabled=env=>env.PENGUIN_QUICK_ORDER_PAYMENT_ENABLED==="1"&&env.PENGUIN_QUICK_ORDER_PROMPTPAY_ENABLED==="1";
 function windowOf(d){
  return Number.isSafeInteger(d?.reservedAtMs)&&d.expiresAtMs-d.reservedAtMs===300000?
  {created:d.reservedAtMs,start:d.reservedAtMs,end:d.expiresAtMs}:null;
 }
 function candidates(drafts,notice,tenantId,now,timeMatch){
- return drafts.filter(({order:d})=>d.tenantId===tenantId&&d.method==="promptpay"&&d.state!=="cancelled"&&d.amountSatang===notice.amountSatang&&timeMatch(notice,windowOf(d),now));
+ return drafts.filter(({order:d})=>d.tenantId===tenantId&&d.method==="promptpay"&&d.amountSatang===notice.amountSatang&&timeMatch(notice,windowOf(d),now));
 }
 function pick({drafts,orders,notices,notice,store,link,tenantId,now,timeMatch,deliveryWindow}){
  const contenders=candidates(drafts,notice,tenantId,now,timeMatch);

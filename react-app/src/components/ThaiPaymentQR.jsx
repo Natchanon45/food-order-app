@@ -94,7 +94,7 @@ async function buildCard(svg,title,amount,recipient){
 
 // A bank observation is not a payment confirmation. Do not render the actual
 // QR under a translucent overlay: even a blurred QR can sometimes be decoded.
-export function ThaiPaymentProgress({settled=false,amount}){
+export function ThaiPaymentProgress({settled=false,amount,reviewMessage}){
   const [waiting,setWaiting]=useState(true);
   useEffect(()=>{if(settled)return;const timer=setTimeout(()=>setWaiting(false),30000);return()=>clearTimeout(timer);},[settled]);
   return <section className="lk-thai-payment-qr lk-thai-payment-guard" data-thai-payment-progress role="status" aria-live="polite">
@@ -103,7 +103,7 @@ export function ThaiPaymentProgress({settled=false,amount}){
       {waiting||settled?<span className="lk-thai-payment-spinner" aria-hidden="true"/>:<i className="bi bi-hourglass-split" aria-hidden="true"/>}
       <strong>{settled?"กำลังอัปเดตผลการชำระเงิน":waiting?"กำลังตรวจสอบการชำระเงิน":"อยู่ระหว่างการตรวจสอบข้อมูล"}</strong>
       {amount&&<span>{amount}</span>}
-      <small>{waiting||settled?"กรุณารอสักครู่ ไม่ต้องชำระเงินซ้ำ":"หากยังไม่ได้รับผล สามารถแนบหลักฐานเพื่อตรวจสอบได้ กรุณาอย่าชำระซ้ำ"}</small>
+      <small>{waiting||settled?"กรุณารอสักครู่ ไม่ต้องชำระเงินซ้ำ":(reviewMessage||"หากยังไม่ได้รับผล สามารถแนบหลักฐานเพื่อตรวจสอบได้ กรุณาอย่าชำระซ้ำ")}</small>
     </div>
   </section>;
 }

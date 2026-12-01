@@ -48,7 +48,7 @@ function memoryDb(seed){
   async get(){return snap(this)}
  }
  class Col{constructor(path){this.path=path}doc(id){return new Ref(this.path+"/"+id)}}
- const snap=ref=>({ref,id:ref.id,exists:rows.has(ref.path),data:()=>rows.get(ref.path)});
+ const snap=ref=>({ref,id:ref.id,updateTime:{seconds:10,nanoseconds:1},exists:rows.has(ref.path),data:()=>rows.get(ref.path)});
  const db={collection:n=>new Col(n),rows,runTransaction:async fn=>{
   const writes=[];const tx={get:async r=>{assert.equal(writes.length,0,"all reads precede writes");return snap(r)},getAll:async(...r)=>{assert.equal(writes.length,0);return r.map(snap)},
     create:(r,v)=>{assert.ok(!rows.has(r.path));writes.push([r,v,false])},set:(r,v,o)=>writes.push([r,v,o?.merge]),update:(r,v)=>writes.push([r,v,true])};
@@ -132,4 +132,50 @@ test("register acknowledgement only clears a verified terminal attempt; history 
  await S.closeUnpaid(db,db.rows.get(draft),{method:d.method,state:"expired",accountId:d.accountId,paymentId:d.paymentId,sessionId:base.sessionId,verified:true});
  await S.acknowledge(db,ctx,displayId,orderId);
  assert.equal(db.rows.get(reg).orderId,"");assert.equal(db.rows.has(draft),true);
+});
+
+function promptSeed(){
+ const db=seeded(),data={...store,quickOrderElectronicPaymentMethod:"promptpay"};
+ db.rows.set(root+"/settings/store",data);
+ const pair="platformPrivateSettings/connectPairingUatV1/tenantPairings/"+tenantId;
+ const r=R.receiver({data:()=>data,updateTime:{seconds:10,nanoseconds:1}},"tenant");
+ db.rows.set(pair,{receiverBinding:{confirmed:true,revision:r.revision,confirmedMs:now-60000}});
+ return {db,pair,ctx:{tenantId,uid},request:{...body,paymentMethod:"promptpay"}};
+}
+test("PromptPay observation is not settlement; verified cashier action creates one bill and one print claim",async()=>{
+ const {db,pair,ctx,request}=promptSeed();
+ const d=await S.reserve(db,ctx,request,{now});
+ assert.equal(d.state,"awaiting");assert.equal(d.expiresAtMs-now,300000);assert.equal(db.rows.has(order),false);
+ const noticeId="notice-fixture-123",eventId="a".repeat(64),p={method:"promptpay",amountSatang:20000,reference:noticeId,uid,verified:true};
+ await assert.rejects(()=>S.finishPaid(db,d,p),/PROOF_INVALID/);
+ await assert.rejects(()=>S.claimAutoPrint(db,ctx,displayId,orderId),/RECONCILIATION/);
+ const observed={...d,state:"observed",noticeId,noticeEventId:eventId};
+ db.rows.set(draft,observed);
+ db.rows.set(pair+"/notices/"+noticeId,{tenantId,id:noticeId,eventId,amountSatang:20000});
+ db.rows.set(pair+"/deliveryNoticeClaims/"+eventId,{tenantId,orderId,noticeId,kind:"quick_order"});
+ await assert.rejects(()=>S.closePromptPayUnpaid(db,ctx,displayId,orderId,{now:now+400000}),/RECONCILIATION/);
+ assert.equal(db.rows.has(order),false);
+ const paid=await S.finishPaid(db,observed,p,{now});
+ assert.equal(paid.paymentStatus,"paid");assert.equal(paid.cashierManualBankReceiptAttested,true);
+ assert.equal(await S.claimAutoPrint(db,ctx,displayId,orderId),true);
+ assert.equal(await S.claimAutoPrint(db,ctx,displayId,orderId),false);
+ assert.equal((await S.finishPaid(db,observed,p)).id,orderId);
+ const E=require("../../functions/tenant-telegram-events")._privateForTests;
+ const events=E.orderEvents(tenantId,orderId,null,paid);
+ assert.equal(events.length,1);assert.equal(events[0].kind,"pos_paid");assert.equal(events[0].purposes.length,3);
+ for(const purpose of events[0].purposes){
+  const msg=E.textFor(events[0],purpose);assert.match(msg,/ออร์เดอร์หน้าร้าน/);assert.match(msg,/200.00 บาท/);assert.doesNotMatch(msg,/Delivery|Lalamove/);
+ }
+ assert.equal(E.orderEvents(tenantId,orderId,paid,paid).length,0);
+ assert.equal(E.orderEvents(tenantId,orderId,null,{...paid,cashierManualBankReceiptAttested:false}).length,0);
+ assert.ok(require("../../functions/lk-shop-notifications")._privateForTests.kindLabels.pos_paid);
+});
+test("Unmatched expired PromptPay cannot auto close before grace or create a paid bill",async()=>{
+ const {db,ctx,request}=promptSeed();
+ const d=await S.reserve(db,ctx,request,{now});
+ await assert.rejects(()=>S.closePromptPayUnpaid(db,ctx,displayId,orderId,{now:now+300001}),/RECONCILIATION/);
+ await S.closePromptPayUnpaid(db,ctx,displayId,orderId,{now:now+360001});
+ assert.equal(db.rows.get(draft).state,"expired");assert.equal(db.rows.get(draft).unpaidBankAccountAttested,true);assert.equal(db.rows.has(order),false);
+ await S.acknowledge(db,ctx,displayId,orderId);
+ assert.equal(db.rows.get(reg).orderId,"");
 });

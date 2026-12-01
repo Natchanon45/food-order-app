@@ -11,7 +11,7 @@ test("Stripe counter display renders the short local QR and clears it on payment
  const entry=join(dir,"entry.jsx");
  await writeFile(entry,`import React,{useState} from "react";import {createRoot} from "react-dom/client";import {QuickOrderPaymentPanel} from "@/components/QuickOrderPaymentPanel";import {QuickOrderPaymentDialog} from "@/components/QuickOrderPaymentDialog";
  const base={orderId:"test-order",billNo:"B261202-00001",method:"stripe_connect",environment:"test",state:"checkout_open",payable:true,amount:315,expiresAtMs:Date.now()+60000,checkoutUrl:"https://asia-southeast1-chat-45754.cloudfunctions.net/openQuickOrderPayment?k="+"a".repeat(48)};
- function Fixture(){const [p,setP]=useState(base),[e,setE]=useState("");if(location.hash==="#modal")return <QuickOrderPaymentDialog payment={p} error={e} money={v=>v.toFixed(2)} onAction={action=>{document.body.dataset.action=action;}}/>;return <><button onClick={()=>{setP(base);setE("");}}>reset</button><button onClick={()=>setP({...base,state:"paid",terminalVerified:true,payable:false})}>paid</button><button onClick={()=>setE("unavailable")}>error</button><button onClick={()=>setP({...base,expiresAtMs:Date.now()-1})}>expired</button><button onClick={()=>setP({...base,checkoutUrl:"https://example.test/"})}>invalid</button><QuickOrderPaymentPanel payment={p} error={e} money={v=>v.toFixed(2)} customer/></>};createRoot(document.getElementById("root")).render(<Fixture/>);`);
+ function Fixture(){const [p,setP]=useState(base),[e,setE]=useState("");if(location.hash==="#modal")return <QuickOrderPaymentDialog payment={p} error={e} money={v=>v.toFixed(2)} onAction={action=>{document.body.dataset.action=action;}}/>;return <><button onClick={()=>{setP(base);setE("");}}>reset</button><button onClick={()=>setP({...base,state:"paid",terminalVerified:true,payable:false})}>paid</button><button onClick={()=>setP({...base,method:"promptpay",state:"awaiting",recipientId:"0810000000",recipientName:"Fixture",expiresAtMs:Date.now()+60000})}>promptpay</button><button onClick={()=>setP(p=>({...p,state:"observed",payable:false,noticeObserved:true}))}>observed</button><button onClick={()=>setE("unavailable")}>error</button><button onClick={()=>setP({...base,expiresAtMs:Date.now()-1})}>expired</button><button onClick={()=>setP({...base,checkoutUrl:"https://example.test/"})}>invalid</button><QuickOrderPaymentPanel payment={p} error={e} money={v=>v.toFixed(2)} customer/></>};createRoot(document.getElementById("root")).render(<Fixture/>);`);
  const output=await build({configFile:false,plugins:[react()],resolve:{alias:{"@":resolve("react-app/src")}},logLevel:"error",define:{"process.env.NODE_ENV":JSON.stringify("production")},build:{write:false,minify:false,lib:{entry,formats:["iife"],name:"POSFixture"}}});
  const bundle=(Array.isArray(output)?output[0]:output).output.find(x=>x.type==="chunk").code;
  browser=await chromium.launch({channel:"chrome",headless:true});
@@ -25,6 +25,18 @@ test("Stripe counter display renders the short local QR and clears it on payment
   await page.getByRole("button",{name:state,exact:true}).click();await qr.waitFor({state:"hidden"});
   await page.getByRole("button",{name:"reset",exact:true}).click();await qr.waitFor({state:"visible"});
  }
+ // PromptPay switches to the non-scannable shared progress view as soon
+ // as the authoritative notice is observed, and never displays Paid early.
+ await page.getByRole("button",{name:"promptpay",exact:true}).click();
+ await page.locator("[data-thai-payment-qr]").waitFor({state:"visible"});
+ await page.getByRole("button",{name:"observed",exact:true}).click();
+ await page.locator("[data-thai-payment-progress]").waitFor({state:"visible"});
+ assert.equal(await page.locator("[data-thai-payment-qr]").count(),0);
+ assert.equal(await page.getByText("ชำระเงินสำเร็จ",{exact:true}).count(),0);
+ await page.getByRole("button",{name:"paid",exact:true}).click();
+ await page.getByText("ชำระเงินสำเร็จ",{exact:true}).waitFor({state:"visible"});
+ await page.getByRole("button",{name:"reset",exact:true}).click();
+ await qr.waitFor({state:"visible"});
  // Reproduce the display shell with production styles loaded in order.
  await page.evaluate(()=>{
   document.body.className="pos-customer-display-page";

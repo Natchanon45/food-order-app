@@ -14,6 +14,7 @@ const MAX_AMOUNT_SATANG=100000000;
 const ALLOWED=new Set(channels.PURPOSES);
 const SITE="https://penguin-food.web.app";
 const kinds={
+ pos_paid:"ออร์เดอร์หน้าร้าน · ชำระเงินสำเร็จ",
  raw_bank_notice:"ข้อความเงินเข้าตามต้นฉบับ",
  bank_intake:"ออร์เดอร์ Delivery ใหม่",
  ocr_matched:"Google Vision OCR จับคู่หลักฐานอัตโนมัติ",
@@ -69,7 +70,19 @@ function orderEvent(tenantId,orderId,before,after,onlyKind=null){
  const bill=typeof after.billNo==="string"&&/^B[0-9]{6}-(?:[0-9]{5,10}|L[0-9A-F]{12})$/.test(after.billNo)?after.billNo:orderId;
  return {kind,tenantId,orderId,amountSatang,bill,purposes,reconciled,approved,method:after.paymentMethod,deliveryProvider:after.deliveryProvider,itemCount:Array.isArray(after.items)?after.items.length:0,review:after.bankManualReview||{},...(ocr?{ocr:after.companionAutoOCRReview}:{}),...(uat?{release:after.companionKitchenRelease}:{} )};
 }
+function posPaidEvent(tenantId,orderId,before,after){
+ if(!ID.test(tenantId||"")||!ID.test(orderId||"")||after?.tenantId!==tenantId||
+  after.orderType!=="walkin"||after.orderSource!=="cashier_walkin"||after.paymentMethod!=="promptpay"||
+  after.paymentStatus!=="paid"||before?.paymentStatus==="paid"||after.status==="cancelled"||
+  after.cashierManualBankReceiptAttested!==true||after.bankManualReview?.status!=="reconciled"||
+  after.bankManualReview?.source!=="cashier_confirmed_bank_receipt")return null;
+ const amountSatang=satang(after.totalAmount);if(!amountSatang)return null;
+ return {kind:"pos_paid",tenantId,orderId,amountSatang,bill:typeof after.billNo==="string"&&/^B[0-9]{6}-[0-9]{5,10}$/.test(after.billNo)?after.billNo:orderId,
+  purposes:channels.PURPOSES,method:"promptpay",itemCount:Array.isArray(after.items)?after.items.length:0};
+}
 function orderEvents(tenantId,orderId,before,after){
+ const pos=posPaidEvent(tenantId,orderId,before,after);
+ if(pos)return [pos];
  return ["paid","cashier_rejected","uat_kitchen","original_slip","pending_slip","bank_intake","cod_created","ocr_matched","cod_delivered"].map(k=>orderEvent(tenantId,orderId,before,after,k)).filter(Boolean);
 }
 function financeEvent(tenantId,receiptId,kind,before,after){
@@ -125,6 +138,7 @@ async function withStoreName(db,entry,tenant){
 }
 function sourceOrderBody(e,purpose){
  const amount=(e.amountSatang/100).toFixed(2),store=e.storeName||e.tenantId,bill=e.bill;
+ if(e.kind==="pos_paid")return ["ออร์เดอร์หน้าร้าน · ชำระเงินสำเร็จ","เลขที่บิล: "+bill,"จำนวนอาหาร: "+e.itemCount+" รายการ","ยอดชำระ: "+amount+" บาท","วิธีชำระ: PromptPay / โอนเงิน","แคชเชียร์ยืนยันรับเงินจริงแล้ว"].join("\n");
  if(e.kind==="raw_bank_notice")return e.body;
  if(e.kind==="bank_intake")return ["🛵 ออร์เดอร์ Delivery ใหม่ • ตรวจสอบพร้อมเพย์/โอนเงิน","เลขที่บิล: "+bill,"จำนวนอาหาร: "+e.itemCount+" รายการ","ยอดรวม: "+amount+" บาท","หาก Android Alert จับคู่ไม่ได้ ลูกค้าต้องแนบสลิป และแคชเชียร์ต้องตรวจรับเงินจริงก่อนอนุมัติ"].join("\n");
  if(e.kind==="original_slip"||e.kind==="pending_slip")return ["⚠️ พร้อมเพย์/โอนเงินรอแคชเชียร์ตรวจสอบ","ร้าน: "+store,"เลขที่บิล: "+bill,"ยอดคำสั่งซื้อ: "+amount+" บาท","แนบสลิปแล้ว รอแคชเชียร์ตรวจสอบ","แคชเชียร์ต้องตรวจเงินจริงและอนุมัติ/ไม่อนุมัติ • ห้ามส่งเข้าครัวก่อนอนุมัติ"].join("\n");

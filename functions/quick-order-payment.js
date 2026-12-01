@@ -15,13 +15,17 @@ async function presentation(db,d,ctx){
  const store=(await r.store.get()).data();
  let receiverRevision="";
  if(d.method==="promptpay"){
-  try{receiverRevision=P.promptPayReceiver(store).revision;}catch{}
+  try{
+   const [storeSnap,pair]=await Promise.all([r.store.get(),db.collection("platformPrivateSettings").doc("connectPairingUatV1").collection("tenantPairings").doc(d.tenantId).get()]);
+   const R=require("./platform-connect-receiver-policy");
+   if(R.view(R.receiver(storeSnap,"tenant"),pair.data()?.receiverBinding).confirmed)receiverRevision=P.promptPayReceiver(storeSnap.data()).revision;
+  }catch{}
  }
  const view=P.paymentPresentation(d,{tenantId:ctx.tenantId,displayId:d.displayId,receiverRevision,stripeReady:d.environment==="test"});
  return {...view,items:d.priced.items.map(i=>({id:i.menuId,name:i.name,qty:i.qty,total:i.price*i.qty})),
   ...(view.payable&&d.method==="promptpay"?{recipientId:d.recipientId,recipientName:d.recipientName}:{}),
   ...(view.payable&&d.method==="stripe_connect"&&/^[a-f0-9]{48}$/.test(d.linkToken||"")?{checkoutUrl:"https://asia-southeast1-chat-45754.cloudfunctions.net/openQuickOrderPayment?k="+d.linkToken}:{}),
-  environment:d.environment||null,noticeObserved:d.state==="observed",terminalVerified:d.terminalVerified===true};
+  environment:d.environment||null,canCloseUnpaid:d.method==="promptpay"&&d.state==="awaiting"&&!d.noticeId&&!d.reconciliationRequired&&Date.now()>=d.expiresAtMs+60000,autoPrintClaimed:Boolean(d.autoPrintClaimedAt),noticeObserved:d.state==="observed",terminalVerified:d.terminalVerified===true};
 }
 async function handle(request,{db=getFirestore(),key,hook,env=process.env}={}){
  const data=request.data||{},uid=request.auth?.uid,tenantId=data.tenantId;
@@ -59,6 +63,12 @@ async function handle(request,{db=getFirestore(),key,hook,env=process.env}={}){
    await Stripe.cancel(db,d,key);
   }else if(data.action==="verifyStripe"&&d.method==="stripe_connect"){
    await Stripe.reconcile(db,d,key);
+  }else if(data.action==="claimAutoPrint"){
+   const printClaimed=await S.claimAutoPrint(db,ctx,data.displayId,d.orderId);
+   return {enabled:true,methods,preference,printClaimed,payment:await presentation(db,await S.current(db,ctx,data.displayId),ctx)};
+  }else if(data.action==="closePromptPayUnpaid"&&d.method==="promptpay"){
+   if(data.confirmation!=="checked_actual_store_bank_account_no_receipt")throw Error("POS_PAYMENT_ATTESTATION_REQUIRED");
+   await S.closePromptPayUnpaid(db,ctx,data.displayId,d.orderId);
   }else if(data.action==="confirmBankReceipt"&&d.method==="promptpay"){
    if(data.confirmation!=="checked_actual_store_bank_account"||d.state!=="observed"||data.amountSatang!==d.amountSatang)
     throw Error("POS_PAYMENT_ATTESTATION_REQUIRED");

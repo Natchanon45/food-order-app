@@ -35,6 +35,7 @@ async function createNotice(db,deviceRef,eventId,purpose,expectedScope,tenantId,
  });
 }
 const kindLabels={
+ pos_paid:"ออร์เดอร์หน้าร้าน · ชำระเงินสำเร็จ",
  raw_bank_notice:"ข้อความเงินเข้าตามต้นฉบับ",
  bank_intake:"ออร์เดอร์ Delivery ใหม่",
  cashier_rejected:"แคชเชียร์ไม่อนุมัติ",
@@ -97,7 +98,7 @@ async function sendPush(db,deviceId,eventId,{pilot=active(),push=pushActive(),
  // dispatch atomically before sending. Ambiguous FCM responses are never
  // retried automatically: the original inbox item remains available.
  const platformFinance=dev.scope==="platform"&&dev.purpose==="superadmin_slip_manual";
- const merchantObservation=dev.scope==="tenant"&&["raw_bank_notice","uat_kitchen"].includes(notice.eventKind);
+ const merchantObservation=dev.scope==="tenant"&&["raw_bank_notice","uat_kitchen","pos_paid"].includes(notice.eventKind);
  let target=dev;
  if(platformFinance){
   const claim=await db.runTransaction(async tx=>{
