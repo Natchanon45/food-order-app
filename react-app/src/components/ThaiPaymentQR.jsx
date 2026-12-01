@@ -114,7 +114,7 @@ export function rememberThaiPaymentObservation(scope,reference,observed){
 export function ThaiPaymentQR(props){
   return props.processing?<ThaiPaymentProgress amount={props.amount}/>:<ThaiPaymentArtwork {...props}/>;
 }
-function ThaiPaymentArtwork({payload,amount,recipient,imageId,amountId,recipientId,renderAfter,
+function ThaiPaymentArtwork({payload,amount,recipient,imageId,amountId,recipientId,renderAfter,onArtworkStateChange,
   title="ชำระผ่าน PromptPay / โอนเงิน",alt="QR พร้อมเพย์สำหรับชำระเงิน"}){
   const name=recipient||"กรุณาตรวจสอบชื่อผู้รับในแอปธนาคาร";
   const key=JSON.stringify([payload,title,amount,name]);
@@ -124,18 +124,28 @@ function ThaiPaymentArtwork({payload,amount,recipient,imageId,amountId,recipient
     let active=true;
     // Keep existing Firebase/guest QR core. No new dependency, provider
     // payload construction or external QR service.
-    const svg=qrSvg(payload,{size:900,margin:4});
-    buildCard(svg,title,amount,name).then(src=>{if(active)setResult({key,src});})
-      .catch(()=>{if(active)setResult({key,error:true});});
-    return ()=>{active=false;};
+    // A stalled asset must not keep the customer's initial page loader
+    // spinning forever. Use the existing artwork error state on failure.
+    let settled=false;
+    const finish=value=>{if(active&&!settled){settled=true;clearTimeout(timer);setResult({key,...value});}};
+    const timer=onArtworkStateChange?setTimeout(()=>finish({error:true}),20000):null;
+    Promise.resolve().then(()=>qrSvg(payload,{size:900,margin:4}))
+      .then(svg=>buildCard(svg,title,amount,name))
+      .then(src=>finish({src})).catch(()=>finish({error:true}));
+    return ()=>{active=false;clearTimeout(timer);};
   },[key,payload,title,amount,name]);
-  if(!payload)return null;
   const current=result?.key===key?result:null;
+  useEffect(()=>{
+    if(current?.error)onArtworkStateChange?.({payload,recipient:recipient||"",error:true});
+  },[current,payload,recipient,onArtworkStateChange]);
+  if(!payload)return null;
   return <><section className="lk-thai-payment-qr" data-thai-payment-qr aria-label={title}>
     <span className="lk-thai-payment-accessible" id={amountId}>{amount}</span>
     <span className="lk-thai-payment-accessible" id={recipientId}>{name}</span>
     {current?.src?<img id={imageId} className="lk-thai-payment-card-image" data-thai-payment-card-image
       src={current.src} width={W*SCALE} height={H*SCALE}
+      onLoad={()=>onArtworkStateChange?.({payload,recipient:recipient||"",ready:true})}
+      onError={()=>setResult({key,error:true})}
       alt={alt+" · "+title+" · "+amount+" · "+name}/>:<p role="status">{current?.error?"ไม่สามารถสร้างภาพ QR ได้ กรุณาลองเปิดรายการใหม่":"กำลังสร้างภาพ QR สำหรับชำระเงิน…"}</p>}
   </section>
   {renderAfter?.(current?.src||"")}

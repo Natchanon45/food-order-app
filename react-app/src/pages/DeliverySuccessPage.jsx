@@ -132,6 +132,7 @@ export function DeliverySuccessPage() {
   const [loading, setLoading] = useState(true);
   const [qrClockMs, setQrClockMs] = useState(() => Date.now());
   const [qrReviewState, setQrReviewState] = useState(null);
+  const [qrInitialReady, setQrInitialReady] = useState(null);
   const [downloading, setDownloading] = useState(false);
   const timelineRef = useRef(null);
   const [trackingLabelLayout, setTrackingLabelLayout] = useState({ angle: 90, dotTop: 165, height: 193 });
@@ -145,6 +146,7 @@ export function DeliverySuccessPage() {
 
     (async () => {
       setLoading(true);
+      setQrInitialReady(null);
       setErrorText("");
       try {
         if (!slug) throw new Error(t("delivery.checkout.errors.tenant_not_ready"));
@@ -335,9 +337,17 @@ export function DeliverySuccessPage() {
     }
   };
 
-  if (!stylesReady || loading) return <PageReadyOverlay />;
+  // Keep the original central loader mounted until the first authoritative QR
+  // result AND its payment artwork are ready. Mount the child behind it so
+  // its existing server polling and image preparation can run normally.
+  const pageDataReady = stylesReady && !loading;
+  const qrViewKey = String(tenant?.id || "") + ":" + orderId;
+  const awaitingInitialQr = scanQRPending && qrInitialReady !== qrViewKey;
+  const pageWaiting = !pageDataReady || awaitingInitialQr;
 
   return <>
+    {pageWaiting && <PageReadyOverlay />}
+    {pageDataReady && <div style={{display: pageWaiting ? "none" : "contents"}}>
     <PublicStorefrontHeader
       title={qrReviewVisible ? "แนบหลักฐานการชำระเงิน" : scanQRWindowActive ? "สแกนจ่ายเพื่อยืนยันคำสั่งซื้อ" : scanQRPending ? "แนบหลักฐานการชำระเงิน" : t("delivery.success.header.title")}
       action={!showToolbar ? <Link className="btn btn-sm" id="orderAgainLink" to={orderAgainHref}><i className="bi bi-plus-circle app-icon" aria-hidden="true"></i><span>{t("delivery.success.header.order_again")}</span></Link> : null}
@@ -403,7 +413,7 @@ export function DeliverySuccessPage() {
 
       {scanQRPending &&
         <CompanionConfirmedQr key={String(tenant?.id||"")+":"+orderId} tenant={tenant} order={order}
-          orderId={orderId} t={t} onReviewStateChange={setQrReviewState} onToast={showStorefrontToast} />}
+          orderId={orderId} t={t} onReviewStateChange={setQrReviewState} onInitialReady={setQrInitialReady} onToast={showStorefrontToast} />}
 
       {successView.orderReceived && <section className="card customer-order-received"
         id="customerQROrderReceived" role="status" data-paid={successView.verifiedPaid}>
@@ -637,5 +647,6 @@ export function DeliverySuccessPage() {
     </main>
 
     <PublicStorefrontFooter />
+    </div>}
   </>;
 }

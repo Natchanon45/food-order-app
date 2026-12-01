@@ -32,9 +32,10 @@ test("Delivery Success uses newest Source top-action/green-card layout, Firebase
     </header>;
    export const PublicStorefrontFooter=()=> <footer>Footer</footer>;
    export const showStorefrontToast=()=>{};
-   export const CompanionConfirmedQr=({order,orderId,onReviewStateChange})=>{
+   export const CompanionConfirmedQr=({tenant,order,orderId,onReviewStateChange,onInitialReady})=>{
     const expired=order.paymentQrExpiresAtUTC==="fixture-expired";
     useEffect(()=>{onReviewStateChange?.({orderId,visible:expired});},[expired,orderId,onReviewStateChange]);
+    useEffect(()=>{onInitialReady?.(tenant.id+":"+orderId);},[tenant.id,orderId,onInitialReady]);
     return expired?<section id="customerOriginalSlipUpload">แนบสลิปการชำระเงิน</section>:<section data-firebase-confirmed-qr>QR PromptPay จาก Firebase · สถานะจากเซิร์ฟเวอร์</section>;
    };
    export const DeliveryPaymentCorrection=()=> <section data-firebase-original-slip-correction>

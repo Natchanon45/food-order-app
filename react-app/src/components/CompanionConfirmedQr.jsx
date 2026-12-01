@@ -13,7 +13,8 @@ const qrStatus=httpsCallable(functions,"getPublicCompanionQrState");
 const submitLateSlip=httpsCallable(functions,"submitPublicCompanionLateSlip",{timeout:70000});
 const capKey=(tenantId,orderId)=>"penguin:companion-qr-cap:"+tenantId+":"+orderId;
 const validCap=token=>/^[a-f0-9]{64}$/.test(token||"");
-export function CompanionConfirmedQr({tenant,order,orderId,t,onReviewStateChange,onToast=()=>{}}){
+export function CompanionConfirmedQr({tenant,order,orderId,t,onReviewStateChange,onInitialReady,onToast=()=>{}}){
+ const [qrArtworkState,setQrArtworkState]=useState(null);
  const [server,setServer]=useState(null),[issue,setIssue]=useState(false),[now,setNow]=useState(Date.now());
  const [file,setFile]=useState(null),[busy,setBusy]=useState(false),[feedback,setFeedback]=useState("");
  const stagedPath=useRef(""),lock=useRef(false),aliveRef=useRef(true);
@@ -77,6 +78,19 @@ export function CompanionConfirmedQr({tenant,order,orderId,t,onReviewStateChange
  useEffect(()=>{
   onReviewStateChange?.({orderId,visible:showReview});
  },[orderId,showReview,onReviewStateChange]);
+ // A real QR is ready only after the composed PNG has loaded. A confirmed
+ // fallback/resolved/error state also ends the initial wait, without inventing
+ // a QR or resetting the server expiry. Later polling does not reopen it.
+ const artworkReady=qrArtworkState?.payload===qrPayload&&
+   qrArtworkState?.recipient===(server?.recipientName||"")&&
+   (qrArtworkState?.ready===true||qrArtworkState?.error===true);
+ useEffect(()=>{
+  if(!tenantId||!orderId)return;
+  if(issue||showReview||(server&&(!server.active||observedUnverified||
+     (displayQr&&(!qrImage||artworkReady))))){
+   onInitialReady?.(tenantId+":"+orderId);
+  }
+ },[tenantId,orderId,server,issue,showReview,displayQr,qrImage,artworkReady,observedUnverified,onInitialReady]);
  const chooseFile=async selected=>{
   if(!selected||lock.current||attempted||submitted||!availableFallback||!validCap(capability))return;
   if(!/\.(?:jpe?g|png|webp)$/i.test(selected.name||"")||!["image/jpeg","image/png","image/webp"].includes(selected.type)||selected.size<=0||selected.size>8*1024*1024){
@@ -146,7 +160,7 @@ export function CompanionConfirmedQr({tenant,order,orderId,t,onReviewStateChange
    {displayQr&&qrImage&&<ThaiPaymentQR payload={qrPayload} imageId="confirmedOrderPromptPayQR"
       amount={Number(order.totalAmount).toLocaleString("th-TH",
         {minimumFractionDigits:2,maximumFractionDigits:2})+" บาท"}
-      recipient={server.recipientName} alt="QR PromptPay ของร้านสำหรับคำสั่งซื้อนี้"
+      recipient={server.recipientName} onArtworkStateChange={setQrArtworkState} alt="QR PromptPay ของร้านสำหรับคำสั่งซื้อนี้"
       renderAfter={cardImage=><>
         <div className="confirmed-qr-expiry">
           <span><i className="bi bi-clock" aria-hidden="true"/> เวลาที่เหลือ</span>
@@ -163,6 +177,7 @@ export function CompanionConfirmedQr({tenant,order,orderId,t,onReviewStateChange
     แต่ยังไม่ใช่ธนาคารยืนยันชำระ และยังไม่เรียกผู้จัดส่ง</small>}
    {server?.mode==="resolved"&&<small className="confirmed-qr-status" role="status">สถานะการชำระเงินของรายการนี้เปลี่ยนแล้ว กรุณาตรวจสอบข้อมูลด้านล่าง</small>}
    {!displayQr&&server?.mode==="confirmed_order_5m"&&!availableFallback&&!observedUnverified&&<small className="confirmed-qr-status" role="status">อยู่ระหว่างตรวจหลักฐานการชำระเงิน กรุณาตรวจสอบกับร้านค้า</small>}
+   {displayQr&&!qrImage&&<small className="companion-qr-error" role="alert">ข้อมูล QR ไม่ครบถ้วน กรุณาติดต่อร้านค้า</small>}
    {server?.mode==="invalid"&&<small className="companion-qr-error">ข้อมูล QR ไม่ครบถ้วน กรุณาติดต่อร้านค้า</small>}
   </div>
  </section>}
