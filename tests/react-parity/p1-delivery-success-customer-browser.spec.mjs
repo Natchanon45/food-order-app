@@ -32,6 +32,7 @@ test("Delivery Success uses newest Source top-action/green-card layout, Firebase
     </header>;
    export const PublicStorefrontFooter=()=> <footer>Footer</footer>;
    export const showStorefrontToast=()=>{};
+   export const startInitialCompanionQrRead=()=>null;
    export const CompanionConfirmedQr=({tenant,order,orderId,onReviewStateChange,onInitialReady})=>{
     const expired=order.paymentQrExpiresAtUTC==="fixture-expired";
     useEffect(()=>{onReviewStateChange?.({orderId,visible:expired});},[expired,orderId,onReviewStateChange]);
@@ -56,7 +57,7 @@ test("Delivery Success uses newest Source top-action/green-card layout, Firebase
     export const getPublicOrder=async()=>current;
     export const watchPublicOrder=(_tenant,_id,cb)=>{listener=cb;return()=>{listener=null};};
    `);
-  await writeFile(resolve(dir,"qr.js"),`export const qrDataUrl=()=> "data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%3E%3C/svg%3E";`);
+  await writeFile(resolve(dir,"qr.js"),`export const qrSvg=()=>"<svg/>";export const qrDataUrl=()=> "data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%3E%3C/svg%3E";`);
   await writeFile(resolve(dir,"customer-actions.css"),
    await readFile("public/react/parity/css/delivery-success-customer-actions.css","utf8"));
   await writeFile(resolve(dir,"fixture.jsx"),`import React from "react";

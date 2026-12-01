@@ -24,6 +24,10 @@ function artwork(){
   }
   return artworkPromise;
 }
+// Preload only static source artwork, never a payment payload.
+export function preloadThaiPaymentArtwork(){
+  return Promise.resolve().then(artwork).catch(()=>null);
+}
 function rounded(ctx,x,y,w,h,r,fill,stroke){
   ctx.beginPath();ctx.roundRect(x,y,w,h,r);ctx.fillStyle=fill;ctx.fill();
   if(stroke){ctx.strokeStyle=stroke;ctx.lineWidth=1;ctx.stroke();}

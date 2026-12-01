@@ -15,7 +15,7 @@ test("Delivery success keeps the single central loader until authoritative QR an
    '<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head><body><div id="root"></div><script type="module" src="./fixture.jsx"></script></body></html>');
   await writeFile(resolve(dir,"router.jsx"),`import React from "react";
    export const Link=({to,children,...props})=><a href={to} {...props}>{children}</a>;
-   export const useParams=()=>({slug:"demo-kitchen"});export const useLocation=()=>({search:location.search,state:null});`);
+   export const useParams=()=>({slug:"demo-kitchen"});export const useLocation=()=>({search:location.search,state:window.__handoffState||null});`);
   await writeFile(resolve(dir,"hook.js"),`import{useEffect}from"react";
    export const useParityPage=({bodyClass})=>{useEffect(()=>{document.body.className=bodyClass},[bodyClass]);return true;};`);
   await writeFile(resolve(dir,"components.jsx"),`import React,{useEffect} from"react";
@@ -39,7 +39,7 @@ test("Delivery success keeps the single central loader until authoritative QR an
     let listener;let current={...base,paymentStatus:"pending_verification",status:"pending",paymentQrMode:"confirmed_order_5m",paymentQrExpiresAtUTC:new Date(Date.now()+290000).toISOString()};
     window.__emit=(updates)=>{current={...base,...updates};listener?.(current);};
     window.__initialOrder=base;
-    export const resolvePublicTenant=async slug=>({id:"tenant-demo",slug});
+    export const resolvePublicTenant=async slug=>{window.__tenantReads=(window.__tenantReads||0)+1;return {id:"tenant-demo",slug};};
     export const getPublicStoreSettings=async()=>({shopName:"PENGUIN",shopAddress:"Bangkok, Thailand"});
     export const getPublicOrder=async()=>{window.__orderStarted=true;await new Promise(resolve=>window.__resolveOrder=resolve);return current;};
     export const watchPublicOrder=(_tenant,_id,cb)=>{listener=cb;return()=>{listener=null};};
@@ -49,7 +49,7 @@ test("Delivery success keeps the single central loader until authoritative QR an
   await writeFile(resolve(dir,"calls.js"),`
    export const httpsCallable=(_,name)=>async()=>{
     if(name!=="getPublicCompanionQrState")throw Error("UNEXPECTED_WRITE");
-    window.__qrStarted=true;
+    window.__qrStarted=true;window.__qrReads=(window.__qrReads||0)+1;
     if(!window.__qrReleased){await new Promise(resolve=>window.__resolveQr=()=>{window.__qrReleased=true;resolve()});}
     if(window.__qrMode==="error")throw Error("NETWORK_FAILED");
     const expired=window.__qrMode==="expired";
@@ -66,6 +66,11 @@ test("Delivery success keeps the single central loader until authoritative QR an
     import "./customer-actions.css";
     import{createRoot}from"react-dom/client";
     import{DeliverySuccessPage}from"@/pages/DeliverySuccessPage";
+    import{rememberDeliveryCheckout}from"@/utils/deliveryCheckoutHandoff.mjs";
+    if(new URLSearchParams(location.search).has("handoff")){
+     rememberDeliveryCheckout({tenant:{id:"tenant-demo",slug:"demo-kitchen"},settings:{shopName:"PENGUIN"},orderId:"order-customer-987654"});
+     window.__handoffState={checkoutTenantId:"tenant-demo",checkoutQrMode:"confirmed_order_5m"};
+    }
     import{I18nProvider}from"@/i18n/I18nProvider";
     createRoot(document.getElementById("root")).render(<I18nProvider><DeliverySuccessPage/></I18nProvider>);`);
   const aliases=[
@@ -87,7 +92,7 @@ test("Delivery success keeps the single central loader until authoritative QR an
   const url="http://127.0.0.1:"+vite.httpServer.address().port+"/"+
    basename(dir)+"/index.html?order=order-customer-987654";
   for(const width of [320,390,440,1440]){
-   for(const mode of ["active","expired","error","artwork-error","resolved-during-load","observed","atomic-admission"]){
+   for(const mode of ["active","expired","error","artwork-error","resolved-during-load","observed","atomic-admission","handoff"]){
     const page=await browser.newPage({viewport:{width,height:956}});
     const errors=[];page.on("pageerror",e=>errors.push(e.message));
     let releaseArt,artRequested=false;
@@ -102,12 +107,17 @@ test("Delivery success keeps the single central loader until authoritative QR an
       }
       return r.continue();
      });
-     await page.goto(url,{waitUntil:"domcontentloaded"});
+     await page.goto(url+(mode==="handoff"?"&handoff=1":""),{waitUntil:"domcontentloaded"});
      const loading=page.locator("#pageReadyOverlay");
      const header=page.locator(".app-header");
      const image=page.locator("#confirmedOrderPromptPayQR");
      await page.waitForFunction(()=>window.__orderStarted===true,{},{timeout:10000}).catch(e=>{throw Error(e.message+" / "+errors.join("; "));});
      await loading.waitFor();
+     if(mode==="handoff"){
+      await page.waitForFunction(()=>window.__qrStarted===true);
+      assert.equal(await page.evaluate(()=>window.__tenantReads||0),0);
+      assert.equal(await page.evaluate(()=>window.__qrReads),1);
+     }
      await page.evaluate(m=>{window.__qrMode=m==="observed"||m==="atomic-admission"?"active":m;window.__initialLoader=document.getElementById("pageReadyOverlay");window.__resolveOrder();},mode);
      await page.waitForFunction(()=>window.__qrStarted===true);
      assert.equal(await loading.isVisible(),true);
@@ -120,7 +130,7 @@ test("Delivery success keeps the single central loader until authoritative QR an
       assert.equal(await image.count(),0);
      }else{
       await page.evaluate(()=>window.__resolveQr());
-      if(["active","artwork-error","observed","atomic-admission"].includes(mode)){
+      if(["active","artwork-error","observed","atomic-admission","handoff"].includes(mode)){
        await page.waitForFunction(()=>document.querySelector("[data-thai-payment-qr]")!==null);
        assert.equal(await loading.isVisible(),true);
        assert.equal(await header.isVisible(),false);
@@ -137,6 +147,7 @@ test("Delivery success keeps the single central loader until authoritative QR an
        }else{
        await image.waitFor();
        await loading.waitFor({state:"detached"});
+       if(mode==="handoff")assert.equal(await page.evaluate(()=>window.__qrReads),1);
        assert.equal(await page.getByRole("link",{name:"บันทึกภาพ QR"}).isVisible(),true);
        assert.match(await page.getByRole("timer").innerText(),/^0[0-4]:[0-5]\d$/);
        assert.equal(await page.evaluate(()=>{const i=document.getElementById("confirmedOrderPromptPayQR");return i.complete&&i.naturalWidth>0}),true);

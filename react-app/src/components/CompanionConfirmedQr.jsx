@@ -9,11 +9,16 @@ import {slipUploadPercent,slipUploadAnimatedPercent,slipUploadDisplayHoldMs} fro
 import "@/ui/companion-qr.css";
 import { classifyLateSlipFailure } from "@/utils/lateSlipFailure.mjs";
 import parityTranslations from "@/i18n/parity-translations.json";
-const qrStatus=httpsCallable(functions,"getPublicCompanionQrState");
+const qrStatus=httpsCallable(functions,"getPublicCompanionQrState",{timeout:18000});
+export function startInitialCompanionQrRead(tenantId,orderId){
+ // A single authoritative request may overlap the receipt's Firestore
+ // reads. No cached payment permission: expire the result before use.
+ return {tenantId,orderId,promise:qrStatus({tenantId,orderId}).then(response=>({response,receivedAt:Date.now()})).catch(()=>null)};
+}
 const submitLateSlip=httpsCallable(functions,"submitPublicCompanionLateSlip",{timeout:70000});
 const capKey=(tenantId,orderId)=>"penguin:companion-qr-cap:"+tenantId+":"+orderId;
 const validCap=token=>/^[a-f0-9]{64}$/.test(token||"");
-export function CompanionConfirmedQr({tenant,order,orderId,t,onReviewStateChange,onInitialReady,onNoticeStateChange,onToast=()=>{}}){
+export function CompanionConfirmedQr({tenant,order,orderId,t,initialQrRead,onReviewStateChange,onInitialReady,onNoticeStateChange,onToast=()=>{}}){
  const [qrArtworkState,setQrArtworkState]=useState(null);
  const [noticeObserved,setNoticeObserved]=useState(false);
  const [server,setServer]=useState(null),[issue,setIssue]=useState(false),[now,setNow]=useState(Date.now());
@@ -39,9 +44,17 @@ export function CompanionConfirmedQr({tenant,order,orderId,t,onReviewStateChange
   try{observed=sessionStorage.getItem(noticeKey)==="1";}catch{}
   setNoticeObserved(observed);
   try{const cap=sessionStorage.getItem(capKey(tenantId,orderId))||"";setCapability(validCap(cap)?cap:"");}catch{setCapability("");}
+  let first=initialQrRead?.tenantId===tenantId&&initialQrRead?.orderId===orderId?initialQrRead.promise:null;
   const refresh=async()=>{
    try{
-    const response=await qrStatus({tenantId,orderId});
+    const hadFirst=Boolean(first);
+    const prefetched=first?await first:null;
+    first=null;
+    if(hadFirst&&!prefetched)throw Error("QR_INITIAL_READ_FAILED");
+    if(!alive)return;
+    const fresh=prefetched&&Date.now()-prefetched.receivedAt<=3000;
+    const response=fresh?prefetched.response:await qrStatus({tenantId,orderId});
+    const receivedAt=fresh?prefetched.receivedAt:Date.now();
     const row=response?.data;
     if(!alive)return;
     if(!["confirmed_order_5m","invalid","resolved","none"].includes(row?.mode)||
@@ -49,7 +62,7 @@ export function CompanionConfirmedQr({tenant,order,orderId,t,onReviewStateChange
     observed=row.reason==="kitchen_admitted"||(row.active===true&&(observed||row.customerQRNoticeObserved===true));
     try{if(observed)sessionStorage.setItem(noticeKey,"1");else sessionStorage.removeItem(noticeKey);}catch{}
     setNoticeObserved(observed);
-    failures=0;setServer({...row,_clientReceivedAt:Date.now()});setIssue(false);
+    failures=0;setServer({...row,_clientReceivedAt:receivedAt});setIssue(false);
    }catch{failures++;if(alive){setServer(null);setIssue(true);}}
    finally{if(alive)timer=window.setTimeout(refresh,failures?Math.min(30000,3000*2**Math.min(failures,4)):(document.visibilityState==="visible"?3000:6000));}
   };

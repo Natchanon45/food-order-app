@@ -1,4 +1,6 @@
-import { CompanionConfirmedQr } from "@/components/CompanionConfirmedQr";
+import { CompanionConfirmedQr, startInitialCompanionQrRead } from "@/components/CompanionConfirmedQr";
+import { readDeliveryCheckout } from "@/utils/deliveryCheckoutHandoff.mjs";
+import { preloadThaiPaymentArtwork } from "@/components/ThaiPaymentQR";
 import { DeliveryPaymentCorrection } from "@/components/DeliveryPaymentCorrection";
 import { ReceiptOriginalItemRow, RevisedOrderNet, OrderCancellationWatermark } from "@/components/OrderRevisionDisplay";
 import { deliveryReceiptTotals } from "@/utils/deliveryReceiptTotal.mjs";
@@ -110,6 +112,7 @@ export function DeliverySuccessPage() {
   const { slug = "" } = useParams();
   const {search, state: navigationState}=useLocation();
   const checkoutTenantId=navigationState?.checkoutTenantId;
+  const checkoutQrMode=navigationState?.checkoutQrMode;
   const { t, formatNumber } = useI18n();
   const stylesReady = useParityPage({
     title: t("delivery.success.meta_title"),
@@ -135,6 +138,7 @@ export function DeliverySuccessPage() {
   const [qrClockMs, setQrClockMs] = useState(() => Date.now());
   const [qrReviewState, setQrReviewState] = useState(null);
   const [qrInitialReady, setQrInitialReady] = useState(null);
+  const initialQrReadRef=useRef(null);
   const [qrNoticeState, setQrNoticeState] = useState(null);
   const [qrTransitionDone, setQrTransitionDone] = useState("");
   const qrPresentedRef = useRef("");
@@ -162,20 +166,33 @@ export function DeliverySuccessPage() {
         if (!slug) throw new Error(t("delivery.checkout.errors.tenant_not_ready"));
         if (!orderId) throw new Error(t("delivery.success.errors.missing_order_number"));
 
-        const hinted = typeof checkoutTenantId==="string"&&/^[A-Za-z0-9_-]{4,128}$/.test(checkoutTenantId)
-          ? Promise.all([getPublicStoreSettings({id:checkoutTenantId}),getPublicOrder({id:checkoutTenantId},orderId)]).catch(()=>null)
-          : null;
-        const nextTenant = await resolvePublicTenant(slug);
-        const prefetched=nextTenant.id===checkoutTenantId&&hinted?await hinted:null;
-        const [nextSettings, initial] = prefetched?.[1]?prefetched:await Promise.all([
-          getPublicStoreSettings(nextTenant),
+        const handoff=readDeliveryCheckout({slug,tenantId:checkoutTenantId,orderId});
+        const nextTenant=handoff?.tenant||await resolvePublicTenant(slug);
+        // The callable already validated this tenant at order creation. Reuse
+        // only its in-memory display context, never payment authorization.
+        if(handoff&&checkoutQrMode==="confirmed_order_5m"){
+          if(initialQrReadRef.current?.tenantId!==nextTenant.id||initialQrReadRef.current?.orderId!==orderId)
+            initialQrReadRef.current=startInitialCompanionQrRead(nextTenant.id,orderId);
+          void preloadThaiPaymentArtwork();
+        }
+        const settingsRead=getPublicStoreSettings(nextTenant);
+        if(handoff)void settingsRead.catch(()=>{});
+        const [nextSettings, initial] = await Promise.all([
+          handoff?Promise.resolve(handoff.settings||{}):settingsRead,
           getPublicOrder(nextTenant, orderId),
         ]);
         if (!initial) throw new Error(t("delivery.success.errors.order_not_found"));
+        if(initial?.paymentQrMode==="confirmed_order_5m"&&initial.paymentStatus==="pending_verification"&&
+           initial.status==="pending"&&!initial.paymentSlipPath&&!initial.companionKitchenRelease){
+          if(initialQrReadRef.current?.tenantId!==nextTenant.id||initialQrReadRef.current?.orderId!==orderId)
+            initialQrReadRef.current=startInitialCompanionQrRead(nextTenant.id,orderId);
+          void preloadThaiPaymentArtwork();
+        }
         if (!alive) return;
 
         setTenant(nextTenant);
         setSettings(nextSettings || {});
+        if(handoff)void settingsRead.then(latest=>{if(alive)setSettings(latest||{});}).catch(()=>{});
         setOrder(initial);
         stop = watchPublicOrder(nextTenant, orderId, next => {
           if (alive && next) setOrder(next);
@@ -196,7 +213,7 @@ export function DeliverySuccessPage() {
       alive = false;
       stop?.();
     };
-  }, [slug, orderId, t, checkoutTenantId]);
+  }, [slug, orderId, t, checkoutTenantId, checkoutQrMode]);
 
   useEffect(() => {
     if (order?.paymentQrMode !== "confirmed_order_5m" ||
@@ -388,7 +405,7 @@ export function DeliverySuccessPage() {
 
   return <>
     {pageWaiting && <PageReadyOverlay />}
-    {pageDataReady && <div style={{display: pageWaiting ? "none" : "contents"}}>
+    {pageDataReady && <div inert={pageWaiting?"":undefined} aria-hidden={pageWaiting?true:undefined} style={pageWaiting?{visibility:"hidden",position:"absolute",inset:0,pointerEvents:"none"}:{display:"contents"}}>
     <PublicStorefrontHeader
       title={scanQRProcessing ? "กำลังตรวจสอบการชำระเงิน" : qrReviewVisible ? "แนบหลักฐานการชำระเงิน" : scanQRWindowActive ? "สแกนจ่ายเพื่อยืนยันคำสั่งซื้อ" : scanQRPending ? "แนบหลักฐานการชำระเงิน" : t("delivery.success.header.title")}
       action={!scanQRProcessing && !showToolbar ? <Link className="btn btn-sm" id="orderAgainLink" to={orderAgainHref}><i className="bi bi-plus-circle app-icon" aria-hidden="true"></i><span>{t("delivery.success.header.order_again")}</span></Link> : null}
@@ -454,7 +471,7 @@ export function DeliverySuccessPage() {
 
       {scanQRPending &&
         <CompanionConfirmedQr key={String(tenant?.id||"")+":"+orderId} tenant={tenant} order={order}
-          orderId={orderId} t={t} onReviewStateChange={setQrReviewState} onInitialReady={setQrInitialReady} onNoticeStateChange={setQrNoticeState} onToast={showStorefrontToast} />}
+          orderId={orderId} t={t} initialQrRead={initialQrReadRef.current} onReviewStateChange={setQrReviewState} onInitialReady={setQrInitialReady} onNoticeStateChange={setQrNoticeState} onToast={showStorefrontToast} />}
 
       {scanQRProcessing && <div className="customer-qr-progress-overlay" id="customerQRProcessing" role="status" aria-live="polite" aria-busy="true">
         <section className="customer-qr-progress-viewport" aria-label="สถานะการตรวจสอบการชำระเงิน">

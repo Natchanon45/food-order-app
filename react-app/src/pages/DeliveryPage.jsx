@@ -3,9 +3,10 @@ import "@/ui/react-port-delivery.css";
 import "@/ui/react-port-delivery-account.css";
 import "@/ui/companion-qr.css";
 import { showAppToast } from "@/ui/toast-top-layer";
-import { createPortal } from "react-dom";
+import { createPortal, flushSync } from "react-dom";
 import { PageReadyOverlay } from "@/components/PageReadyOverlay";
 import { DeliveryCheckoutReviewDialog } from "@/components/DeliveryCheckoutReviewDialog";
+import { rememberDeliveryCheckout } from "@/utils/deliveryCheckoutHandoff.mjs";
 import { useNavigate, useParams } from "react-router-dom";
 import { httpsCallable } from "firebase/functions";
 import { sweetConfirm } from "@/components/sweetDialog";
@@ -30,7 +31,7 @@ import { useParityPage } from "@/hooks/useParityPage";
 import { generatePromptPayPayload } from "@/utils/promptPay";
 import { calculateDeliveryDiscount } from "@/utils/deliveryDiscountTiers.mjs";
 import { qrDataUrl } from "@/utils/localQr";
-import { ThaiPaymentQR } from "@/components/ThaiPaymentQR";
+import { ThaiPaymentQR, preloadThaiPaymentArtwork } from "@/components/ThaiPaymentQR";
 import { svgQrPngBlob } from "@/utils/downloadQrPng";
 import { validDeliveryLocation as normalizeLocation, matchGpsSavedAddress, validatedGpsFix } from "@/utils/deliveryLocationPolicy";
 import { lalamoveQuoteNeedsRefresh, refreshLalamoveCheckoutQuote } from "@/utils/lalamoveCheckoutQuote";
@@ -899,8 +900,10 @@ export function DeliveryPage() {
     }
     const orderId = preparePublicOrderId(tenant, "delivery");
     let submittingToBackend = false;
+    let handingOff = false;
     submitBusyRef.current=true;
     setSubmitting(true);
+    if(confirmedQrFlow)void preloadThaiPaymentArtwork();
     try {
       // Lalamove quotations last five minutes. Refresh the authoritative
       // server quote after the customer pays, without changing the amount
@@ -1102,14 +1105,19 @@ export function DeliveryPage() {
       setPaymentLocked(false);
       setLockedTotal(null);
       clearSlip();
-      navigate("/s/" + encodeURIComponent(tenant.slug || slug) + "/delivery/success?order=" + encodeURIComponent(orderId), {replace:true,state:{checkoutTenantId:tenant.id}});
+      // Do not release the checkout loader on success. React Router can
+      // defer route rendering; clearing submitting would reveal the cart.
+      rememberDeliveryCheckout({tenant,settings,orderId});
+      flushSync(()=>navigate("/s/" + encodeURIComponent(tenant.slug || slug) + "/delivery/success?order=" + encodeURIComponent(orderId),
+        {replace:true,state:{checkoutTenantId:tenant.id,checkoutQrMode:created.paymentQrMode||""}}));
+      handingOff=true;
     } catch (error) {
       console.error("DELIVERY_REACT_SUBMIT_FAILED", error);
       const isSlipFunctionError = !submittingToBackend && String(error?.code || "").includes("functions/");
       showStorefrontToast(isSlipFunctionError
         ? t("delivery.checkout.payment.slip_service_error")
         : deliveryErrorMessage(error, t, settings), "error");
-    } finally { submitBusyRef.current=false; setSubmitting(false); }
+    } finally { if(!handingOff){submitBusyRef.current=false; setSubmitting(false);} }
   };
 
   const distanceStatus = (() => {
