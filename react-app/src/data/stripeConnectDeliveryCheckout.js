@@ -20,7 +20,12 @@ export async function startStripeDeliveryCheckout(tenant,order){
  // Fail before initiating a provider session if browser storage is unavailable.
  sessionStorage.setItem(key(tenant.id,order.id)+":probe","1");
  sessionStorage.removeItem(key(tenant.id,order.id)+":probe");
- const {data}=await checkout({tenantId:tenant.id,slug:tenant.slug,orderId:order.id,order});
+ let data;
+ try{({data}=await checkout({tenantId:tenant.id,slug:tenant.slug,orderId:order.id,order}));}
+ catch(error){
+  if(error?.code==="functions/failed-precondition"&&error?.message==="CONNECT_CHECKOUT_REJECTED")clearPublicOrderIdIfMatches(tenant,"delivery-stripe",order.id);
+  throw error;
+ }
  const url=safeUrl(data?.checkoutUrl);
  if(data?.environment!=="sandbox"||data.orderId!==order.id||!url||!/^[a-f0-9]{64}$/.test(data.capability||""))
   throw Error("STRIPE_CHECKOUT_CAPABILITY_UNRECOVERABLE");

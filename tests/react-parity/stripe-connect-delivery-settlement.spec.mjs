@@ -13,8 +13,8 @@ const i={object:"payment_intent",id:s.payment_intent,livemode:false,status:"succ
 const e={object:"event",id:"evt_123456789",account:d.accountId,livemode:false,type:"checkout.session.completed",data:{object:s}};
 test("test-only direct checkout request has exact amount and no platform transfer",()=>{
  const p=P.checkoutBody(d,0);assert.equal(p.get("line_items[0][price_data][unit_amount]"),"35500");
- assert.equal(p.get("payment_method_types[0]"),"card");assert.equal(p.get("payment_method_types[1]"),"promptpay");
- assert.equal(p.get("expires_at"),"2100");assert.doesNotMatch(p.toString(),/transfer_data|application_fee/);
+ assert.equal(p.get("allowed_payment_method_types[0]"),"card");assert.equal(p.get("allowed_payment_method_types[1]"),"promptpay");
+ assert.equal(p.get("expires_at"),"2100");assert.equal(p.has("payment_method_types[0]"),false);assert.equal(P.CHECKOUT_API_VERSION,"2026-09-30.endive");assert.doesNotMatch(p.toString(),/transfer_data|application_fee/);
  assert.equal(P.checkoutUrl("https://checkout.stripe.com/c/pay/cs_test_123#abc"),"https://checkout.stripe.com/c/pay/cs_test_123#abc");
  assert.equal(P.checkoutUrl("https://checkout.stripe.com.evil.test/c/pay/cs_test_123"),"");
 });
@@ -97,4 +97,12 @@ test("self delivery settlement preserves provider and creates one paid order aft
  assert.equal(f.order.deliveryProvider,"self");assert.equal(f.order.paymentMethod,"stripe_connect");
  assert.equal(f.order.paymentStatus,"paid");assert.equal(f.order.lalamoveQuotationId,undefined);
  assert.equal(await P.settle(f.db,{event:e,session:s,intent:i}),"duplicate");
+});
+
+test("provider diagnostics contain only safe tokens; ambiguous errors remain held",()=>{
+ const e=C.providerFailure(400,{error:{type:"invalid_request_error",code:"parameter_unknown",param:"payment_method_types",message:"private provider payload"}},"req_fixture");
+ assert.equal(e.definitiveReject,true);assert.equal(e.diagnostic.param,"payment_method_types");assert.doesNotMatch(JSON.stringify(e.diagnostic),/private provider payload/);
+ for(const [status,type,code] of [[500,"api_error","parameter_unknown"],[429,"rate_limit_error","parameter_unknown"],[400,"idempotency_error","parameter_unknown"],[400,"invalid_request_error","unknown"]])
+ assert.equal(C.providerFailure(status,{error:{type,code}}).definitiveReject,false);
+ assert.equal(C.providerFailure(400,{error:{param:"secret with spaces"}}).diagnostic.param,null);
 });

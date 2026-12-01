@@ -14,12 +14,24 @@ const safeHook=k=>typeof k==="string"&&/^whsec_[A-Za-z0-9]{16,240}$/.test(k);
 const envReady=(env,key,hook)=>env.GCLOUD_PROJECT==="chat-45754"&&env.PENGUIN_STRIPE_CONNECT_DELIVERY_ENABLED==="1"&&
  !env.FIRESTORE_EMULATOR_HOST&&env.FUNCTIONS_EMULATOR!=="true"&&qr.ID.test(env.PENGUIN_STRIPE_CONNECT_SANDBOX_TENANT_ID||"")&&safeKey(key)&&safeHook(hook);
 function fail(code,msg){throw new HttpsError(code,msg);}
+const safeDiagnostic=v=>typeof v==="string"&&/^[A-Za-z0-9_\[\].-]{1,120}$/.test(v)?v:null;
+function providerFailure(status,body,requestId){
+ const type=safeDiagnostic(body?.error?.type),code=safeDiagnostic(body?.error?.code),param=safeDiagnostic(body?.error?.param);
+ const diagnostic={httpStatus:status,type,code,param,requestId:safeDiagnostic(requestId)};
+ const error=Error("CONNECT_PROVIDER_UNAVAILABLE");
+ // Only explicit parameter validation errors are safe to abandon. A timeout,
+ // rate limit, idempotency error or unexpected response is always held.
+ error.definitiveReject=status===400&&type==="invalid_request_error"&&
+  ["parameter_unknown","parameter_invalid_empty","parameter_invalid_integer","parameter_missing","parameter_invalid_string","parameter_invalid_enum"].includes(code);
+ error.diagnostic=diagnostic;
+ return error;
+}
 async function provider(path,{key,account,body,requestId}){
  if(!safeKey(key)||!/^acct_[A-Za-z0-9]{8,240}$/.test(account))throw Error("CONNECT_PROVIDER_INVALID");
  const r=await fetch("https://api.stripe.com"+path,{method:body?"POST":"GET",redirect:"error",
-  headers:{Authorization:"Bearer "+key,"Stripe-Account":account,...(body?{"Content-Type":"application/x-www-form-urlencoded"}:{}),...(requestId?{"Idempotency-Key":requestId}:{})},
+  headers:{Authorization:"Bearer "+key,"Stripe-Account":account,"Stripe-Version":P.CHECKOUT_API_VERSION,...(body?{"Content-Type":"application/x-www-form-urlencoded"}:{}),...(requestId?{"Idempotency-Key":requestId}:{})},
   ...(body?{body:body.toString()}:{}),signal:AbortSignal.timeout(15000)});
- if(!r.ok)throw Error("CONNECT_PROVIDER_UNAVAILABLE");
+ if(!r.ok)throw providerFailure(r.status,await r.json().catch(()=>null),r.headers.get("request-id"));
  return r.json();
 }
 async function availability(request,{db=getFirestore(),key,hook,env=process.env}={}){
@@ -64,7 +76,16 @@ async function checkout(request,{db=getFirestore(),key,hook,env=process.env,call
  const accountApi=require("./stripe-connect-delivery-account")._test;
  const current=accountApi.validateAccount(await accountApi.stripe(accountApi.accountPath(saved.accountId),{key}),saved.accountId);
  if(!P.accountReady(current))fail("failed-precondition","CONNECT_PROVIDER_ACCOUNT_REQUIRES_REVIEW");
- const {record,token}=await P.reserve(db,{tenantId,orderId,slug,order});
+ let reserved;
+ try{reserved=await P.reserve(db,{tenantId,orderId,slug,order});}
+ catch(error){
+  if(error instanceof HttpsError)throw error;
+  const reason=String(error?.message||"");
+  if(reason==="CONNECT_ATTEMPT_ALREADY_RESERVED")fail("failed-precondition","CONNECT_CHECKOUT_REQUIRES_REVIEW");
+  if(/^(CONNECT|QR|DELIVERY_NOTIFICATION)_[A-Z0-9_]{1,80}$/.test(reason))fail("failed-precondition",reason);
+  throw error;
+ }
+ const {record,token}=reserved;
  if(record.accountId!==current.accountId)fail("failed-precondition","CONNECT_ACCOUNT_CHANGED");
  const ref=db.collection("stripeConnectDeliveryDrafts").doc(tenantId+"_"+orderId);
  try{
@@ -82,7 +103,18 @@ async function checkout(request,{db=getFirestore(),key,hook,env=process.env,call
    tx.update(ref,{sessionId:s.id,checkoutUrl:url,state:"checkout_open",updatedAt:FieldValue.serverTimestamp()});
   });
   return {orderId,billNo:record.billNo,checkoutUrl:url,capability:token,environment:"sandbox"};
- }catch{
+ }catch(error){
+  const reason=safeDiagnostic(error?.message);
+  console.warn("Stripe Connect checkout stopped",{reason,provider:error?.diagnostic||null});
+  if(error?.definitiveReject===true){
+   const released=await db.runTransaction(async tx=>{
+    const saved=(await tx.get(ref)).data();
+    if(saved?.paymentId!==record.paymentId||saved.state!=="reserved"||saved.sessionId)return false;
+    tx.update(ref,{state:"failed",providerRejected:true,reconciliationRequired:false,updatedAt:FieldValue.serverTimestamp()});
+    return true;
+   }).catch(()=>false);
+   if(released)fail("failed-precondition","CONNECT_CHECKOUT_REJECTED");
+  }
   // Never create another charge after an ambiguous provider response.
   await ref.update({reconciliationRequired:true}).catch(()=>{});
   fail("unavailable","CONNECT_CHECKOUT_REQUIRES_REVIEW");
@@ -118,4 +150,4 @@ exports.createStripeConnectDeliveryCheckout=onCall(options,request=>checkout(req
 exports.stripeConnectDeliveryWebhook=onRequest(options,(req,res)=>webhook(req,res,{key:keySecret.value(),hook:hookSecret.value()}));
 exports.getStripeConnectDeliveryAvailability=onCall(options,request=>availability(request,{key:keySecret.value(),hook:hookSecret.value()}));
 exports.getStripeConnectDeliveryCustomerStatus=onCall({region:"asia-southeast1",cpu:"gcf_gen1",memory:"256MiB",timeoutSeconds:25,maxInstances:2},request=>customerStatus(request));
-exports._test={checkout,webhook,envReady,availability,customerStatus};
+exports._test={checkout,webhook,envReady,availability,customerStatus,providerFailure};

@@ -11,6 +11,7 @@ const {prepareRestaurantBillNumber}=require("./restaurant-bill-number");
 const ID=qr.ID, ACCOUNT=/^acct_[A-Za-z0-9]{8,240}$/, SESSION=/^cs_test_[A-Za-z0-9]{8,240}$/, INTENT=/^pi_[A-Za-z0-9]{8,240}$/;
 const BILL=/^B\d{6}-\d{5,10}$/;
 const PURPOSE="penguin_connect_delivery";
+const CHECKOUT_API_VERSION="2026-09-30.endive";
 const EVENTS=["checkout.session.completed","checkout.session.async_payment_succeeded","checkout.session.async_payment_failed","checkout.session.expired"];
 const origin="https://penguin-food.web.app";
 const requireThat=(condition,message)=>{if(!condition)throw Error(message);};
@@ -29,7 +30,7 @@ function checkoutBody(d,now=Date.now()){
  const p=new URLSearchParams({mode:"payment",expires_at:String(Math.floor(now/1000)+35*60),
   "line_items[0][price_data][currency]":"thb","line_items[0][price_data][unit_amount]":String(d.amountSatang),
   "line_items[0][price_data][product_data][name]":"Delivery "+d.billNo,"line_items[0][quantity]":"1",
-  "payment_method_types[0]":"card","payment_method_types[1]":"promptpay",
+  "allowed_payment_method_types[0]":"card","allowed_payment_method_types[1]":"promptpay",
   client_reference_id:d.paymentId,success_url:url,cancel_url:url});
  for(const [k,v] of Object.entries(metadata(d))){p.set("metadata["+k+"]",v);p.set("payment_intent_data[metadata]["+k+"]",v);}
  return p;
@@ -136,18 +137,19 @@ async function reserve(db,{tenantId,orderId,slug,order,now=Date.now()}){
   const uniqueMenus=rest.slice(0,menuIds.length),q=courier?rest[menuIds.length]:null;
   const menus=order.items.map(item=>uniqueMenus[menuIds.indexOf(item.menuId)]);
   const td=t.data()||{},store=s.data()||{},acct=a.data()||{};
+  requireThat(!existing.exists&&!existingOrder.exists,"CONNECT_ATTEMPT_ALREADY_RESERVED");
   requireThat(t.exists&&s.exists&&td.active===true&&["both","restaurant_cafe"].includes(td.businessType||"both")&&
    !td.operationalSuspended&&!td.revenueShareSuspended&&!td.hybridBillingSuspended&&
    !["expired","suspended"].includes(String(td.subscriptionStatus||"").toLowerCase())&&td.status!=="suspended"&&
    getDeliveryOpeningStatus(store,new Date(now)).open&&store.deliveryStripeEnabled===true&&
-   accountReady(acct,now)&&listenerReady(control.data(),tenantId)&&deliveryReady(store,pub.data(),priv.data(),platform.data())&&!existing.exists&&!existingOrder.exists,"CONNECT_STORE_UNAVAILABLE");
+   accountReady(acct,now)&&listenerReady(control.data(),tenantId)&&deliveryReady(store,pub.data(),priv.data(),platform.data()) ,"CONNECT_STORE_UNAVAILABLE");
   requireThat((td.slug||store.slug)===slug,"CONNECT_STORE_MISMATCH");
   requireThat(order.deliveryProvider===(store.deliveryProvider||"self"),"CONNECT_STORE_PROVIDER_CHANGED");
   const route=!courier&&Number.isFinite(store.storeLatitude)&&Number.isFinite(store.storeLongitude)
    ?await tx.get(db.collection("deliveryRouteCache").doc(require("./delivery-notification-intake").routeKey(tenantId,store,order))):null;
   const priced=priceOrder(order,menus,q,store,tenantId,now,route),billNo=allocation.commit();
   const record={environment:"test",tenantId,orderId,slug,billNo,paymentId,accountId:acct.accountId,amountSatang:qr.satang(priced.totalAmount),
-   state:"reserved",capabilityDigest:createHash("sha256").update(token).digest("hex"),capabilityExpiresMs:now+30*60000,
+   state:"reserved",checkoutRequestVersion:CHECKOUT_API_VERSION,capabilityDigest:createHash("sha256").update(token).digest("hex"),capabilityExpiresMs:now+30*60000,
    reservedAtMs:now,order:priced};
   tx.create(draft,record);
   return {record,token};
@@ -184,4 +186,4 @@ async function settle(db,{event,session,intent}){
   return "paid";
  });
 }
-module.exports={deliveryReady,sandboxCourier,listenerReady,metadata,checkoutBody,checkoutUrl,sessionBound,paidProof,eventOutcome,accountReady,priceOrder,reserve,settle,verifyWebhook};
+module.exports={CHECKOUT_API_VERSION,deliveryReady,sandboxCourier,listenerReady,metadata,checkoutBody,checkoutUrl,sessionBound,paidProof,eventOutcome,accountReady,priceOrder,reserve,settle,verifyWebhook};
