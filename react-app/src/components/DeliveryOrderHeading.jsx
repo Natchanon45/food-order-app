@@ -39,7 +39,7 @@ export function DeliveryOrderHeading({order,t,date,status,overdueLabel}) {
     t("cashier.payment.waiting");
   return <header className="delivery-staff-heading">
     <div className="delivery-staff-bill-column">
-      <span className="delivery-staff-bill"><small>{t("cashier_documents.receipt.bill_number")}</small><strong>{order.billNo || order.billId || "-"}</strong></span>
+      <span className="delivery-staff-bill"><small>{t("cashier_documents.receipt.bill_number")}</small><strong>{order.billNo || order.billId || String(order.id || "").trim().slice(0,12).toUpperCase() || "-"}</strong></span>
       {overdueLabel?<span className="delivery-staff-overdue">{overdueLabel}</span>:null}
     </div>
     <div className="delivery-staff-recipient">

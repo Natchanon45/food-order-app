@@ -202,6 +202,13 @@ function OrderNote({ order, t }) {
     <strong>{t("cashier.items.order_note_title")}</strong><div style={{ marginTop: 4 }}>{order.note}</div>
   </div> : null;
 }
+function qrLateSlipReview(order) {
+  return order?.orderType==="delivery" && order.paymentMethod==="promptpay" &&
+    order.paymentStatus==="pending_verification" && order.status==="pending" &&
+    order.paymentQrMode==="confirmed_order_5m" && order.paymentQrSlipFallbackStatus==="submitted" &&
+    order.paymentReviewRequired===true && order.slipCheckStatus==="manual_review" &&
+    Boolean(order.paymentSlipPath) && !order.companionKitchenRelease;
+}
 function paymentLabel(order, t) {
   if (order.paymentStatus === "paid" && order.status === "served") return t("cashier.payment.paid_waiting_close");
   if (order.paymentStatus === "paid") return t("cashier.payment.confirmed");
@@ -210,7 +217,7 @@ function paymentLabel(order, t) {
   if(order.paymentMethod==="stripe_connect"&&order.paymentStatus==="unpaid")
     return "Stripe Connect ยังไม่ชำระเงิน (Sandbox)";
   if (order.paymentStatus === "pending_verification") {
-    if (order.bankTransferReviewFlow === "notification_first" && order.bankSlipRecheck === "requested" && !order.companionKitchenRelease)
+    if (qrLateSlipReview(order) || (order.bankTransferReviewFlow === "notification_first" && order.bankSlipRecheck === "requested" && !order.companionKitchenRelease))
       return "Android/LINE จับคู่ไม่ได้ • รอแคชเชียร์ตรวจเงินจริงและอนุมัติ";
     if (order.bankTransferReviewFlow === "notification_first" && !order.paymentSlipPath && !order.companionKitchenRelease)
       return "รอเงินเข้าจาก Android/LINE • ลูกค้าต้องแนบสลิปหากไม่จับคู่";
@@ -365,9 +372,7 @@ function DeliveryCard({ order, t, money, formatTime, slipUrl, busy, busyKey, act
   const driverMapsUrl = selfDelivery ? deliveryDriverMapsUrl(order, storeLocation) : "";
   return <article className="card order-card cashier-delivery-order-card" data-telegram-order-id={order.id}>
     <DeliveryOrderHeading order={order} t={t} date={formatTime(displayTime(order))} status={statusLabel(order,t)} />
-    {order.paymentStatus !== "paid"
-      ? <p className="delivery-staff-payment-detail"><span className="badge warning">{paymentLabel(order,t)}</span></p>
-      : null}
+    {order.paymentStatus !== "paid" ? <p className="delivery-staff-payment-detail"><span className="badge warning">{(qrLateSlipReview(order) || (order.bankTransferReviewFlow === "notification_first" && order.bankSlipRecheck === "requested" && !order.companionKitchenRelease)) ? <i className="bi bi-exclamation-triangle-fill app-icon" aria-hidden="true" /> : null}{paymentLabel(order,t)}</span></p> : order.status==="served" ? <p className="delivery-staff-payment-detail">{paymentLabel(order,t)}</p> : null}
     <p><strong>{t("cashier.delivery.phone")}</strong> {order.recipientPhone || "-"}<br />
       <strong>{t("cashier.delivery.address")}</strong> {order.deliveryAddress || "-"}
     </p>
@@ -386,32 +391,32 @@ function DeliveryCard({ order, t, money, formatTime, slipUrl, busy, busyKey, act
       <div className="receipt-row"><span>{t("cashier.bill_preview.subtotal")}</span><strong>{money(order.subtotalAmount ?? (Number(order.totalAmount || 0) - Number(order.deliveryFee || 0)))} {t("cashier.common.baht")}</strong></div>
       <div className="receipt-row"><span>{t("cashier.bill_preview.delivery_fee")}</span><strong>{money(order.deliveryFee || 0)} {t("cashier.common.baht")}</strong></div>
       <div className="receipt-row delivery-before-discount-total"><span>ยอดรวมก่อนส่วนลด</span><strong data-cashier-before-discount-total>{money(deliveryReceiptTotals(order).beforeDiscount)} {t("cashier.common.baht")}</strong></div>
-      {Number(order.deliveryPromotionDiscount || 0)>0 ? <div className="receipt-row delivery-promotion-discount-row"><span>ส่วนลดค่าจัดส่ง</span><strong>−{money(order.deliveryPromotionDiscount)} {t("cashier.common.baht")}</strong></div> : null}
+      {Number(order.deliveryPromotionDiscount || 0)>0 ? <div className="receipt-row delivery-promotion-discount-row" id="cashierDeliveryPromotionDiscount"><span>ส่วนลดค่าจัดส่ง</span><strong>−{money(order.deliveryPromotionDiscount)} {t("cashier.common.baht")}</strong></div> : null}
     </div>
     <div className="order-head" style={{ marginTop: 10 }}><strong>{t("cashier.delivery.net_total")}</strong><strong className="price"><RevisedOrderNet order={order} current={order.totalAmount} money={money} unit={t("cashier.common.baht")} /></strong></div>
+    <LalamoveDispatch order={order} t={t} money={money} busy={busy} onQuote={actions.quote} onPlace={actions.place} onRefresh={actions.refresh} onCancel={actions.cancelLalamove} />
     {actions.canRejectLateSlip(order) && <section className="cashier-bank-review-card cashier-bank-transfer-review" role="alert">
       <strong className="cashier-bank-review-title"><i className="bi bi-exclamation-triangle" aria-hidden="true" /> ยอดโอนไม่ตรงเงื่อนไขอัตโนมัติ</strong>
       <p>ตรวจสลิปและยอดเงินเข้าบัญชีจริง รวมถึงวันเวลาและบัญชีผู้รับ ก่อนยืนยันหรือยกเลิกคำสั่งซื้อ</p>
       <div className="cashier-bank-review-actions">
         <button className="btn btn-primary" type="button" disabled={busy} data-bank-cashier-approve={order.id} onClick={()=>actions.approveLateSlip(order)}><i className="bi bi-check-circle app-icon" aria-hidden="true"/><span>ยืนยันรับเงิน · ส่งครัว</span></button>
-        <button className="btn btn-danger" type="button" disabled={busy} data-reject-late-slip={order.id}
+        <button className="btn btn-danger" type="button" disabled={busy} data-bank-cashier-reject={order.id} data-reject-late-slip={order.id}
           onClick={()=>actions.rejectLateSlip(order)}><i className="bi bi-x-circle app-icon" aria-hidden="true"/><span>ไม่อนุมัติ · ยกเลิกออเดอร์</span></button>
       </div>
     </section>}
-    {order.paymentStatus === "pending_verification" && order.paymentMethod === "promptpay" && <CompanionCashierReview key={order.id} orderId={order.id} notificationFirst={order.bankTransferReviewFlow==="notification_first"} notify={showToast} />}
+    {!qrLateSlipReview(order) && order.paymentStatus === "pending_verification" && order.paymentMethod === "promptpay" && <CompanionCashierReview key={order.id} orderId={order.id} notificationFirst={order.bankTransferReviewFlow==="notification_first"} notify={showToast} />}
     {order.companionKitchenRelease?.status==="admitted_unverified"&&order.paymentStatus!=="paid"&&
       <div className="card" role="status" style={{marginTop:10,padding:"10px 12px",background:"#fff8e9",border:"1px solid #efd9a8",boxShadow:"none"}}>
         <strong>ส่งเข้าครัวจากรายการแจ้งเงินเข้าแล้ว (ยังไม่ยืนยันชำระ)</strong>
         <div className="menu-category">ตรวจการรับเงินจริงแยกต่างหาก Lalamove ยังไม่สามารถเรียกจัดส่งได้</div>
       </div>}
-    <LalamoveDispatch order={order} t={t} money={money} busy={busy} onQuote={actions.quote} onPlace={actions.place} onRefresh={actions.refresh} onCancel={actions.cancelLalamove} />
     <CashierSafeOrderActions order={order} t={t} busy={busy} actions={actions} placingLalamove={busyKey === ("ll-place:" + order.id)}>
       <a className="btn btn-dark" href={cashierRoute(`/receipt/?order=${encodeURIComponent(order.id)}`)} target="_blank" rel="noopener noreferrer"><i className="bi bi-printer app-icon"></i><span>{t("cashier.common.print")}</span></a>
       <button className="btn btn-warning cashier-view-bill-action" type="button" aria-label={t("cashier.bill_preview.view")} onClick={() => actions.viewBill(order, slipUrl)}><i className="bi bi-eye app-icon" aria-hidden="true"></i><span>{t("cashier.bill_preview.view")}</span></button>
       {order.paymentStatus !== "paid" && order.paymentMethod === "promptpay"
-        ? <span className="badge warning" role="status" data-delivery-superadmin-review={order.id}>
-            {actions.canRejectLateSlip(order)?"รอแคชเชียร์ตรวจรับเงินจริง":order.bankTransferReviewFlow==="notification_first"?"รอตรวจสอบรายการแจ้งเงินเข้า":t("cashier.payment.slip_manual_superadmin")}
-          </span>
+        ? (qrLateSlipReview(order) ? null : <span className="badge warning" role="status" data-delivery-superadmin-review={order.id}>
+            {order.bankTransferReviewFlow==="notification_first"?"รอตรวจสอบรายการแจ้งเงินเข้า":t("cashier.payment.slip_manual_superadmin")}
+          </span>)
         : order.paymentStatus !== "paid" && !isLalamoveCod(order) && order.slipCheckStatus !== "matched"
           ? <button className="btn btn-primary cashier-payment-action" type="button"
               disabled={busy} onClick={() => actions.pay(order)}>
