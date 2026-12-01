@@ -128,7 +128,7 @@ test("Quick Order reuses Delivery Thai QR artwork; amount changes and paid state
     const c=rect(".display-main .total-card"),q=rect("#paymentQrImage"),t=rect(".display-thanks");
     return {cardTop:c.top,cardBottom:c.bottom,qrTop:q.top,qrBottom:q.bottom,qrWidth:q.width,qrHeight:q.height,thanksBottom:t.bottom,scroll:document.querySelector(".display-main .total-card").scrollHeight-document.querySelector(".display-main .total-card").clientHeight};
    });
-   assert.ok(r.qrWidth>=220&&Math.abs(r.qrHeight/r.qrWidth-466/440)<.02&&r.qrTop>=r.cardTop&&r.qrBottom<=r.cardBottom&&r.thanksBottom<=r.cardBottom+1&&r.thanksBottom<=height,JSON.stringify({width,height,...r}));
+   assert.ok(r.qrWidth>=220&&Math.abs(r.qrHeight/r.qrWidth-466/440)<.02&&r.qrTop>=r.cardTop&&r.qrBottom<=r.cardBottom&&r.thanksBottom<=r.cardBottom+1&&r.thanksBottom<=height&&r.cardBottom-r.thanksBottom<=16,JSON.stringify({width,height,...r}));
    console.log("PromptPay fit",width,height,r.qrWidth,r.scroll);
   }
   await page.evaluate(()=>{

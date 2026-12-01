@@ -47,7 +47,7 @@ test("Stripe counter display renders the short local QR and clears it on payment
    return {cardBottom:bounds.bottom,cardTop:bounds.top,qrTop:q.top,qrBottom:q.bottom,qrWidth:q.width,qrHeight:q.height,countdownBottom:countdown.getBoundingClientRect().bottom,thanksBottom:thanks.getBoundingClientRect().bottom,scroll:card.scrollHeight-card.clientHeight,viewport:innerHeight};
   });
   assert.ok(r.qrWidth>=175 && Math.abs(r.qrWidth-r.qrHeight)<1,JSON.stringify({width,height,...r}));
-  assert.ok(r.qrTop>=r.cardTop&&r.qrBottom<=r.cardBottom&&r.countdownBottom<=r.cardBottom&&r.thanksBottom<=r.cardBottom+1&&r.thanksBottom<=height,JSON.stringify({width,height,...r}));
+  assert.ok(r.qrTop>=r.cardTop&&r.qrBottom<=r.cardBottom&&r.countdownBottom<=r.cardBottom&&r.thanksBottom<=r.cardBottom+1&&r.thanksBottom<=height&&r.cardBottom-r.thanksBottom<=16,JSON.stringify({width,height,...r}));
   console.log("fit",width,height,r.qrWidth,r.scroll);
  }
  // Render the actual React component with the shared modal CSS and the

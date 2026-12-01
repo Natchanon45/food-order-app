@@ -14,6 +14,8 @@
  * section while an order is active. The existing paid-state thank-you remains
  * the only visible acknowledgment after checkout succeeds. */
 .display-shell .display-thanks {
+  flex: 0 0 auto;
+  margin-top: auto;
   display: grid;
   place-items: center;
   width: 100%;
