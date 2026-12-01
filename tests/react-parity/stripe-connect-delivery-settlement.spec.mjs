@@ -68,3 +68,33 @@ test("server quote and menu price must match, only sandbox courier, no platform 
  assert.equal(P.sandboxCourier({accountMode:"fod_central",fodCentralApproved:true},{},{environment:"production",connectionVerifiedAt:1}),false);
  assert.equal(P.sandboxCourier({accountMode:"fod_central",fodCentralApproved:true},{},{environment:"sandbox",connectionVerifiedAt:1}),true);
 });
+
+test("self delivery Stripe uses authoritative route and fee; no courier quote or dispatch fields",()=>{
+ const now=Date.now(),store={deliveryProvider:"self",storeLatitude:13.7,storeLongitude:100.5,deliveryMaxDistanceKm:10};
+ const order={paymentMethod:"stripe_connect",deliveryProvider:"self",recipientName:"Test",recipientPhone:"0000000000",deliveryAddress:"Test address",
+  deliveryLatitude:13.75,deliveryLongitude:100.5,deliveryZone:"distance-5-plus",deliveryBaseFee:50,deliveryFee:50,subtotalAmount:560,totalAmount:610,
+  items:[{menuId:"menu-123456",name:"untrusted",qty:4,price:140}]};
+ const menus=[{exists:true,data:()=>({name:"Canonical menu",price:140,active:true})}];
+ const r={tenantId:d.tenantId,origin:{latitude:13.7,longitude:100.5},destination:{latitude:13.75,longitude:100.5},distanceMeters:7500,duration:"600s",updatedAt:{toMillis:()=>now-1000}};
+ const route={exists:true,data:()=>r};
+ const result=P.priceOrder(order,menus,null,store,d.tenantId,now,route);
+ assert.equal(result.totalAmount,610);assert.equal(result.deliveryProvider,"self");assert.equal(result.deliveryZone,"distance-5-plus");
+ assert.equal(result.deliveryFeeMode,"google_routes");assert.equal(result.deliveryDistanceKm,7.5);assert.equal(result.items[0].name,"Canonical menu");
+ assert.equal(Object.keys(result).some(k=>k.startsWith("lalamove")),false);
+ for(const patch of [{deliveryBaseFee:10,deliveryFee:10,totalAmount:570},{deliveryZone:"distance-0-2"},{totalAmount:609},{deliveryLatitude:13.76},{lalamoveQuotationId:"quote-123456"}])
+  assert.throws(()=>P.priceOrder({...order,...patch},menus,null,store,d.tenantId,now,route));
+ for(const patch of [{tenantId:"other-tenant"},{distanceMeters:11000},{updatedAt:{toMillis:()=>now-86400001}},{origin:{latitude:13.6,longitude:100.5}}])
+  assert.throws(()=>P.priceOrder(order,menus,null,store,d.tenantId,now,{exists:true,data:()=>({...r,...patch})}));
+ assert.throws(()=>P.priceOrder(order,menus,null,store,d.tenantId,now));
+ assert.equal(P.priceOrder(order,menus,null,{deliveryProvider:"self",deliveryMaxDistanceKm:10},d.tenantId,now).deliveryFeeMode,"manual_fallback");
+ assert.equal(P.deliveryReady({deliveryProvider:"self"},null,null,null),true);
+ assert.equal(P.deliveryReady({deliveryProvider:"lalamove"},{accountMode:"fod_central",fodCentralApproved:true},null,{environment:"production",connectionVerifiedAt:1}),false);
+ assert.equal(P.deliveryReady({deliveryProvider:"unknown"},null,null,null),false);
+});
+test("self delivery settlement preserves provider and creates one paid order after proof",async()=>{
+ const f=fake({...d,order:{deliveryProvider:"self",totalAmount:355}});
+ assert.equal(await P.settle(f.db,{event:e,session:s,intent:i}),"paid");
+ assert.equal(f.order.deliveryProvider,"self");assert.equal(f.order.paymentMethod,"stripe_connect");
+ assert.equal(f.order.paymentStatus,"paid");assert.equal(f.order.lalamoveQuotationId,undefined);
+ assert.equal(await P.settle(f.db,{event:e,session:s,intent:i}),"duplicate");
+});

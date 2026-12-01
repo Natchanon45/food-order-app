@@ -1997,8 +1997,8 @@ export function AdminPage() {
                     <strong>เปิดรับชำระเงินผ่าน Stripe</strong>
                   </label>
                   <div className="menu-category">ลูกค้าสามารถเลือก Stripe PromptPay หรือบัตรสำหรับ Delivery เมื่อบัญชี Stripe ของร้านพร้อมใช้งาน</div>
-                  {(!stripeConnectReady||storeForm.deliveryProvider!=="lalamove")&&<div className="menu-category" role="note" style={{ marginTop: 6, color: "#125f37" }}>
-                      <i className="bi bi-shield-lock" aria-hidden="true"></i> {!stripeConnectReady?"ยังไม่เปิดรับชำระ Delivery จนกว่าบัญชี Stripe และ Webhook จะพร้อมใช้งาน":"Stripe Sandbox รองรับ Delivery ผ่าน Lalamove เท่านั้น"}
+                  {!stripeConnectReady&&<div className="menu-category" role="note" style={{ marginTop: 6, color: "#125f37" }}>
+                      <i className="bi bi-shield-lock" aria-hidden="true"></i> ยังไม่เปิดรับชำระ Delivery จนกว่าบัญชี Stripe และ Webhook จะพร้อมใช้งาน
                     </div>}
                 </section>
               </div>

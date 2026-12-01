@@ -209,7 +209,7 @@ export function StripeConnectDeliveryCard({isOwner=false,onReadinessChange,merch
      Connect Webhook: {data.sc4ConnectedWebhookReady?"เปิดตัวรับเหตุการณ์แล้ว":"ยังไม่เปิด Listener แยก"}</span>
     <span><i className={"bi "+(data.sc3SandboxCheckoutReady?"bi-check-circle-fill":"bi-lock")} aria-hidden="true"/>
      ทดลอง Checkout: {data.sc3SandboxCheckoutReady?"พร้อมทดสอบ Sandbox":"ยังปิดจนกว่าจะยืนยัน Webhook"}</span>
-    <span><i className={"bi "+(data.connectedCheckoutPublicEnabled&&merchantEnabled&&deliveryProvider==="lalamove"?"bi-check-circle-fill":"bi-lock")} aria-hidden="true"/> Customer Delivery: {!data.connectedCheckoutPublicEnabled?"ยังไม่เปิด":!merchantEnabled?"ยังไม่เปิดรับชำระที่ร้าน":deliveryProvider!=="lalamove"?"ต้องใช้ Lalamove":"เปิดตั้งค่า Sandbox แล้ว"} / Live: ยังไม่เปิด</span>
+    <span><i className={"bi "+(data.connectedCheckoutPublicEnabled&&merchantEnabled&&["self","lalamove"].includes(deliveryProvider||"self")?"bi-check-circle-fill":"bi-lock")} aria-hidden="true"/> Customer Delivery: {!data.connectedCheckoutPublicEnabled?"ยังไม่เปิด":!merchantEnabled?"ยังไม่เปิดรับชำระที่ร้าน":!["self","lalamove"].includes(deliveryProvider||"self")?"รูปแบบจัดส่งไม่รองรับ":"เปิดตั้งค่า Sandbox แล้ว"} / Live: ยังไม่เปิด</span>
    </div>
    <p>การที่ Card, PromptPay และ Payout เป็น Active ใน Sandbox ไม่ใช่การอนุมัติธุรกิจร้านอาหารสำหรับ Live และยังไม่ใช่การชำระเงินของออเดอร์</p>
   </div>}

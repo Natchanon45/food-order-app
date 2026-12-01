@@ -401,10 +401,10 @@ export function DeliveryPage() {
   const usesLalamove = String(settings.deliveryProvider || "self").toLowerCase() === "lalamove";
   const promptPayEnabled = settings.deliveryPromptPayEnabled !== false;
   const codEnabled = settingsLiveReady && !settingsLiveError && settings.deliveryCodEnabled !== false && (!usesLalamove || settings.deliveryLalamoveCodOptIn === true);
-  const stripePaymentAvailable=usesLalamove&&settingsLiveReady&&!settingsLiveError&&settings.deliveryStripeEnabled===true&&stripeAvailability;
+  const stripePaymentAvailable=settingsLiveReady&&!settingsLiveError&&settings.deliveryStripeEnabled===true&&stripeAvailability;
   useEffect(()=>{
     let alive=true;setStripeAvailability(false);
-    if(!tenant?.id||!usesLalamove||settings.deliveryStripeEnabled!==true)return()=>{alive=false;};
+    if(!tenant?.id||settings.deliveryStripeEnabled!==true)return()=>{alive=false;};
     const refresh=()=>getStripeAvailability(tenant.id).then(v=>{if(alive)setStripeAvailability(v.available);}).catch(()=>{if(alive)setStripeAvailability(false);});
     void refresh();const timer=setInterval(refresh,15000);
     return()=>{alive=false;clearInterval(timer);};

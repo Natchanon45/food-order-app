@@ -32,8 +32,8 @@ async function availability(request,{db=getFirestore(),key,hook,env=process.env}
  const ready=row.active===true&&["both","restaurant_cafe"].includes(row.businessType||"both")&&
  !row.operationalSuspended&&!row.revenueShareSuspended&&!row.hybridBillingSuspended&&
  !["expired","suspended"].includes(String(row.subscriptionStatus||"").toLowerCase())&&row.status!=="suspended"&&
- P.sandboxCourier(pub.data(),priv.data(),platform.data())&&P.accountReady(a.data())&&P.listenerReady(c.data(),tenantId);
- return {...no,ready,available:ready&&store.deliveryProvider==="lalamove"&&store.deliveryStripeEnabled===true&&require("./delivery-opening-hours").getDeliveryOpeningStatus(store,new Date()).open};
+ P.deliveryReady(store,pub.data(),priv.data(),platform.data())&&P.accountReady(a.data())&&P.listenerReady(c.data(),tenantId);
+ return {...no,ready,available:ready&&store.deliveryStripeEnabled===true&&require("./delivery-opening-hours").getDeliveryOpeningStatus(store,new Date()).open};
 }
 async function customerStatus(request,{db=getFirestore(),env=process.env}={}){
  const {tenantId,orderId,capability}=request.data||{};
