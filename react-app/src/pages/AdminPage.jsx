@@ -1,4 +1,4 @@
-import { StripeConnectDeliveryAvailability } from "@/components/StripeConnectDeliveryAvailability";
+import { StripeConnectDeliveryCard } from "@/components/StripeConnectDeliveryCard";
 import { TelegramSettingsPanel } from "@/components/TelegramSettingsPanel";
 import { LKShopPairingPanel } from "@/components/LKShopPairingPanel";
 import { PaymentCompanionPairingCard } from "@/components/PaymentCompanionPairingCard";
@@ -1994,7 +1994,7 @@ export function AdminPage() {
                   </label>
                   <div className="menu-category">ลูกค้าสามารถเลือก Stripe PromptPay หรือบัตรสำหรับ Delivery เมื่อบัญชี Stripe ของร้านพร้อมใช้งาน</div>
                   <div className="menu-category" role="note" style={{ marginTop: 6, color: "#125f37" }}>
-                      <i className="bi bi-shield-lock" aria-hidden="true"></i> ระบบ Stripe Connect สำหรับ Delivery ยังไม่เปิดใช้งานบน Firebase
+                      <i className="bi bi-shield-lock" aria-hidden="true"></i> ยังไม่เปิดรับชำระ Delivery จนกว่าบัญชี Stripe และ Webhook จะพร้อมใช้งาน
                     </div>
                 </section>
               </div>
@@ -2017,7 +2017,7 @@ export function AdminPage() {
                   <div className="field"><DynamicField id="bankAccountName" label={t("admin.store.bank_account_name")} value={storeForm.bankAccountName} className="admin-store-dynamic-field"><input className="input" id="bankAccountName" value={storeForm.bankAccountName} onChange={e => patchStore({ bankAccountName: e.target.value })} /></DynamicField></div>
                 </section>
               </div>
-              <div style={{ marginTop: 14 }}><StripeConnectDeliveryAvailability /></div>
+              <div style={{ marginTop: 14 }}><StripeConnectDeliveryCard isOwner={profile?.role==="owner"} /></div>
             </AdminSettingsGroup>
 
             <AdminSettingsGroup

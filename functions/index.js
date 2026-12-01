@@ -540,3 +540,5 @@ for(const [name,fn] of Object.entries(require("./lk-shop-notifications"))){
 }
 
 exports.notifyPgConnectRawNotice=require("./pg-connect-raw-notice-events").notifyPgConnectRawNotice;
+
+exports.getStripeConnectDeliveryAccount = require("./stripe-connect-delivery-account").getStripeConnectDeliveryAccount;
