@@ -241,7 +241,9 @@ export function PlatformPage() {
     setReceiverPersisted(next.configured === true && next.revision > 0);
   };
 
+  const lalamoveSavedEnvironment = useRef(EMPTY_LALAMOVE.environment);
   const applyLalamove = item => {
+    lalamoveSavedEnvironment.current = item?.environment || EMPTY_LALAMOVE.environment;
     setLalamove({ ...EMPTY_LALAMOVE, ...(item || {}) });
     setLalamoveInput({ apiKey: "", apiSecret: "" });
     setLalamoveClear({ apiKey: false, apiSecret: false });
@@ -538,7 +540,13 @@ export function PlatformPage() {
     setLalamoveTesting(true);
     setLalamoveError("");
     try {
-      await saveLalamove(null, { silent: true });
+      // Avoid unnecessary writes on a read-only probe of saved credentials.
+      if (lalamoveInput.apiKey.trim() || lalamoveInput.apiSecret.trim() ||
+          lalamoveClear.apiKey || lalamoveClear.apiSecret ||
+          lalamove.environment !== lalamoveSavedEnvironment.current) {
+        await saveLalamove(null, { silent: true });
+        setLalamoveBusy(true);
+      }
       const data = await testPlatformLalamove();
       applyLalamove(data.item);
       showToast(t("platform.lalamove.test_success"));

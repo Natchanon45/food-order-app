@@ -374,6 +374,9 @@ function lalamoveStatus(data = {}) {
   };
 }
 
+// Reduce per-instance CPU allocation for these low-throughput admin operations.
+const LALAMOVE_ADMIN_OPTIONS = { region: REGION, timeoutSeconds: 30, memory: "256MiB", cpu: "gcf_gen1", concurrency: 1, maxInstances: 2 };
+
 async function lalamoveRequest(data, method, path, body = null) {
   const environment = data.environment === "production" ? "production" : "sandbox";
   const apiKey = String(data.apiKey || "");
@@ -409,12 +412,12 @@ async function lalamoveRequest(data, method, path, body = null) {
   }
 }
 
-exports.getPlatformLalamove = onCall({ region: REGION }, async request => {
+exports.getPlatformLalamove = onCall(LALAMOVE_ADMIN_OPTIONS, async request => {
   await assertSuperAdmin(request.auth);
   return { item: lalamoveStatus(await privateData("lalamove")) };
 });
 
-exports.updatePlatformLalamove = onCall({ region: REGION }, async request => {
+exports.updatePlatformLalamove = onCall(LALAMOVE_ADMIN_OPTIONS, async request => {
   await assertSuperAdmin(request.auth);
   const data = request.data || {};
   const environment = data.environment === "production" ? "production" : data.environment === "sandbox" ? "sandbox" : null;
@@ -446,7 +449,7 @@ exports.updatePlatformLalamove = onCall({ region: REGION }, async request => {
   return { item: lalamoveStatus(next) };
 });
 
-exports.testPlatformLalamove = onCall({ region: REGION, timeoutSeconds: 20 }, async request => {
+exports.testPlatformLalamove = onCall(LALAMOVE_ADMIN_OPTIONS, async request => {
   await assertSuperAdmin(request.auth);
   const data = await privateData("lalamove");
   const ref = getFirestore().collection(PRIVATE_COLLECTION).doc("lalamove");
@@ -455,21 +458,32 @@ exports.testPlatformLalamove = onCall({ region: REGION, timeoutSeconds: 20 }, as
     throw new HttpsError("failed-precondition", "LALAMOVE_CREDENTIAL_PREFIX_MISMATCH");
   }
   const result = await lalamoveRequest(data, "GET", "/v3/cities");
-  if (!result.ok) {
-    await ref.set({ connectionVerifiedAt: null, updatedAt: FieldValue.serverTimestamp() }, { merge: true });
-    throw new HttpsError("unavailable", result.message || "LALAMOVE_CONNECTION_FAILED", { requestId: result.requestId });
+  if (!result.ok || !Array.isArray(result.json?.data) || !result.json.data.some(city => String(city?.locode || "").startsWith("TH "))) {
+    if (result.status === 401 || result.status === 403 || result.ok) {
+      await getFirestore().runTransaction(async tx => {
+        const current = (await tx.get(ref)).data() || {};
+        if (["environment", "apiKey", "apiSecret"].every(key => current[key] === data[key]))
+          tx.set(ref, { connectionVerifiedAt: null, updatedAt: FieldValue.serverTimestamp() }, { merge: true });
+      });
+    }
+    throw new HttpsError("unavailable", result.ok ? "LALAMOVE_TH_MARKET_NOT_AVAILABLE" : "LALAMOVE_CONNECTION_FAILED", { requestId: result.requestId, providerStatus: result.status });
   }
   const now = new Date();
-  await ref.set({
-    connectionVerifiedAt: now,
-    updatedBy: request.auth.uid,
-    updatedByEmail: request.auth.token?.email || "",
-    updatedAt: FieldValue.serverTimestamp(),
-  }, { merge: true });
+  await getFirestore().runTransaction(async tx => {
+    const current = (await tx.get(ref)).data() || {};
+    if (["environment", "apiKey", "apiSecret"].some(key => current[key] !== data[key]))
+      throw new HttpsError("aborted", "LALAMOVE_VERIFICATION_STALE");
+    tx.set(ref, {
+      connectionVerifiedAt: now,
+      updatedBy: request.auth.uid,
+      updatedByEmail: request.auth.token?.email || "",
+      updatedAt: FieldValue.serverTimestamp(),
+    }, { merge: true });
+  });
   return { ok: true, requestId: result.requestId, item: lalamoveStatus({ ...data, connectionVerifiedAt: now }) };
 });
 
-exports.registerPlatformLalamoveWebhook = onCall({ region: REGION, timeoutSeconds: 20 }, async request => {
+exports.registerPlatformLalamoveWebhook = onCall(LALAMOVE_ADMIN_OPTIONS, async request => {
   await assertSuperAdmin(request.auth);
   const data = await privateData("lalamove");
   if (!lalamoveStatus(data).ready) throw new HttpsError("failed-precondition", "LALAMOVE_PLATFORM_NOT_READY");

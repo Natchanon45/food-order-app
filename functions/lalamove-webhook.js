@@ -43,7 +43,7 @@ function nowIso() {
   return new Date().toISOString();
 }
 
-exports.lalamoveWebhook = onRequest({ region: REGION, timeoutSeconds: 20 }, async (req, res) => {
+exports.lalamoveWebhook = onRequest({ region: REGION, timeoutSeconds: 30, memory: "256MiB", cpu: "gcf_gen1", concurrency: 1, maxInstances: 5 }, async (req, res) => {
   if (req.method !== "POST") {
     res.set("Allow", "POST");
     return json(res, 405, { error: "METHOD_NOT_ALLOWED" });

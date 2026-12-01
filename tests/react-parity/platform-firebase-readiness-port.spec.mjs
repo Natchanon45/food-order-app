@@ -80,7 +80,8 @@ test("Firebase callable boundary and server-side super_admin authorization remai
   ]) assert.ok(firebaseAdapters.includes(name), name);
   assert.match(branding, /getPlatformBranding/);
   assert.match(branding, /updatePlatformBranding/);
-  for (const name of ["getPlatformBranding", "getPlatformGoogleApis", "getPlatformSlipVerification", "getPlatformLalamove"]) {
+  assert.match(backend, /exports\.getPlatformLalamove = onCall\(LALAMOVE_ADMIN_OPTIONS, async request => \{\s+await assertSuperAdmin\(request\.auth\)/);
+  for (const name of ["getPlatformBranding", "getPlatformGoogleApis", "getPlatformSlipVerification"]) {
     assert.match(backend, new RegExp(`exports\\.${name} = onCall\\(\\{ region: REGION \\}, async request => \\{\\s+await assertSuperAdmin\\(request\\.auth\\)`));
   }
 });
