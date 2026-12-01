@@ -40,7 +40,7 @@ function admitted(order={}){
  return String(order.paymentMethod||"").toLowerCase()==="promptpay"&&
   order.paymentStatus==="pending_verification"&&
   order.paymentQrMode==="confirmed_order_5m"&&
-  order.deliveryProvider==="lalamove"&&
+  ["self","lalamove"].includes(order.deliveryProvider)&&
   proof.status==="admitted_unverified"&&
   proof.bankConfirmed===false&&proof.paymentVerified===false&&
   proof.canDispatchRider===false&&

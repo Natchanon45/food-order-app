@@ -44,7 +44,7 @@ function pick({orders,notices,notice,store,link,tenantId,now}){
  amountMatches(o,notice)&&timeMatch(notice,windowOf(o),now));
  if(competitors.length!==1)return null;
  const candidate=competitors[0],o=candidate.order,w=windowOf(o);
- if(o.deliveryProvider!=="lalamove"||o.status!=="pending"||o.paymentStatus!=="pending_verification"||
+ if(!["self","lalamove"].includes(o.deliveryProvider)||o.status!=="pending"||o.paymentStatus!=="pending_verification"||
  o.paymentQrSlipFallbackStatus!=="not_required"||o.paymentSlipPath||o.slipEvidenceSha256||
  o.bankSlipRecheck==="requested"||o.kitchenReleasedAt||o.companionKitchenRelease||
  w.created<link.confirmedMs||qr.storeQrRevision(store)!==o.paymentQrReceiverRevision)return null;

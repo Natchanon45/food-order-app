@@ -10,7 +10,7 @@ function eligible({order,store,meta,tenantId,now}){
  const link=meta.receiverBinding;
  const current=receiver.receiver(store,"tenant");
  if(!w||now>=w.end||now<w.created||order.tenantId!==tenantId||
-    order.orderType!=="delivery"||order.deliveryProvider!=="lalamove"||
+    order.orderType!=="delivery"||!["self","lalamove"].includes(order.deliveryProvider)||
     order.paymentMethod!=="promptpay"||order.paymentQrMode!=="confirmed_order_5m"||
     order.status!=="pending"||order.paymentStatus!=="pending_verification"||
     order.paymentSlipPath||order.companionKitchenRelease||

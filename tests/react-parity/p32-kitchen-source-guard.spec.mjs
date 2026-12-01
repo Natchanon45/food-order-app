@@ -18,6 +18,8 @@ test("P3.2 Kitchen requires canonical paid delivery or strictly limited unverifi
   companionKitchenRelease:{status:"admitted_unverified",bankConfirmed:false,
    paymentVerified:false,canDispatchRider:false}};
  assert.equal(k.admitted(pending),true);
+ assert.equal(k.admitted({...pending,deliveryProvider:"self"}),true);
+ assert.equal(k.admitted({...pending,deliveryProvider:"unknown"}),false);
  for(const patch of [{paymentSlipPath:"tenants/abc/slip.png"},
   {companionKitchenRelease:{...pending.companionKitchenRelease,bankConfirmed:true}},
   {companionKitchenRelease:{...pending.companionKitchenRelease,canDispatchRider:true}},

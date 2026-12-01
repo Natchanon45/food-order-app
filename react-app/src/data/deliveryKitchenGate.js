@@ -8,7 +8,7 @@ export function deliveryKitchenAdmitted(order = {}) {
   if (method === 'promptpay')return status === 'paid' || (
     status === 'pending_verification' &&
     order.paymentQrMode === 'confirmed_order_5m' &&
-    order.deliveryProvider === 'lalamove' &&
+    ['self','lalamove'].includes(order.deliveryProvider) &&
     order.companionKitchenRelease?.status === 'admitted_unverified' &&
     order.companionKitchenRelease?.bankConfirmed === false &&
     order.companionKitchenRelease?.paymentVerified === false &&

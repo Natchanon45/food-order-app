@@ -31,7 +31,7 @@ test("duplicate amount windows, duplicate observations, previous admission and s
  for(const o of [{...order,paymentStatus:"paid"},{...order,status:"pending"}])
  assert.equal(pick({orders:[{id:"order-1",order},{id:"order-2",order:o}]}),null);
  assert.equal(pick({notices:[notice,{...notice,id:"notice-2"}]}),null);
- for(const patch of [{paymentSlipPath:"slip.png"},{companionKitchenRelease:{status:"admitted_unverified"}},{paymentQrReceiverRevision:"old"},{tenantId:"other-tenant"},{deliveryProvider:"self"}])
+ for(const patch of [{paymentSlipPath:"slip.png"},{companionKitchenRelease:{status:"admitted_unverified"}},{paymentQrReceiverRevision:"old"},{tenantId:"other-tenant"},{deliveryProvider:"unknown"}])
  assert.equal(pick({orders:[{id:"order-1",order:{...order,...patch}}]}),null);
 });
 test("test-only scope, no financial writes, ingest and claim are in same transaction",()=>{
@@ -65,4 +65,19 @@ test("customer progress is a read-only, scoped hint for plausible bank notices",
  assert.equal(p.eligible({order:{...order,paymentStatus:"paid"},store,meta,tenantId,now}),null);
  const src=readFileSync("functions/pg-connect-customer-progress.js","utf8");
  assert.doesNotMatch(src,/\b(?:tx|db)\.(?:set|update|create|delete|runTransaction)\(/);
+});
+
+test("self delivery QR uses exactly the same matching and progress conditions",()=>{
+ const self={...order,deliveryProvider:"self"};
+ const full={...notice,timeBasis:"bank_display_time",bankMs:created+30000};
+ for(const n of [notice,full]){
+  assert.equal(pick({orders:[{id:"self-order",order:self}],notice:n,notices:[n]}).candidate.id,"self-order");
+  assert.equal(pick({orders:[{id:"self-order",order:self},{id:"other",order}],notice:n,notices:[n]}),null);
+  assert.equal(pick({orders:[{id:"self-order",order:{...self,totalAmount:615}}],notice:n,notices:[n]}),null);
+ }
+ const p=require("../../functions/pg-connect-customer-progress");
+ const meta={receiverBinding:link,devices:[{id:"device-1",enabled:true,expiresMs:created+86400000}]};
+ assert.ok(p.eligible({order:self,store,meta,tenantId,now}));
+ assert.equal(p.eligible({order:{...self,deliveryProvider:"unknown"},store,meta,tenantId,now}),null);
+ assert.equal(p.eligible({order:self,store,meta,tenantId,now:created+300000}),null);
 });

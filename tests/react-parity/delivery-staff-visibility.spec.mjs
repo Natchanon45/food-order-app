@@ -35,3 +35,13 @@ test("actual cashier queue and notifications use source parity gate; QR resource
  assert.match(readFileSync("react-app/src/pages/CashierPage.jsx","utf8"),/if \(!deliveryStaffVisible\(order\)\) return false;/);
  assert.match(readFileSync("functions/payment-companion-qr.js","utf8"),/cpu:"gcf_gen1",concurrency:1,maxInstances:2/);
 });
+
+test("self-delivery receives kitchen and cashier visibility only with valid admission",()=>{
+ const self={...base,deliveryProvider:"self"};
+ assert.equal(deliveryStaffVisible(self),false);
+ const admitted={...self,companionKitchenRelease:{status:"admitted_unverified",bankConfirmed:false,paymentVerified:false,canDispatchRider:false}};
+ assert.equal(deliveryStaffVisible(admitted),true);
+ assert.equal(deliveryKitchenAdmitted(admitted),true);
+ assert.equal(deliveryKitchenAdmitted({...admitted,deliveryProvider:"unknown"}),false);
+ assert.equal(deliveryKitchenAdmitted({...admitted,companionKitchenRelease:{...admitted.companionKitchenRelease,canDispatchRider:true}}),false);
+});

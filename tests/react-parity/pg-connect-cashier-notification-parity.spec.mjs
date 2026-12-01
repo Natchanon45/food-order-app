@@ -16,6 +16,7 @@ const order={tenantId,billNo:"B261201-00004",orderType:"delivery",deliveryProvid
 const claim={tenantId,orderId,noticeId:notice.id};
 test("cashier may attest only a server-admitted order with original claim and unchanged receiving account/amount",()=>{
  assert.equal(p.checkEvidence(order,notice,claim,store,link,tenantId,orderId),true);
+ assert.equal(p.checkEvidence({...order,deliveryProvider:"self"},notice,claim,store,link,tenantId,orderId),true);
  for(const o of [{...order,totalAmount:408},{...order,status:"cancelled"},{...order,paymentSlipPath:"other.png"},{...order,paymentStatus:"paid"},{...order,lalamoveOrderId:"already-dispatched"}])
  assert.equal(p.checkEvidence(o,notice,claim,store,link,tenantId,orderId),false);
  assert.equal(p.checkEvidence(order,notice,{...claim,orderId:"other"},store,link,tenantId,orderId),false);
