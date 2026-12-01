@@ -51,6 +51,7 @@ async function enqueue(db,entry,{pilot=active(),at=Date.now()}={}){
   return {queued:0,skipped:"INVALID_OR_DISABLED"};
  const tenant=await db.collection("tenants").doc(entry.tenantId).get();
  if(tenant.data()?.active!==true)return {queued:0,skipped:"INACTIVE_TENANT"};
+ entry=await eventPolicy.withStoreName(db,entry,tenant.data());
  let queued=0;
  for(const purpose of new Set(entry.purposes)){
   if(!P.purposeValid("tenant",purpose))continue;
@@ -62,7 +63,7 @@ async function enqueue(db,entry,{pilot=active(),at=Date.now()}={}){
    if(device?.enabled!==true||device.scope!=="tenant"||
       device.tenantId!==entry.tenantId||device.purpose!==purpose)continue;
    if(await createNotice(db,doc.ref,eventKey(entry,purpose),purpose,
-     "tenant",entry.tenantId,kindLabels[entry.kind],entry.kind,at))queued++;
+     "tenant",entry.tenantId,eventPolicy.textFor(entry,purpose,{includeLink:false}).slice(0,1700),entry.kind,at))queued++;
   }
  }
  return {queued};
@@ -169,7 +170,7 @@ for(const [name,collection,idName,kind] of [
  });
 }
 exports.notifyLKShopTenantOrder=onDocumentWritten({
- document:"tenants/{tenantId}/orders/{orderId}",region:REGION,
+ document:"tenants/{tenantId}/orders/{orderId}",region:REGION,memory:"256MiB",cpu:"gcf_gen1",maxInstances:2,
 },async event=>{
  if(!active())return;
  const row=docs(event);

@@ -54,10 +54,11 @@ function orderEvent(tenantId,orderId,before,after){
  if(!kind)return null;
  const amountSatang=satang(after.totalAmount);
  if(!amountSatang)return null;
- const purposes=kind==="original_slip"||kind==="pending_slip"
+ const reconciled=kind==="paid"&&before?.companionKitchenRelease?.status==="admitted_unverified"&&after.cashierManualBankReceiptAttested===true;
+ const purposes=reconciled?["admin_store"]:kind==="original_slip"||kind==="pending_slip"
    ?["admin_store","cashier_delivery"]:kind==="cashier_rejected"?["admin_store"]:channels.PURPOSES;
  const bill=typeof after.billNo==="string"&&/^B[0-9]{6}-(?:[0-9]{5,10}|L[0-9A-F]{12})$/.test(after.billNo)?after.billNo:orderId;
- return {kind,tenantId,orderId,amountSatang,bill,purposes};
+ return {kind,tenantId,orderId,amountSatang,bill,purposes,reconciled,...(uat?{release:after.companionKitchenRelease}:{} )};
 }
 function financeEvent(tenantId,receiptId,kind,before,after){
  if(!ID.test(tenantId||"")||!ID.test(receiptId||"")||!after||
@@ -78,17 +79,45 @@ function financeEvent(tenantId,receiptId,kind,before,after){
   "รับหลักฐานแล้ว โปรดตรวจเงื่อนไขในระบบ ยังไม่ใช่การอนุมัติ";
  return {kind,tenantId,orderId:receiptId,amountSatang,bill:receiptId,purposes:["admin_store"],result,phase:next};
 }
-function textFor(entry,purpose){
+// Port of LUKKAJA payment_companion_kitchen_admission.go and
+// restaurant_cashier_bank_transfer_reconcile.go. Both channels share the body.
+function admissionBody(entry){
+ const r=entry.release||{},seconds=Math.abs(Number(r.timeDifferenceSeconds)||0);
+ const amount=(entry.amountSatang/100).toFixed(2);
+ const store=entry.storeName||entry.tenantId;
+ if(entry.reconciled)return ["✅ แคชเชียร์ตรวจรับเงินจริงแล้ว • พร้อมเพย์/โอนเงิน",
+  "เลขที่บิล: "+entry.bill,"ร้าน: "+store,"ยอดรับเงิน: "+amount+" บาท",
+  "สถานะ: ชำระแล้ว","หมายเหตุ: ครัวได้รับออร์เดอร์ก่อนหน้านี้ ไม่ส่งเข้าครัวซ้ำ"].join("\n");
+ if(entry.kind!=="uat_kitchen")return "";
+ const timing=r.timeBasis==="device_observed_only"
+  ?"LINE ส่งข้อความตัด • Android รับหลังสร้างออเดอร์ "+seconds+" วินาที (ไม่มีเวลาโอนธนาคาร)"
+  :r.timeBasis==="device_observed_same_bank_minute"
+   ?"LINE ระบุเวลาเป็นนาที • อุปกรณ์รับแจ้งหลังสร้างออเดอร์ "+seconds+" วินาที (ไม่ใช่เวลาโอนที่แน่ชัด)"
+   :(r.matchMode==="notification_before_order"?"โอนก่อนสั่ง: ":"โอนหลังยืนยัน: ")+seconds+" วินาที";
+ return ["🍳 ปล่อยออเดอร์เข้าครัวจากรายการแจ้งเงินเข้า",
+  "ร้าน: "+store,"เลขที่บิล: "+entry.bill,"ยอดจับคู่: "+amount+" บาท",
+  "บัญชีรับเงินที่ผูก: "+(/^[a-z]+$/.test(r.bankCode||"")?r.bankCode:"-")+" ••••"+(/^\d{4}$/.test(r.accountLast4||"")?r.accountLast4:"-"),
+  timing,"รูปแบบตรวจสอบ: "+(["qr_partial_observed","qr_after_order","notification_before_order"].includes(r.matchMode)?r.matchMode:"-"),
+  "⚠️ Android/LINE ไม่ใช่ธนาคารยืนยันเงิน โปรดตรวจรับเงินจริง",
+  "⚠️ ห้ามเรียก Lalamove จนกว่าจะยืนยันเงิน"].join("\n");
+}
+async function withStoreName(db,entry,tenant){
+ const store=(await db.collection("tenants").doc(entry.tenantId).collection("settings").doc("store").get()).data()||{};
+ return {...entry,storeName:String(store.shopName||tenant?.name||entry.tenantId).trim().slice(0,150)};
+}
+function textFor(entry,purpose,{includeLink=true}={}){
  if(!entry||!ALLOWED.has(purpose)||!entry.purposes.includes(purpose)||!kinds[entry.kind])return "";
  const amount=new Intl.NumberFormat("th-TH",{minimumFractionDigits:2,maximumFractionDigits:2}).format(entry.amountSatang/100);
  const path=purpose==="kitchen_delivery"?"kitchen":purpose==="cashier_delivery"?"cashier":"admin";
  const link=SITE+"/"+path+(purpose==="admin_store"?"":"?orderId="+encodeURIComponent(entry.orderId));
- return ["PENGUIN | "+kinds[entry.kind], "ร้าน: "+entry.tenantId,
+ const sourceBody=admissionBody(entry);
+ if(sourceBody)return sourceBody+(includeLink?"\n"+link:"");
+ return ["PENGUIN | "+kinds[entry.kind], "ร้าน: "+(entry.storeName||entry.tenantId),
    "เลขที่บิล/อ้างอิง: "+entry.bill,
    "ยอดรายการ: "+amount+" บาท",
    ...(entry.result?["สถานะ: "+entry.result]:[]),
    "Telegram เป็นเพียงข้อความแจ้งเตือน ไม่ใช่หลักฐานธนาคาร",
-   link].join("\n");
+   ...(includeLink?[link]:[])].join("\n");
 }
 function eventRef(db,entry,purpose){
  const key=createHash("sha256").update([entry.tenantId,entry.orderId,entry.kind,entry.phase||"",purpose].join("|")).digest("hex");
@@ -98,6 +127,7 @@ async function queue(db,entry){
  if(!entry)return {queued:0,skipped:"INVALID_EVENT"};
  const tenant=await db.collection("tenants").doc(entry.tenantId).get();
  if(tenant.data()?.active!==true)return {queued:0,skipped:"TENANT_INACTIVE"};
+ entry=await withStoreName(db,entry,tenant.data());
  let queued=0;
  for(const purpose of entry.purposes){
   const config=(await channels.channel(db,entry.tenantId,purpose).get()).data()||{};
@@ -150,7 +180,7 @@ async function deliver(db,tenantId,eventId,fetcher=fetch){
 const snapshot=event=>({before:event.data?.before?.exists?event.data.before.data():null,
  after:event.data?.after?.exists?event.data.after.data():null});
 exports.notifyTenantTelegramDelivery=onDocumentWritten({
- document:"tenants/{tenantId}/orders/{orderId}",region:REGION,
+ document:"tenants/{tenantId}/orders/{orderId}",region:REGION,memory:"256MiB",cpu:"gcf_gen1",maxInstances:2,
 },async event=>{
  const {tenantId,orderId}=event.params||{},row=snapshot(event);
  return queue(getFirestore(),orderEvent(tenantId,orderId,row.before,row.after));
@@ -175,6 +205,6 @@ exports.notifyTenantTelegramHybridPlatformFee=onDocumentWritten({
 });
 exports.deliverTenantTelegramEvent=onDocumentCreated({
  document:"tenants/{tenantId}/telegramOutbox/{eventId}",
- region:REGION,secrets:[telegramKey],timeoutSeconds:25,
+ region:REGION,secrets:[telegramKey],timeoutSeconds:25,memory:"256MiB",cpu:"gcf_gen1",maxInstances:2,
 },async event=>deliver(getFirestore(),event.params.tenantId,event.params.eventId));
-exports._privateForTests={satang,orderEvent,financeEvent,textFor,eventRef,queue,deliver};
+exports._privateForTests={satang,orderEvent,financeEvent,textFor,admissionBody,withStoreName,eventRef,queue,deliver};

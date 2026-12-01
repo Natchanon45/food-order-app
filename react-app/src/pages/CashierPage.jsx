@@ -1,7 +1,6 @@
 import { deliveryStaffVisible } from "@/data/deliveryStaffVisibility.js";
 import "@/ui/react-port-cashier.css";
 import "@/ui/react-port-order-header-compact.css";
-import { CompanionCashierReview } from "@/components/CompanionCashierReview";
 import { placeWithFreshLalamoveQuote, lalamoveFeeChanged } from "@/data/cashierLalamoveRequote.mjs";
 import { DeliveryOrderHeading } from "@/components/DeliveryOrderHeading";
 import { TelegramOrderFocus } from "@/components/TelegramOrderFocus";
@@ -406,25 +405,27 @@ function DeliveryCard({ order, t, money, formatTime, slipUrl, busy, busyKey, act
           onClick={()=>actions.rejectLateSlip(order)}><i className="bi bi-x-circle app-icon" aria-hidden="true"/><span>ไม่อนุมัติ · ยกเลิกออเดอร์</span></button>
       </div>
     </section>}
-    {!qrLateSlipReview(order) && order.paymentStatus === "pending_verification" && order.paymentMethod === "promptpay" && <CompanionCashierReview key={order.id} orderId={order.id} notificationFirst={order.bankTransferReviewFlow==="notification_first"} notify={showToast} />}
-    {order.companionKitchenRelease?.status==="admitted_unverified"&&order.paymentStatus!=="paid"&&
-      <div className="card" role="status" style={{marginTop:10,padding:"10px 12px",background:"#fff8e9",border:"1px solid #efd9a8",boxShadow:"none"}}>
-        <strong>ส่งเข้าครัวจากรายการแจ้งเงินเข้าแล้ว (ยังไม่ยืนยันชำระ)</strong>
-        <div className="menu-category">ตรวจการรับเงินจริงแยกต่างหาก Lalamove ยังไม่สามารถเรียกจัดส่งได้</div>
-      </div>}
+      {actions.canBankReconcile(order) &&
+       order.paymentStatus === "pending_verification" &&
+       order.companionKitchenRelease?.status === "admitted_unverified" &&
+       ["pending","accepted","cooking","ready"].includes(order.status)
+        ? <section className="cashier-bank-review-card cashier-bank-alert-reconciliation" role="status">
+            <strong className="cashier-bank-review-title"><i className="bi bi-shield-check" aria-hidden="true" /> ยอด Android/LINE ตรงเงื่อนไข</strong>
+            <p>ยังไม่ได้ยืนยันรับเงินจริงจากธนาคาร กรุณาตรวจรายการเงินเข้าบัญชีของร้านด้วยตนเองก่อนยืนยันชำระเงิน การกดปุ่มนี้ไม่ส่งเข้าครัวซ้ำ</p>
+            <div className="cashier-bank-review-actions">
+              <button type="button" className="btn btn-primary" disabled={busy}
+                data-bank-cashier-reconcile={order.id} onClick={()=>actions.bankReconcile(order)}>
+                <i className="bi bi-patch-check app-icon" aria-hidden="true"></i>
+                <span>ยืนยันชำระแล้ว</span>
+              </button>
+            </div>
+          </section> : null}
     <CashierSafeOrderActions order={order} t={t} busy={busy} actions={actions} placingLalamove={busyKey === ("ll-place:" + order.id)}>
       <a className="btn btn-dark" href={cashierRoute(`/receipt/?order=${encodeURIComponent(order.id)}`)} target="_blank" rel="noopener noreferrer"><i className="bi bi-printer app-icon"></i><span>{t("cashier.common.print")}</span></a>
       <button className="btn btn-warning cashier-view-bill-action" type="button" aria-label={t("cashier.bill_preview.view")} onClick={() => actions.viewBill(order, slipUrl)}><i className="bi bi-eye app-icon" aria-hidden="true"></i><span>{t("cashier.bill_preview.view")}</span></button>
-      {order.paymentStatus !== "paid" && order.paymentMethod === "promptpay"
-        ? (qrLateSlipReview(order) ? null : <span className="badge warning" role="status" data-delivery-superadmin-review={order.id}>
-            {order.bankTransferReviewFlow==="notification_first"?"รอตรวจสอบรายการแจ้งเงินเข้า":t("cashier.payment.slip_manual_superadmin")}
-          </span>)
-        : order.paymentStatus !== "paid" && !isLalamoveCod(order) && order.slipCheckStatus !== "matched"
-          ? <button className="btn btn-primary cashier-payment-action" type="button"
-              disabled={busy} onClick={() => actions.pay(order)}>
-              <i className="bi bi-cash-coin app-icon" aria-hidden="true"></i>
-              <span>{t("cashier.payment.receive")}</span>
-            </button> : null}
+      {order.paymentStatus !== "paid" && !isLalamoveCod(order) &&
+        !(order.orderType === "delivery" && order.paymentMethod === "promptpay") &&
+        order.slipCheckStatus !== "matched" ? <button className="btn btn-primary cashier-payment-action" type="button" disabled={busy} onClick={() => actions.pay(order)}><i className="bi bi-cash-coin app-icon" aria-hidden="true"></i><span>{t("cashier.payment.receive")}</span></button> : null}
       {lalamoveCodAwaitingSettlement(order) ? <span className="badge warning" role="status" data-cod-unreconciled={order.id}>{t("cashier.lalamove.cod_waiting_settlement")}</span> : null}
     </CashierSafeOrderActions>
   </article>;
@@ -1086,6 +1087,33 @@ export function CashierPage() {
     }finally{setBusyKey("");}
   };
 
+  const canBankReconcile = order => ["owner","admin","cashier"].includes(profile?.role)&&
+    order?.orderType==="delivery"&&order.paymentMethod==="promptpay"&&
+    order.paymentQrMode==="confirmed_order_5m"&&order.kitchenAdmissionSource==="bank_notification_merchant_risk"&&
+    order.companionKitchenRelease?.purpose==="uat_merchant_risk_kitchen_only"&&
+    order.companionKitchenRelease?.status==="admitted_unverified"&&order.paymentStatus==="pending_verification"&&
+    ["pending","accepted","cooking","ready"].includes(order.status)&&!order.paymentSlipPath;
+  const bankReconcile = async order => {
+    if(busyKey||!canBankReconcile(order))return;
+    const yes=await sweetConfirm(
+      "เลขที่บิล "+(order.billNo||"-")+"\nยอดรายการ "+Number(order.totalAmount||0).toFixed(2)+
+      " บาท\n\nออร์เดอร์นี้ส่งเข้าครัวแล้วจาก Android/LINE Alert (ยังไม่ใช่ธนาคารรับรองยอดโอน)"+
+      "\n\nคุณได้เปิดตรวจบัญชีธนาคารที่รับเงินจริงของร้าน และยืนยันว่ามียอดนี้เข้าจริงตรงกับคำสั่งซื้อใช่หรือไม่?"+
+      "\n\nยืนยันแล้วระบบจะเปลี่ยนเฉพาะสถานะการเงินเป็นชำระแล้ว โดยไม่ส่ง Telegram เข้าครัวซ้ำ",
+      {title:"ตรวจบัญชีรับเงินจริง",confirmText:"ยืนยันชำระแล้ว",
+       cancelText:"กลับไปตรวจสอบ",cancelIcon:"arrow-left",
+       variant:"cashier-bank-reconcile",type:"warning"});
+    if(!yes)return;
+    setBusyKey("bank-reconcile:"+order.id);
+    try{
+      const {data:confirmed}=await httpsCallable(functions,"reconcileCashierPgConnect")({orderId:order.id,confirmationNote:"cashier_checked_actual_store_bank_account"});
+      if(confirmed?.id!==order.id||confirmed.paymentStatus!=="paid"||confirmed.bankReceiptAttested!==true)throw Error("BANK_RECONCILE_UNAVAILABLE");
+      setOrders(current=>current.map(row=>row.id===confirmed.id?{...row,paymentStatus:confirmed.paymentStatus,paymentReviewRequired:false,cashierManualBankReceiptAttested:true}:row));
+      showToast("บันทึกยืนยันรับเงินจริงแล้ว • สถานะชำระแล้ว (ไม่มีแจ้งครัวซ้ำ)");
+    }catch(error){
+      showToast("ยังยืนยันรับเงินจริงไม่ได้: "+String(error?.message||"BANK_RECONCILE_UNAVAILABLE"),"error");
+    }finally{setBusyKey("");}
+  };
   const canRejectLateSlip = order => ["owner","admin","cashier"].includes(profile?.role) &&
     order?.orderType==="delivery" && order.deliveryProvider==="lalamove" &&
     order.status==="pending" && order.paymentStatus==="pending_verification" &&
@@ -1458,6 +1486,8 @@ export function CashierPage() {
     callPickup,
     pickupDone,
     cancelOrder,
+    canBankReconcile,
+    bankReconcile,
     canRejectLateSlip,
     approveLateSlip,
     rejectLateSlip,
