@@ -1857,10 +1857,10 @@ export function AdminPage() {
             className="admin-companion-observer-card"
             icon="activity"
             accent="green"
-            heading={<h2 className="admin-companion-observer-heading" title="ภาพรวมการแจ้งเงินเข้า · Android / PG Notify" aria-label="ภาพรวมการแจ้งเงินเข้า · Android / PG Notify">
+            heading={<div><h2 className="admin-companion-observer-heading" title="ภาพรวมการแจ้งเงินเข้า · Android / PG Notify" aria-label="ภาพรวมการแจ้งเงินเข้า · Android / PG Notify">
               <span className="admin-companion-observer-heading-full" aria-hidden="true">ภาพรวมการแจ้งเงินเข้า · Android / PG Notify</span>
               <span className="admin-companion-observer-heading-compact" aria-hidden="true">สรุปเงินเข้า · Android/PG Notify</span>
-            </h2>}
+            </h2><div className="menu-category">ตรวจสอบประวัติแจ้งเงินเข้าและการจับคู่รายการชำระเงิน</div></div>}
             initiallyOpen={false}
             t={t}
             style={{ marginBottom: 16 }}

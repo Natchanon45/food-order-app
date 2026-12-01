@@ -61,3 +61,10 @@ test("P2.1 source observer uses real PG Notify history and no unsupported provid
  assert.match(observer,/ไม่ใช่ยอดเงินที่ธนาคารยืนยัน/);
  assert.match(observer,/item.pushSent==null/);
 });
+
+test("Observer card shows its description in the heading even when collapsed",()=>{
+ const page=read("react-app/src/pages/AdminPage.jsx");
+ const card=page.slice(page.indexOf('id="paymentCompanionObserverCard"'),page.indexOf('<PaymentCompanionObserverCard isOwner='));
+ assert.ok(card.includes('<div className="menu-category">ตรวจสอบประวัติแจ้งเงินเข้าและการจับคู่รายการชำระเงิน</div>'));
+ assert.ok(card.includes('initiallyOpen={false}'));
+});
