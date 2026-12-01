@@ -1,10 +1,5 @@
 /* Exact source parity styles, compiled with Vite, no runtime CSS fetch. */
 
-
-
-
-
-
 /* The source public-contact-card has display:grid, which overrides the
    browser's [hidden] rule. A failed privileged GET must never reveal a
    local-default customer-facing preview. */

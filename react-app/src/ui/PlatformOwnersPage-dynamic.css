@@ -1,4 +1,7 @@
-/* Pinned LUKKAJA 7e47e85f owner page container override. */
+/* Source Super Admin owner/stores management styling, compiled through Vite. */
+
+/* Preserve the pinned React SOURCE page width despite the shared
+   .container 1120px rule after Vite combines all module CSS. */
 .container.platform-owners-page {
   width: min(1480px, 100%);
   max-width: 100%;

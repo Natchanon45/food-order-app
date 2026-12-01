@@ -130,6 +130,7 @@ function recalculateOrder(order, items) {
 }
 
 function nextActions(order, t) {
+  if (!deliveryKitchenAdmitted(order)) return [];
   const status = walkInKitchenStatus(order);
   if (status === "pending") return [["accepted", t("kitchen.actions.accept"), "btn-primary", "check", "kitchen-accept-action"]];
   if (status === "accepted") return [["cooking", t("kitchen.actions.start"), "btn-warning", "hourglass-split", "kitchen-start-action"]];
@@ -237,13 +238,13 @@ function KitchenOrderCard({
           {item.kitchenAddOperationId ? <span className="badge warning" style={{marginLeft:6}}>{t("quick_order.deferred.new_items")}</span> : null}
           {item.note ? <><br /><small>{t("kitchen.order.item_note")} {item.note}</small></> : null}
           {item.cancelled ? <><br /><small>{t("kitchen.states.cancelled")}</small></>
-            : item.kitchenPreviouslyServed ? <div className="kitchen-item-actions"><span className="badge">{t("quick_order.deferred.already_served")}</span><button className="btn btn-sm" type="button" disabled={locked || isWalkIn(order)} data-edit-item={order.id} data-item-index={index} onClick={() => onEditItem(order, index)}><i className="bi bi-pencil-square app-icon" aria-hidden="true"></i><span>{t("kitchen.actions.edit")}</span></button><button className="btn btn-danger btn-sm" type="button" disabled={locked || (isWalkIn(order) && order.paymentStatus === "paid")} data-cancel-item={order.id} data-item-index={index} onClick={() => onCancelItem(order, index)}><i className="bi bi-x-circle app-icon" aria-hidden="true"></i><span>{t("admin.common.delete")}</span></button></div>
+            : item.kitchenPreviouslyServed ? <div className="kitchen-item-actions"><span className="badge">{t("quick_order.deferred.already_served")}</span><button className="btn btn-sm" type="button" disabled={locked || isWalkIn(order)} data-edit-item={order.id} data-item-index={index} onClick={() => onEditItem(order, index)}><i className="bi bi-pencil-square app-icon" aria-hidden="true"></i><span>{t("kitchen.actions.edit")}</span></button><button className="btn btn-danger btn-sm" type="button" disabled={locked || (isWalkIn(order) && order.paymentStatus === "paid")} data-cancel-item={order.id} data-item-index={index} onClick={() => onCancelItem(order, index)}><i className="bi bi-trash3 app-icon" aria-hidden="true"></i><span>{t("admin.common.delete")}</span></button></div>
             : supportsItemServe(order) && item.served === true
-              ? <div className="kitchen-item-actions"><span className="badge">{t("kitchen.actions.served")}</span><button className="btn btn-sm" type="button" disabled={locked || isWalkIn(order)} data-edit-item={order.id} data-item-index={index} onClick={() => onEditItem(order, index)}><i className="bi bi-pencil-square app-icon" aria-hidden="true"></i><span>{t("kitchen.actions.edit")}</span></button><button className="btn btn-danger btn-sm" type="button" disabled={locked || (isWalkIn(order) && order.paymentStatus === "paid")} data-cancel-item={order.id} data-item-index={index} onClick={() => onCancelItem(order, index)}><i className="bi bi-x-circle app-icon" aria-hidden="true"></i><span>{t("admin.common.delete")}</span></button></div>
+              ? <div className="kitchen-item-actions"><span className="badge">{t("kitchen.actions.served")}</span><button className="btn btn-sm" type="button" disabled={locked || isWalkIn(order)} data-edit-item={order.id} data-item-index={index} onClick={() => onEditItem(order, index)}><i className="bi bi-pencil-square app-icon" aria-hidden="true"></i><span>{t("kitchen.actions.edit")}</span></button><button className="btn btn-danger btn-sm" type="button" disabled={locked || (isWalkIn(order) && order.paymentStatus === "paid")} data-cancel-item={order.id} data-item-index={index} onClick={() => onCancelItem(order, index)}><i className="bi bi-trash3 app-icon" aria-hidden="true"></i><span>{t("admin.common.delete")}</span></button></div>
               : locked ? <div className="kitchen-item-actions kitchen-item-locked-actions"><span className="badge" title={lockedItemLabel(order, t)}><span className="kitchen-lock-label-full">{lockedItemLabel(order, t)}</span><span className="kitchen-lock-label-compact">{lalamoveDispatchActive(order) ? t("kitchen.lalamove.locked_compact") : lockedItemLabel(order, t)}</span></span></div>
                 : <div className="kitchen-item-actions">
                     <button className="btn btn-sm" type="button" disabled={locked || isWalkIn(order)} data-edit-item={order.id} data-item-index={index} onClick={() => onEditItem(order, index)}><i className="bi bi-pencil-square app-icon" aria-hidden="true"></i><span>{t("kitchen.actions.edit")}</span></button>
-                    <button className="btn btn-danger btn-sm" type="button" disabled={locked || (isWalkIn(order) && order.paymentStatus === "paid")} data-cancel-item={order.id} data-item-index={index} onClick={() => onCancelItem(order, index)}><i className="bi bi-x-circle app-icon" aria-hidden="true"></i><span>{t("admin.common.delete")}</span></button>
+                    <button className="btn btn-danger btn-sm" type="button" disabled={locked || (isWalkIn(order) && order.paymentStatus === "paid")} data-cancel-item={order.id} data-item-index={index} onClick={() => onCancelItem(order, index)}><i className="bi bi-trash3 app-icon" aria-hidden="true"></i><span>{t("admin.common.delete")}</span></button>
                     {canServeItem(order, item) ? <button className="btn btn-dark btn-sm kitchen-serve-item-action" type="button" data-serve-item={order.id} data-item-index={index} onClick={() => onServeItem(order, index)}><i className="bi bi-send-check app-icon" aria-hidden="true"></i><span>{t("kitchen.actions.serve_item")}</span></button> : null}
                   </div>}
         </li>
@@ -369,7 +370,15 @@ export function KitchenPage() {
   const formatTime = value => {
     const date = valueToDate(value);
     if (!date) return "-";
-    return new Intl.DateTimeFormat(intlLocale, { hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(date);
+    return new Intl.DateTimeFormat("en-GB-u-ca-gregory", {
+      timeZone: "Asia/Bangkok",
+      day: "2-digit",
+      month: "2-digit",
+      year: "numeric",
+      hour: "2-digit",
+      minute: "2-digit",
+      hourCycle: "h23",
+    }).format(date).replace(",", "");
   };
 
   useEffect(() => {

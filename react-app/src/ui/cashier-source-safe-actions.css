@@ -4,7 +4,7 @@
  * !important 40px/icon-only controls, so the narrow exceptions below are
  * necessary to preserve readable labels on the full-order action row.
  */
-body.cashier-page .order-card > .order-actions:is(.kitchen-safe-order-actions, .cashier-safe-order-actions) {
+body:is(.kitchen-page, .cashier-page) .order-card > .order-actions:is(.kitchen-safe-order-actions, .cashier-safe-order-actions) {
   box-sizing: border-box;
   display: flex !important;
   flex-flow: row nowrap !important;
@@ -15,7 +15,7 @@ body.cashier-page .order-card > .order-actions:is(.kitchen-safe-order-actions, .
   min-width: 0;
 }
 
-body.cashier-page .order-card > .order-actions:is(.kitchen-safe-order-actions, .cashier-safe-order-actions) > :is(.kitchen-cancel-order-action, .cashier-cancel-order-action) {
+body:is(.kitchen-page, .cashier-page) .order-card > .order-actions:is(.kitchen-safe-order-actions, .cashier-safe-order-actions) > :is(.kitchen-cancel-order-action, .cashier-cancel-order-action) {
   order: 0;
   flex: 0 0 auto !important;
   align-self: center;
@@ -23,7 +23,7 @@ body.cashier-page .order-card > .order-actions:is(.kitchen-safe-order-actions, .
   white-space: nowrap !important;
 }
 
-body.cashier-page .order-card > .order-actions:is(.kitchen-safe-order-actions, .cashier-safe-order-actions) > :is(.kitchen-primary-order-actions, .cashier-primary-order-actions) {
+body:is(.kitchen-page, .cashier-page) .order-card > .order-actions:is(.kitchen-safe-order-actions, .cashier-safe-order-actions) > :is(.kitchen-primary-order-actions, .cashier-primary-order-actions) {
   order: 1;
   display: flex;
   flex: 1 1 0%;
@@ -167,10 +167,10 @@ body.cashier-page .order-card > .cashier-bank-alert-reconciliation .cashier-bank
 }
 
 @media (max-width: 400px) {
-  body.cashier-page .order-card > .order-actions:is(.kitchen-safe-order-actions, .cashier-safe-order-actions) {
+  body:is(.kitchen-page, .cashier-page) .order-card > .order-actions:is(.kitchen-safe-order-actions, .cashier-safe-order-actions) {
     gap: 6px !important;
   }
-  body.cashier-page .order-card > .order-actions:is(.kitchen-safe-order-actions, .cashier-safe-order-actions) > :is(.kitchen-primary-order-actions, .cashier-primary-order-actions) {
+  body:is(.kitchen-page, .cashier-page) .order-card > .order-actions:is(.kitchen-safe-order-actions, .cashier-safe-order-actions) > :is(.kitchen-primary-order-actions, .cashier-primary-order-actions) {
     gap: 4px;
   }
   body.cashier-page .order-card > .cashier-safe-order-actions .btn,

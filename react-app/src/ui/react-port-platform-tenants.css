@@ -1,3 +1,5 @@
+/* Original Super Admin tenants, revenue share, wallet and printing styles. */
+
 /* Correct source layout after global Vite CSS bundling.
    Source tenant-admin.css/clarity.css both specify 1480px, but the global
    app.css .container (1120px) can be emitted later in the combined entry

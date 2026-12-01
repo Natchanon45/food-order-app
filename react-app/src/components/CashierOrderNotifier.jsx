@@ -1,10 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { useI18n } from "@/i18n/I18nProvider";
+import { useI18n } from "../i18n/I18nProvider";
 import { createOrderAlertAudioController } from "./orderAlertAudio";
-import { deliveryKitchenAdmitted } from "@/data/deliveryKitchenGate";
+import { deliveryKitchenAdmitted } from "../data/deliveryKitchenGate";
 import { cashierOrderAlertEligible } from "./orderAlertEligibility";
 import { browserOrderNotificationAvailable, orderArrivalWebAlert,
-  readOrderAlertPreference, writeOrderAlertPreference } from "@/data/orderAlertPreferences.mjs";
+  readOrderAlertPreference, writeOrderAlertPreference } from "../data/orderAlertPreferences.mjs";
 import "@/ui/order-alert-notifier.css";
 
 const initialEnabled = surface => {

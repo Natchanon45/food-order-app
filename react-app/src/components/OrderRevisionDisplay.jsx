@@ -1,4 +1,4 @@
-import { originalItemRevision, originalNetRevision, originalCombinedNetRevision } from "@/data/orderRevision.mjs";
+import { originalItemRevision, originalNetRevision, originalCombinedNetRevision } from "../data/orderRevision.mjs";
 import "@/ui/cashier-source-order-revisions.css";
 
 // Original values are immutable display history from the Go-signed payload.

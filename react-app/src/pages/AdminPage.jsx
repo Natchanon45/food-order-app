@@ -167,12 +167,12 @@ function normalizedPromotion(settings = {}) {
   const freeShipping = value.freeShipping && typeof value.freeShipping === "object" ? value.freeShipping : {};
   const freeGift = value.freeGift && typeof value.freeGift === "object" ? value.freeGift : {};
   return {
+    discountRules: normalizeDeliveryDiscount(value.deliveryDiscount ?? value.discountRules),
     freeShippingEnabled: freeShipping.enabled === true || value.freeShippingEnabled === true,
     freeShippingMinimumSubtotal: Math.max(
       0,
       Number(freeShipping.minimumSubtotal ?? value.freeShippingMinimumSubtotal ?? 500) || 0,
     ),
-    discountRules: normalizeDeliveryDiscount(value.deliveryDiscount ?? value.discountRules),
     freeGiftEnabled: freeGift.enabled === true || value.freeGiftEnabled === true,
     freeGiftMaxSelectableItems: Math.max(
       1,
@@ -190,11 +190,11 @@ function normalizedPromotion(settings = {}) {
 
 function promotionForStore(value = {}) {
   return {
+    deliveryDiscount: serializeDeliveryDiscount(value.discountRules),
     freeShipping: {
       enabled: value.freeShippingEnabled === true,
       minimumSubtotal: Math.round(Math.max(0, Number(value.freeShippingMinimumSubtotal || 0)) * 100) / 100,
     },
-    deliveryDiscount: serializeDeliveryDiscount(value.discountRules),
     freeGift: {
       enabled: value.freeGiftEnabled === true,
       maxSelectableItems: Math.max(1, Math.min(20, Number.parseInt(value.freeGiftMaxSelectableItems || 1, 10) || 1)),
@@ -556,26 +556,28 @@ function PromotionEditor({ value, onChange, menus, t, formatMoney, embedded = fa
         </label>
         <div className="admin-promotion-fields">
           <div className="field"><div className="admin-promotion-money-input"><DynamicField id="deliveryFreeShippingMinimumSubtotal" label={t("admin.delivery_promotion.minimum_subtotal")}
-            value={value.freeShippingMinimumSubtotal} className="admin-delivery-promotion-dynamic-field"><input className="input" id="deliveryFreeShippingMinimumSubtotal" type="number" min="0" step="0.01" disabled={!value.freeShippingEnabled} value={value.freeShippingMinimumSubtotal} onChange={e => patch({ freeShippingMinimumSubtotal: Math.max(0, Number(e.target.value || 0)) })} /></DynamicField><span>{t("admin.common.baht")}</span></div></div>
+            value={value.freeShippingMinimumSubtotal} className="admin-delivery-promotion-dynamic-field">
+            <input className="input" id="deliveryFreeShippingMinimumSubtotal" type="number" min="0" step="0.01" disabled={!value.freeShippingEnabled} value={value.freeShippingMinimumSubtotal} onChange={e => patch({ freeShippingMinimumSubtotal: Math.max(0, Number(e.target.value || 0)) })} />
+          </DynamicField><span>{t("admin.common.baht")}</span></div></div>
         </div>
       </div>
       <div className="admin-delivery-promotion-block" id="deliveryDiscountSettings">
         <div className="admin-delivery-discount-toolbar">
           <label className="admin-promotion-toggle">
-            <input id="deliveryDiscountEnabled" type="checkbox" checked={value.discountRules?.enabled === true}
-              onChange={e => patch({ discountRules: { enabled: e.target.checked, tiers: value.discountRules?.tiers || [] } })} />
-            <span className="admin-promotion-toggle-ui" />
-            <span><strong>เปิดใช้ส่วนลดสำหรับคำสั่งซื้อ Delivery</strong>
-              <small>ใช้ยอดอาหารเป็นเกณฑ์ เลือกระดับสูงสุดที่ผ่านเงื่อนไขหนึ่งรายการ และแสดงส่วนลดใต้ค่าจัดส่ง</small></span>
+          <input id="deliveryDiscountEnabled" type="checkbox" checked={value.discountRules?.enabled === true}
+            onChange={e => patch({discountRules:{enabled:e.target.checked,tiers:value.discountRules?.tiers || []}})} />
+          <span className="admin-promotion-toggle-ui" />
+          <span><strong>เปิดใช้ส่วนลดสำหรับคำสั่งซื้อ Delivery</strong>
+            <small>ใช้ยอดอาหารเป็นเกณฑ์ เลือกระดับสูงสุดที่ผ่านเงื่อนไขหนึ่งรายการ และแสดงส่วนลดใต้ค่าจัดส่ง</small></span>
           </label>
           <button type="button" className="btn btn-sm admin-delivery-discount-add"
-            onClick={() => patch({ discountRules: { ...(value.discountRules || { enabled: false }), tiers: [...(value.discountRules?.tiers || []),
-              { id: `discount-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 9)}`, minimumSubtotal: "", amount: "" }] } })}>
+            onClick={() => patch({discountRules:{...value.discountRules,tiers:[...(value.discountRules?.tiers || []),
+              {id:`discount-${Date.now().toString(36)}-${Math.random().toString(36).slice(2,9)}`,minimumSubtotal:'',amount:''}]}})}>
             <i className="bi bi-plus-lg" aria-hidden="true"/> เพิ่มระดับส่วนลด
           </button>
         </div>
         <div className="admin-delivery-discount-rules">
-          {(value.discountRules?.tiers || []).map((rule, index) => (
+          {(value.discountRules?.tiers || []).map((rule,index) => (
             <div className="admin-delivery-discount-rule" key={rule.id}>
               <span className="admin-delivery-discount-number">{index + 1}</span>
               <div className="field">
@@ -583,7 +585,7 @@ function PromotionEditor({ value, onChange, menus, t, formatMoney, embedded = fa
                   className="admin-delivery-promotion-dynamic-field">
                   <input className="input" id={`deliveryDiscountMinimum-${rule.id}`} type="number" min="0.01" step="0.01" value={rule.minimumSubtotal}
                     disabled={!value.discountRules?.enabled}
-                    onChange={e => patch({ discountRules: { ...value.discountRules, tiers: value.discountRules.tiers.map(item => item.id === rule.id ? { ...item, minimumSubtotal: e.target.value } : item) } })} />
+                    onChange={e => patch({discountRules:{...value.discountRules,tiers:value.discountRules.tiers.map(item=>item.id===rule.id?{...item,minimumSubtotal:e.target.value}:item)}})}/>
                 </DynamicField>
               </div>
               <div className="field">
@@ -591,15 +593,16 @@ function PromotionEditor({ value, onChange, menus, t, formatMoney, embedded = fa
                   className="admin-delivery-promotion-dynamic-field">
                   <input className="input" id={`deliveryDiscountAmount-${rule.id}`} type="number" min="0.01" step="0.01" value={rule.amount}
                     disabled={!value.discountRules?.enabled}
-                    onChange={e => patch({ discountRules: { ...value.discountRules, tiers: value.discountRules.tiers.map(item => item.id === rule.id ? { ...item, amount: e.target.value } : item) } })} />
+                    onChange={e => patch({discountRules:{...value.discountRules,tiers:value.discountRules.tiers.map(item=>item.id===rule.id?{...item,amount:e.target.value}:item)}})}/>
                 </DynamicField>
               </div>
-              <button type="button" className="btn btn-sm btn-danger admin-delivery-discount-delete" aria-label={`ลบระดับส่วนลด ${index + 1}`}
-                onClick={() => patch({ discountRules: { ...value.discountRules, tiers: value.discountRules.tiers.filter(item => item.id !== rule.id) } })}>
+              <button type="button" className="btn btn-sm btn-danger admin-delivery-discount-delete" aria-label={`ลบระดับส่วนลด ${index+1}`}
+                onClick={() => patch({discountRules:{...value.discountRules,tiers:value.discountRules.tiers.filter(item=>item.id!==rule.id)}})}>
                 <i className="bi bi-trash" aria-hidden="true"/> ลบ
               </button>
             </div>
           ))}
+
           <small className="admin-promotion-help">ไม่จำกัดจำนวนระดับที่ร้านเพิ่มได้ · ยอดซ้ำหรือส่วนลดที่มากกว่ายอดขั้นต่ำจะไม่อนุญาตให้บันทึก · ร้านรับผิดชอบส่วนลดจากยอดอาหารเอง</small>
         </div>
       </div>
@@ -611,13 +614,19 @@ function PromotionEditor({ value, onChange, menus, t, formatMoney, embedded = fa
         </label>
         <div className="admin-promotion-fields admin-promotion-fields-three">
           <div className="field"><div className="admin-promotion-number-input"><DynamicField id="deliveryFreeGiftMaxSelectableItems" label={t("admin.delivery_promotion.max_gifts")}
-            value={value.freeGiftMaxSelectableItems} className="admin-delivery-promotion-dynamic-field"><input className="input" id="deliveryFreeGiftMaxSelectableItems" type="number" min="1" max="20" step="1" disabled={!value.freeGiftEnabled} value={value.freeGiftMaxSelectableItems} onChange={e => patch({ freeGiftMaxSelectableItems: Math.max(1, Math.min(20, Number.parseInt(e.target.value || 1, 10) || 1)) })} /></DynamicField><span>{t("admin.delivery_promotion.item_unit")}</span></div></div>
+            value={value.freeGiftMaxSelectableItems} className="admin-delivery-promotion-dynamic-field">
+            <input className="input" id="deliveryFreeGiftMaxSelectableItems" type="number" min="1" max="20" step="1" disabled={!value.freeGiftEnabled} value={value.freeGiftMaxSelectableItems} onChange={e => patch({ freeGiftMaxSelectableItems: Math.max(1, Math.min(20, Number.parseInt(e.target.value || 1, 10) || 1)) })} />
+          </DynamicField><span>{t("admin.delivery_promotion.item_unit")}</span></div></div>
           <div className="field"><DynamicField id="deliveryFreeGiftValidFrom" label={t("admin.delivery_promotion.valid_from")} value={value.freeGiftValidFrom}
             className="admin-native-date-dynamic-field"
-            description={t("admin.delivery_promotion.valid_from_help")}><input className="input" id="deliveryFreeGiftValidFrom" type="date" disabled={!value.freeGiftEnabled} value={value.freeGiftValidFrom} onChange={e => patch({ freeGiftValidFrom: e.target.value })} /></DynamicField></div>
+            description={t("admin.delivery_promotion.valid_from_help")}>
+            <input className="input" id="deliveryFreeGiftValidFrom" type="date" disabled={!value.freeGiftEnabled} value={value.freeGiftValidFrom} onChange={e => patch({ freeGiftValidFrom: e.target.value })} />
+          </DynamicField></div>
           <div className="field"><DynamicField id="deliveryFreeGiftValidUntil" label={t("admin.delivery_promotion.valid_until")} value={value.freeGiftValidUntil}
             className="admin-native-date-dynamic-field"
-            description={t("admin.delivery_promotion.valid_until_help")}><input className="input" id="deliveryFreeGiftValidUntil" type="date" disabled={!value.freeGiftEnabled} value={value.freeGiftValidUntil} onChange={e => patch({ freeGiftValidUntil: e.target.value })} /></DynamicField></div>
+            description={t("admin.delivery_promotion.valid_until_help")}>
+            <input className="input" id="deliveryFreeGiftValidUntil" type="date" disabled={!value.freeGiftEnabled} value={value.freeGiftValidUntil} onChange={e => patch({ freeGiftValidUntil: e.target.value })} />
+          </DynamicField></div>
         </div>
         <div className="admin-promotion-gifts">
           <div className="admin-promotion-gifts-head"><div><strong>{t("admin.delivery_promotion.gift_items_title")}</strong><small>{t("admin.delivery_promotion.gift_items_help")}</small></div><span className="badge" id="deliveryFreeGiftSelectedCount">{t("admin.delivery_promotion.selected_count", { count: value.freeGiftMenuIds.length })}</span></div>
@@ -1687,6 +1696,35 @@ export function AdminPage() {
   if (!profile) return <Navigate to="/login?next=%2Fadmin" replace />;
   if (!["owner", "admin"].includes(profile.role)) return <Navigate to="/" replace />;
   if (tenantState.status === "error" || !tenant) return <Navigate to="/" replace />;
+
+  // The full SOURCE editor is rendered only after all required Go reads
+  // succeed. Otherwise its initial form defaults resemble persisted business
+  // data (including an invented COD payment method), which is unsafe to show.
+  if (loadError) {
+    const retryKey = t("admin.common.retry");
+    return (
+      <>
+        <header className="app-header">
+          <div className="brand"><span className="brand-mark">PG</span>{t("admin.header.title")}</div>
+          <div className="app-header-actions" data-header-actions>
+            <LocaleSwitcher style={{ marginLeft: 0, marginRight: 0 }} />
+            <UserMenu profile={profile} />
+          </div>
+        </header>
+        <main className="container" data-admin-load-state="failed">
+          <section className="hero">
+            <h1>{t("admin.hero.title")}</h1>
+            <p>{t("admin.hero.description")}</p>
+          </section>
+          <div className="upload-error" role="alert">{loadError}</div>
+          <button className="btn btn-primary" type="button" onClick={() => void load()}>
+            {retryKey === "admin.common.retry" ? "ลองโหลดข้อมูลอีกครั้ง" : retryKey}
+          </button>
+        </main>
+        <ParityFooter />
+      </>
+    );
+  }
 
   const rawMode = String(lalamove.accountMode || "disabled");
   const lalamoveMode = rawMode === "partner" ? "tenant" : (["disabled", "tenant", "fod_central"].includes(rawMode) ? rawMode : "disabled");

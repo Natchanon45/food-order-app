@@ -1,0 +1,56 @@
+/* SOURCE-first Cashier Table QR: exact pinned SOURCE CSS in page order.
+ * Base app.css and icons.css load from the stable shared React entry.
+ * No legacy rewritten /public/assets/css styles or reconstructed rules. */
+
+/*
+ * Integration-only print isolation: the shared React entry imports the
+ * cashier receipt stylesheet before this page. Its unscoped @media print
+ * "body * { visibility: hidden !important; }" otherwise hides the
+ * SOURCE Table QR ticket, leaving a blank Chrome print preview.
+ *
+ * Do not modify the original SOURCE QR CSS or global receipt CSS here.
+ * These selectors are active ONLY while SOURCE requestPrint sets the
+ * qr-printing class; receipt printing retains its original behavior.
+ */
+@media print {
+  body.qr-printing main.container,
+  body.qr-printing #issuedQrWrap,
+  body.qr-printing #issuedQrWrap * {
+    visibility: visible !important;
+  }
+
+  body.qr-printing [data-shared-app-footer] {
+    display: none !important;
+  }
+}
+
+/* Print-only integration guard for the shared Vite bundle.  Receipt CSS
+ * globally hides body descendants in print mode; the QR route must remain
+ * independently printable without touching either pinned SOURCE stylesheet.
+ * Use the QR route body class as an additional safeguard if Chrome processes
+ * afterprint before the preview snapshot. */
+@media print {
+  body.od-qr-page #root,
+  body.od-qr-page main.container,
+  body.od-qr-page #issuedQrWrap,
+  body.od-qr-page #issuedQrWrap * {
+    visibility: visible !important;
+  }
+  body.od-qr-page .app-header,
+  body.od-qr-page .hero,
+  body.od-qr-page main.container > section:not(#issuedQrWrap),
+  body.od-qr-page [data-shared-app-footer],
+  body.od-qr-page #issuedQrWrap .qr-print-again-btn {
+    display: none !important;
+  }
+  body.od-qr-page #issuedQrWrap,
+  body.od-qr-page #issuedQr,
+  body.od-qr-page .qr-card.print-target {
+    display: block !important;
+    background: #fff !important;
+  }
+  body.od-qr-page #issuedQrWrap .qr-ticket-code img {
+    display: block !important;
+    visibility: visible !important;
+  }
+}

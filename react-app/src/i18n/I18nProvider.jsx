@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useMemo, useState } from "react";
 import parityTranslations from "./parity-translations.json";
 import { cashierSourceFallback } from "./cashierSourceFallbacks.mjs";
+import { merchantVisibleSlipProviderName } from "./merchantVisibleSlipProviderName.mjs";
 
 const Ctx = createContext(null);
 const KEY = "food_order_locale";
@@ -175,7 +176,7 @@ export function I18nProvider({ children }) {
       nested(parityTranslations?.th, key) ??
       cashierSourceFallback(locale,key) ??
       key;
-    return interpolate(normalizeVisibleBranding(value), replacements);
+    return merchantVisibleSlipProviderName(interpolate(normalizeVisibleBranding(value), replacements), window.location.pathname);
   }, [locale]);
 
   const value = useMemo(() => ({

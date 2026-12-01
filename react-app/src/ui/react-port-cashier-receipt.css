@@ -1,6 +1,5 @@
 /* Original SOURCE CashierReceiptPage receipt frame, print sizing and typography. */
 
-
 /* M2.164: keep ONE separator below the printed receipt title.
    On a cancelled receipt the watermark (M2.163) is the first DOM child,
    so the shop header is no longer :first-child. Suppress the inherited

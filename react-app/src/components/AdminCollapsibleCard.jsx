@@ -10,9 +10,10 @@ export function AdminCollapsibleCard({
   cardKey,
   icon = "",
   accent = "green",
+  initiallyOpen = false,
   t,
 }) {
-  const [collapsed, setCollapsed] = useState(true);
+  const [collapsed, setCollapsed] = useState(!initiallyOpen);
 
   const toggle = () => setCollapsed(value => {
     const next = !value;

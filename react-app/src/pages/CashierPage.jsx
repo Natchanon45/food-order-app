@@ -436,14 +436,13 @@ function TakeawayCard({ order, t, money, formatTime, busy, actions }) {
     <p><strong>{t("cashier.takeaway.customer")}</strong> {order.customerName || "-"}<br /><strong>{t("cashier.takeaway.phone")}</strong> {order.customerPhone || "-"}<br /><span className={"badge" + (paid ? "" : " warning")}>{paid ? t("cashier.payment.paid") : t("cashier.payment.waiting")}</span></p>
     <ItemRows order={order} t={t} money={money} /><OrderNote order={order} t={t} />
     <div className="order-head" style={{ marginTop: 10 }}><strong>{t("cashier.takeaway.net_total")}</strong><strong className="price"><RevisedOrderNet order={order} current={order.totalAmount} money={money} unit={t("cashier.common.baht")} /></strong></div>
-    <div className="order-actions" style={{ marginTop: 12 }}>
+    <CashierSafeOrderActions order={order} t={t} busy={busy} actions={actions}>
       <a className="btn btn-dark" href={cashierRoute(`/receipt/?order=${encodeURIComponent(order.id)}`)} target="_blank" rel="noopener noreferrer"><i className="bi bi-printer app-icon"></i><span>{t("cashier.common.print")}</span></a>
       <button className="btn btn-warning cashier-view-bill-action" type="button" onClick={() => actions.viewBill(order)}><i className="bi bi-eye app-icon" aria-hidden="true"></i><span>{t("cashier.bill_preview.view")}</span></button>
       {!paid ? <button className="btn btn-primary cashier-payment-action" type="button" disabled={busy} onClick={() => actions.pay(order)}><i className="bi bi-cash-coin app-icon" aria-hidden="true"></i><span>{t("cashier.payment.receive")}</span></button> : null}
       {ready && order.pickupStatus !== "called" ? <button className="btn btn-warning" type="button" disabled={busy} onClick={() => actions.callPickup(order)}><i className="bi bi-receipt app-icon"></i><span>{t("cashier.actions.call_pickup")}</span></button> : null}
-      {ready || order.pickupStatus === "called" ? <button className="btn cashier-pickup-done-action" type="button" disabled={busy} onClick={() => actions.pickupDone(order)}><i className="bi bi-check-circle app-icon"></i><span>{t("cashier.actions.handed_over")}</span></button> : null}
-      <button className="btn btn-danger" type="button" disabled={busy} onClick={() => actions.cancelOrder(order)}><i className="bi bi-x-circle app-icon"></i><span>{t("cashier.actions.cancel_all")}</span></button>
-    </div>
+      {paidTakeawayAwaitingHandover(order) ? <button className="btn cashier-pickup-done-action" type="button" disabled={busy} onClick={() => actions.pickupDone(order)}><i className="bi bi-check-circle app-icon"></i><span>{t("cashier.actions.handed_over")}</span></button> : null}
+    </CashierSafeOrderActions>
   </article>;
 }
 
@@ -466,9 +465,8 @@ function WalkInCard({ order, tables, active, t, money, formatTime, busy, actions
   useEffect(() => setTableCode(String(order.tableCode || "")), [order.id, order.tableCode]);
   const title = t(dineIn ? "quick_order.cashier.dine_in_title" : "quick_order.cashier.takeaway_title");
   const tableText = order.tableCode ? t("quick_order.cashier.table", { table: order.tableCode }) : t("quick_order.cashier.table_unassigned");
-  const deferred = order.paymentStatus === "unpaid" && order.paymentTiming === "after";
   return <article className="card order-card walkin-order-card">
-    <div className="order-head"><QueueHeading order={order} title={title} t={t} formatTime={formatTime} /><span className={"badge" + (deferred ? " warning" : "")}>{t(deferred ? "quick_order.deferred.unpaid" : "quick_order.cashier.paid")}</span></div>
+    <div className="order-head"><QueueHeading order={order} title={title} t={t} formatTime={formatTime} /><span className={"badge"+(order.paymentStatus !== "paid" ? " warning" : "")}>{t(order.paymentStatus === "paid" ? "quick_order.cashier.paid" : "quick_order.deferred.unpaid")}</span></div>
     <p><strong>{dineIn ? tableText : t("quick_order.service.takeaway")}</strong>{order.customerName ? <><br />{order.customerName}</> : null}</p>
     <ItemRows order={order} t={t} money={money} /><OrderNote order={order} t={t} />
     {dineIn ? <div className="field" style={{ marginTop: 10 }}>
@@ -485,16 +483,15 @@ function WalkInCard({ order, tables, active, t, money, formatTime, busy, actions
         <button className="btn btn-sm" type="button" disabled={busy} onClick={() => actions.assignWalkIn(order, tableCode)}><i className="bi bi-check-circle app-icon"></i><span>{t("quick_order.cashier.assign_table")}</span></button>
       </div>
     </div> : null}
-    <div className="order-head" style={{ marginTop: 12 }}><strong>{t("cashier.table.total")}</strong><strong className="price">{money(order.totalAmount)} {t("cashier.common.baht")}</strong></div>
-    <div className="order-actions" style={{ marginTop: 12 }}>
+    <div className="order-head" style={{ marginTop: 12 }}><strong>{t("cashier.table.total")}</strong><strong className="price"><RevisedOrderNet order={order} current={order.totalAmount} money={money} unit={t("cashier.common.baht")} /></strong></div>
+    <CashierSafeOrderActions order={order} t={t} busy={busy} actions={actions}>
       <a className="btn btn-dark" href={cashierRoute(`/receipt/?order=${encodeURIComponent(order.id)}`)} target="_blank" rel="noopener noreferrer"><i className="bi bi-printer app-icon"></i><span>{t("cashier.common.print")}</span></a>
       <button className="btn btn-warning cashier-view-bill-action" type="button" onClick={() => actions.viewBill(order)}><i className="bi bi-eye app-icon" aria-hidden="true"></i><span>{t("cashier.bill_preview.view")}</span></button>
-      {deferred ? <>
-        <a className="btn btn-sm" data-walkin-add-items={order.id} href={cashierRoute("/quick-order?appendTo=" + encodeURIComponent(order.id))}><i className="bi bi-plus-circle app-icon" aria-hidden="true"></i><span>{t("quick_order.deferred.add_items")}</span></a>
+      {order.paymentStatus === "unpaid" && order.paymentTiming === "after" ? <>
+        <a className="btn btn-sm" data-walkin-add-items={order.id} href={cashierRoute("/quick-order?appendTo="+encodeURIComponent(order.id))}><i className="bi bi-plus-circle app-icon" aria-hidden="true"></i><span>{t("quick_order.deferred.add_items")}</span></a>
         <button className="btn btn-primary cashier-payment-action" type="button" disabled={busy || order.status !== "served"} data-walkin-pay={order.id} onClick={() => actions.pay(order)}><i className="bi bi-cash-coin app-icon" aria-hidden="true"></i><span>{t(order.status === "served" ? "quick_order.deferred.pay_and_close" : "quick_order.deferred.waiting_kitchen")}</span></button>
       </> : null}
-      <button className="btn btn-danger" type="button" disabled={busy} onClick={() => actions.cancelOrder(order)}><i className="bi bi-x-circle app-icon"></i><span>{t("cashier.actions.cancel_all")}</span></button>
-    </div>
+    </CashierSafeOrderActions>
   </article>;
 }
 
@@ -511,13 +508,13 @@ function TableBillCard({ group, t, money, formatTime, busy, actions }) {
       <span className={"badge" + (unpaid.length ? " warning" : "")}>{t(unpaid.length ? "cashier.table.waiting_payment" : "cashier.table.paid_waiting_served")}</span>
     </div>
     {sorted.map(order => <section className="card" style={{ padding: 12, marginTop: 10, boxShadow: "none", background: "#f8fbf9" }} key={order.id}>
-      <div className="order-head"><strong>{t("cashier.table.round", { round: order.roundNumber || 1 })}</strong><small>{formatTime(displayTime(order))}</small></div>
+      <div className="order-head"><strong>{t("cashier.table.round", { round: order.roundNumber || 1 })} · {t("cashier_documents.receipt.bill_number")} {order.billNo || "-"}</strong><small>{formatTime(displayTime(order))}</small></div>
       <div className="menu-category">{t("cashier.table.kitchen_status")} {statusLabel(order, t)} • {t(order.paymentStatus === "paid" ? "cashier.payment.paid_short" : "cashier.payment.unpaid")}</div>
       <ItemRows order={order} t={t} money={money} /><OrderNote order={order} t={t} />
-      <div className="order-head" style={{ marginTop: 8 }}><span>{t("cashier.table.round_total")}</span><strong>{money(order.totalAmount)} {t("cashier.common.baht")}</strong></div>
+      <div className="order-head" style={{ marginTop: 8 }}><span>{t("cashier.table.round_total")}</span><strong><RevisedOrderNet order={order} current={order.totalAmount} money={money} unit={t("cashier.common.baht")} /></strong></div>
       <div className="order-actions" style={{ marginTop: 8 }}><button className="btn btn-danger btn-sm" type="button" disabled={busy} onClick={() => actions.cancelOrder(order)}><i className="bi bi-x-circle app-icon"></i><span>{t("cashier.actions.cancel_all")}</span></button></div>
     </section>)}
-    <div className="order-head" style={{ marginTop: 14, paddingTop: 12, borderTop: "2px solid #dfe8e2" }}><strong>{t("cashier.table.total")}</strong><strong className="price">{money(total)} {t("cashier.common.baht")}</strong></div>
+    <div className="order-head" style={{ marginTop: 14, paddingTop: 12, borderTop: "2px solid #dfe8e2" }}><strong>{t("cashier.table.total")}</strong><strong className="price"><RevisedOrderNet orders={sorted} current={total} money={money} unit={t("cashier.common.baht")} /></strong></div>
     <div className="order-actions" style={{ marginTop: 12 }}>
       <a className="btn btn-dark" href={cashierRoute(`/receipt/?orders=${encodeURIComponent(ids)}`)} target="_blank" rel="noopener noreferrer"><i className="bi bi-printer app-icon"></i><span>{t("cashier.common.print")}</span></a>
       <button className="btn btn-warning cashier-view-bill-action" type="button" onClick={() => actions.viewBill(sorted)}><i className="bi bi-eye app-icon" aria-hidden="true"></i><span>{t("cashier.bill_preview.view")}</span></button>
@@ -636,9 +633,6 @@ function CashierBillPreviewModal({ preview, slipUrls, t, money, formatTime, onCl
                     : <p style={{margin:"6px 0 0",fontSize:".83rem"}}>
                         ตรวจสอบรายการเงินเข้าและหลักฐานที่ลูกค้าแนบก่อนยืนยันรับชำระ
                       </p>}
-                  {slipReview.code ? (
-                    <small style={{ display: "block", opacity: .8 }}>ระบบตรวจสลิป {slipReview.code}</small>
-                  ) : null}
                 </div>
               ) : null}
               {previewSlipUrl ? <a data-cashier-open-slip className="btn btn-outline-secondary"

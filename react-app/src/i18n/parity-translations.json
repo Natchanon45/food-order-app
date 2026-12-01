@@ -151,7 +151,7 @@
         "cod_enabled_label": "เปิดรับชำระเงินปลายทาง (COD)",
         "cod_enabled_help": "อนุญาตให้ลูกค้าชำระเงินเมื่อได้รับสินค้า",
         "payment_options_required": "กรุณาเปิดอย่างน้อยหนึ่งวิธีชำระเงินสำหรับ Delivery",
-        "payment_method_unavailable": "วิธีชำระเงินนี้ถูกปิดโดยร้านค้า กรุณาเลือกวิธีที่เปิดใช้งาน",
+        "payment_method_unavailable": "ขณะนี้ไม่มีวิธีชำระเงินที่พร้อมใช้งาน กรุณาติดต่อร้านค้า",
         "provider_label": "รูปแบบการจัดส่ง",
         "self_title": "ร้านค้าจัดส่งเอง",
         "self_status": "เปิดใช้งาน",
@@ -1295,7 +1295,9 @@
         "table_target": "ออเดอร์โต๊ะ :table รอบที่ :round",
         "message": "ยืนยันยกเลิก :target ใช่หรือไม่?",
         "warning": "การดำเนินการนี้จะนำรายการออกจากบิลทันที",
-        "title": "ยกเลิกออเดอร์"
+        "title": "ยกเลิกออเดอร์",
+        "walkin_target": "ออร์เดอร์ Walk-in คิว :queue",
+        "walkin_session_warning": "เก็บประวัติยอดชำระเดิมไว้ ไม่นำยอดบิลยกเลิกไปคิดยอดขาย ไม่บันทึกการคืนเงินในระบบ และจะปิดโต๊ะที่ไม่มีออร์เดอร์ค้างอื่นให้"
       },
       "toasts": {
         "table_paid_closed": "รับชำระและปิดบิลโต๊ะ :table เรียบร้อย",
@@ -1358,13 +1360,13 @@
         "out_of_service_area": "จุดรับหรือจุดส่งอยู่นอกพื้นที่ให้บริการของ Lalamove",
         "quotation_expired": "ราคาค่าจัดส่งหมดอายุแล้ว กรุณากดเช็กราคาส่งล่าสุดอีกครั้ง",
         "insufficient_credit": "เครดิต/Wallet ของบัญชี Lalamove ที่ร้านเลือกไม่เพียงพอ กรุณาตรวจสอบบัญชีที่ใช้งาน",
-        "fod_wallet_insufficient": "ยอด PENGUIN Wallet ไม่เพียงพอ (คงเหลือ :balance บาท / ต้องใช้ :required บาท) กรุณาเติม Wallet และรอผู้ดูแลระบบ อนุมัติก่อนเรียก Lalamove",
-        "fod_wallet_storage_missing": "ระบบ PENGUIN Wallet ยังไม่พร้อมใช้งาน กรุณาติดต่อผู้ดูแลระบบ เพื่อตรวจสอบการตั้งค่าระบบ",
+        "fod_wallet_insufficient": "ยอด Lalamove Wallet ไม่เพียงพอ (คงเหลือ :balance บาท / ต้องใช้ :required บาท) กรุณาเติม Wallet และรอผู้ดูแลระบบ อนุมัติก่อนเรียก Lalamove",
+        "fod_wallet_storage_missing": "ระบบ Lalamove Wallet ยังไม่พร้อมใช้งาน กรุณาติดต่อผู้ดูแลระบบ เพื่อตรวจสอบการตั้งค่าระบบ",
         "fod_wallet_busy": "PENGUIN Wallet กำลังถูกใช้งานโดยออเดอร์อื่น กรุณารอสักครู่แล้วลองเรียก Lalamove อีกครั้ง",
         "fod_wallet_debit_pending": "สร้างงาน Lalamove แล้ว แต่ระบบตัด PENGUIN Wallet ไม่สำเร็จ ห้ามกดเรียกซ้ำ กรุณาติดต่อผู้ดูแลระบบ เพื่อตรวจสอบบัญชี",
         "account_not_ready": "บัญชี Lalamove ของร้านยังไม่พร้อมใช้งาน กรุณาตรวจสอบ Partner API หรือการอนุมัติบัญชีกลาง PENGUIN",
         "provider_payload_invalid": "Lalamove ปฏิเสธข้อมูลคำสั่งซื้อ กรุณาตรวจสอบข้อมูลร้านและลูกค้าแล้วลองใหม่",
-        "generic_error": "ดำเนินการ Lalamove ไม่สำเร็จ (:code)",
+        "generic_error": "ดำเนินการ Lalamove ไม่สำเร็จ",
         "statuses": {
           "assigning_driver": "กำลังหาคนขับ",
           "on_going": "คนขับรับงานแล้ว",
@@ -1374,7 +1376,8 @@
           "cancelled": "ยกเลิกแล้ว",
           "rejected": "ไม่มีคนขับรับงาน",
           "expired": "งานหมดอายุ"
-        }
+        },
+        "lower_fee": "ราคาปัจจุบันลดลง :amount บาท จากราคาที่ลูกค้าเห็น"
       },
       "table_move": {
         "button": "เปลี่ยนโต๊ะ",
@@ -2174,7 +2177,8 @@
         "assigning_driver": "กำลังหาคนขับ รอ Lalamove จัดคนขับ ไม่ต้องกดส่งให้ไรเดอร์เอง",
         "on_going": "คนขับรับงานแล้ว รอคนขับมารับอาหาร",
         "retry_required": "งาน Lalamove จบโดยยังไม่ได้รับสินค้า กรุณาเรียก Lalamove ใหม่จากหน้าแคชเชียร์",
-        "locked": "ล็อกรายการระหว่างรอ Lalamove"
+        "locked": "ล็อกรายการระหว่างรอ Lalamove",
+        "locked_compact": "รอ Lalamove"
       },
       "editor": {
         "title": "แก้ไขรายการ",
@@ -2205,7 +2209,8 @@
         "status_update_failed": "อัปเดตสถานะไม่สำเร็จ",
         "item_served": "เสิร์ฟรายการนี้แล้ว",
         "order_served": "เสิร์ฟครบทั้งออเดอร์แล้ว",
-        "item_serve_failed": "บันทึกเสิร์ฟรายการไม่สำเร็จ"
+        "item_serve_failed": "บันทึกเสิร์ฟรายการไม่สำเร็จ",
+        "paid_cancel_cashier_review": "ออร์เดอร์นี้รับชำระเงินแล้ว ไม่สามารถแก้ไขหรือลบรายการจากครัวได้ หากต้องยกเลิกทั้งบิล กรุณาให้แคชเชียร์ตรวจสอบยอดเงินและยืนยันการยกเลิก (ไม่คืนเงินอัตโนมัติ)"
       }
     },
     "legal": {
@@ -5991,7 +5996,8 @@
         "ready": "พร้อมเสิร์ฟ",
         "served": "เสิร์ฟแล้ว",
         "paid": "ชำระแล้ว",
-        "cancelled": "ยกเลิก"
+        "cancelled": "ยกเลิก",
+        "delivered": "จัดส่งสำเร็จ"
       },
       "validation": {
         "check_field": "กรุณาตรวจสอบข้อมูลในช่องนี้",
@@ -6858,7 +6864,7 @@
         "cod_enabled_label": "Allow cash on delivery (COD)",
         "cod_enabled_help": "Customers pay on delivery without slip verification",
         "payment_options_required": "Enable at least one Delivery payment method",
-        "payment_method_unavailable": "This payment method is disabled by the store. Choose an enabled method",
+        "payment_method_unavailable": "No payment method is currently available. Please contact the store.",
         "provider_label": "Delivery provider",
         "self_title": "Store self-delivery",
         "self_status": "Enabled",
@@ -8002,7 +8008,9 @@
         "table_target": "table :table, round :round",
         "message": "Cancel :target?",
         "warning": "This action removes the items from the bill immediately.",
-        "title": "Cancel order"
+        "title": "Cancel order",
+        "walkin_target": "Walk-in order :queue",
+        "walkin_session_warning": "Original payment history is retained, cancelled sales are excluded, and no refund is recorded. The table closes automatically if no other open orders remain."
       },
       "toasts": {
         "table_paid_closed": "Payment received and table :table bill closed",
@@ -8065,13 +8073,13 @@
         "out_of_service_area": "The pickup or drop-off location is outside Lalamove service area.",
         "quotation_expired": "The delivery quotation has expired. Check the latest delivery price again.",
         "insufficient_credit": "The selected Lalamove account has insufficient credit or wallet balance. Check the account in use.",
-        "fod_wallet_insufficient": "Insufficient PENGUIN Wallet balance (:balance THB available / :required THB required). Top up the Wallet and wait for Administrator approval before dispatching Lalamove.",
-        "fod_wallet_storage_missing": "PENGUIN Wallet is not ready. Contact Administrator to check the system setup.",
+        "fod_wallet_insufficient": "Insufficient Lalamove Wallet balance (:balance THB available / :required THB required). Top up the Wallet and wait for Administrator approval before dispatching Lalamove.",
+        "fod_wallet_storage_missing": "Lalamove Wallet is not ready. Contact Administrator to check the system setup.",
         "fod_wallet_busy": "PENGUIN Wallet is being used by another order. Wait a moment and try dispatching Lalamove again.",
         "fod_wallet_debit_pending": "The Lalamove order was created, but PENGUIN Wallet debit is pending. Do not dispatch again; contact Administrator to reconcile the Wallet.",
         "account_not_ready": "This store Lalamove account is not ready. Check its Partner API credentials or PENGUIN central approval.",
         "provider_payload_invalid": "Lalamove rejected the order data. Check the store and customer details and try again.",
-        "generic_error": "Lalamove action failed (:code)",
+        "generic_error": "Lalamove action failed",
         "statuses": {
           "assigning_driver": "Assigning driver",
           "on_going": "Driver accepted",
@@ -8081,7 +8089,8 @@
           "cancelled": "Canceled",
           "rejected": "Rejected",
           "expired": "Expired"
-        }
+        },
+        "lower_fee": "The current fee is :amount baht lower than the original customer quote."
       },
       "table_move": {
         "button": "Change table",
@@ -8881,7 +8890,8 @@
         "assigning_driver": "Assigning a driver. Do not mark rider handoff manually.",
         "on_going": "A driver accepted the job. Waiting for pickup.",
         "retry_required": "The Lalamove job ended before pickup. Retry Lalamove from the cashier page.",
-        "locked": "Locked while waiting for Lalamove"
+        "locked": "Locked while waiting for Lalamove",
+        "locked_compact": "Waiting Lalamove"
       },
       "editor": {
         "title": "Edit item",
@@ -8912,7 +8922,8 @@
         "status_update_failed": "Unable to update the status.",
         "item_served": "Item served",
         "order_served": "All items in this order have been served",
-        "item_serve_failed": "Could not save the served item"
+        "item_serve_failed": "Could not save the served item",
+        "paid_cancel_cashier_review": "This order is paid. The kitchen cannot edit or cancel its items. Ask the cashier to review and confirm full-order cancellation; refunds are not automatic."
       }
     },
     "legal": {
@@ -12423,7 +12434,8 @@
         "ready": "Ready to serve",
         "served": "Served",
         "paid": "Paid",
-        "cancelled": "Cancelled"
+        "cancelled": "Cancelled",
+        "delivered": "Delivered"
       },
       "validation": {
         "check_field": "Please check this field.",
@@ -13290,7 +13302,7 @@
         "cod_enabled_label": "COD ငွေချေမှု ဖွင့်မည်",
         "cod_enabled_help": "ပစ္စည်းရောက်မှ ငွေချေပြီး စလစ်မလိုအပ်ပါ",
         "payment_options_required": "Delivery ငွေပေးချေမှုနည်းလမ်း အနည်းဆုံးတစ်ခုဖွင့်ပါ",
-        "payment_method_unavailable": "ဆိုင်က ဤငွေပေးချေမှုနည်းလမ်းကို ပိတ်ထားသည်",
+        "payment_method_unavailable": "လက်ရှိတွင် အသုံးပြုနိုင်သော ငွေပေးချေမှုနည်းလမ်း မရှိပါ။ ဆိုင်သို့ ဆက်သွယ်ပါ။",
         "provider_label": "ပို့ဆောင်ပေးသူ",
         "self_title": "ဆိုင်ကိုယ်တိုင်ပို့ဆောင်",
         "self_status": "ဖွင့်ထား",
@@ -14434,7 +14446,9 @@
         "table_target": "စားပွဲ :table၊ အကြိမ် :round",
         "message": ":target ကို ပယ်ဖျက်မလား?",
         "warning": "ဤလုပ်ဆောင်ချက်သည် ပစ္စည်းများကို ဘေလ်မှ ချက်ချင်းဖယ်ရှားမည်။",
-        "title": "အော်ဒါပယ်ဖျက်"
+        "title": "အော်ဒါပယ်ဖျက်",
+        "walkin_target": "Walk-in အော်ဒါ :queue",
+        "walkin_session_warning": "ပေးချေထားသောငွေကို စာရင်းစစ်ဆေးရန် ဆက်လက်ထိန်းသိမ်းထားမည်။ ငွေပြန်အမ်းရန် သီးခြားဆောင်ရွက်ရမည်၊ စားပွဲကို အလိုအလျောက် မဖွင့်ပေးပါ။"
       },
       "toasts": {
         "table_paid_closed": "ငွေလက်ခံပြီး စားပွဲ :table ဘေလ်ပိတ်ပြီး",
@@ -14497,13 +14511,13 @@
         "out_of_service_area": "လာယူရာ သို့မဟုတ် ပို့ရာနေရာသည် Lalamove ဝန်ဆောင်မှုဧရိယာပြင်ပတွင် ရှိသည်။",
         "quotation_expired": "ပို့ဆောင်ခ quote သက်တမ်းကုန်ပါပြီ။ နောက်ဆုံးဈေးကို ပြန်စစ်ပါ။",
         "insufficient_credit": "ရွေးထားသော Lalamove အကောင့်တွင် credit/wallet လက်ကျန်မလုံလောက်ပါ။",
-        "fod_wallet_insufficient": "PENGUIN Wallet မလုံလောက်ပါ (လက်ကျန် :balance ဘတ် / လိုအပ် :required ဘတ်)။ Wallet ဖြည့်ပြီး အုပ်ချုပ်ရေးမှူး အတည်ပြုသည်အထိ စောင့်ပါ။",
-        "fod_wallet_storage_missing": "PENGUIN Wallet မအဆင်သင့်သေးပါ။ အုပ်ချုပ်ရေးမှူး ကို စနစ် setup စစ်ခိုင်းပါ။",
+        "fod_wallet_insufficient": "Lalamove Wallet မလုံလောက်ပါ (လက်ကျန် :balance ဘတ် / လိုအပ် :required ဘတ်)။ Wallet ဖြည့်ပြီး အုပ်ချုပ်ရေးမှူး အတည်ပြုသည်အထိ စောင့်ပါ။",
+        "fod_wallet_storage_missing": "Lalamove Wallet မအဆင်သင့်သေးပါ။ အုပ်ချုပ်ရေးမှူး ကို စနစ် setup စစ်ခိုင်းပါ။",
         "fod_wallet_busy": "PENGUIN Wallet ကို အခြားအော်ဒါက အသုံးပြုနေသည်။ ခဏစောင့်ပြီး ထပ်စမ်းပါ။",
         "fod_wallet_debit_pending": "Lalamove order ဖန်တီးပြီးဖြစ်သော်လည်း PENGUIN Wallet ဖြတ်တောက်မှု စောင့်နေသည်။ ထပ်မခေါ်ပါနှင့်၊ အုပ်ချုပ်ရေးမှူး ကို Wallet reconciliation လုပ်ခိုင်းပါ။",
         "account_not_ready": "ဤဆိုင်၏ Lalamove အကောင့် မအဆင်သင့်သေးပါ။ Partner API credential သို့မဟုတ် PENGUIN ဗဟိုအတည်ပြုမှုကို စစ်ပါ။",
         "provider_payload_invalid": "Lalamove က order data ကို လက်မခံပါ။ ဆိုင်နှင့်ဖောက်သည်အချက်အလက် စစ်ပြီး ထပ်စမ်းပါ။",
-        "generic_error": "Lalamove လုပ်ဆောင်ချက် မအောင်မြင်ပါ (:code)",
+        "generic_error": "Lalamove လုပ်ဆောင်ချက် မအောင်မြင်ပါ",
         "statuses": {
           "assigning_driver": "Driver ရှာနေသည်",
           "on_going": "Driver လက်ခံပြီး",
@@ -14513,7 +14527,8 @@
           "cancelled": "ပယ်ဖျက်ပြီး",
           "rejected": "ငြင်းပယ်",
           "expired": "သက်တမ်းကုန်"
-        }
+        },
+        "lower_fee": "လက်ရှိ ပို့ဆောင်ခသည် မူလဈေးနှုန်းထက် :amount ဘတ် လျော့နည်းပါသည်။"
       },
       "table_move": {
         "button": "စားပွဲပြောင်းမည်",
@@ -15313,7 +15328,8 @@
         "assigning_driver": "Driver ရှာနေသည်။ Rider ထံလွှဲပြီးဟု ကိုယ်တိုင်မသတ်မှတ်ပါနှင့်။",
         "on_going": "Driver က အလုပ်လက်ခံပြီးပါပြီ။ လာယူရန် စောင့်နေသည်။",
         "retry_required": "လာယူမီ Lalamove အလုပ် ရပ်သွားပါသည်။ Cashier စာမျက်နှာမှ ထပ်မံစမ်းပါ။",
-        "locked": "Lalamove ကို စောင့်နေစဉ် လော့ခ်ထားသည်"
+        "locked": "Lalamove ကို စောင့်နေစဉ် လော့ခ်ထားသည်",
+        "locked_compact": "Lalamove စောင့်"
       },
       "editor": {
         "title": "မီနူးပြင်ဆင်ရန်",
@@ -15344,7 +15360,8 @@
         "status_update_failed": "အခြေအနေကို မပြောင်းနိုင်ပါ။",
         "item_served": "ဤမီနူးကို ပေးပြီးပါပြီ",
         "order_served": "အော်ဒါရှိ မီနူးအားလုံး ပေးပြီးပါပြီ",
-        "item_serve_failed": "မီနူးပေးပြီးကြောင်း မသိမ်းနိုင်ပါ"
+        "item_serve_failed": "မီနူးပေးပြီးကြောင်း မသိမ်းနိုင်ပါ",
+        "paid_cancel_cashier_review": "ဤအော်ဒါကို ငွေချေပြီးပါပြီ။ မီးဖိုချောင်မှ မီနူးကို ပြင်ဆင်/ပယ်ဖျက်မရပါ။ ဘီလ်တစ်ခုလုံး ပယ်ဖျက်ရန် ငွေစာရင်းနှင့် ပြန်အမ်းငွေကို ငွေကိုင်နှင့် စစ်ဆေးပါ။ အလိုအလျောက် ငွေပြန်မအမ်းပါ။"
       }
     },
     "legal": {
@@ -18855,7 +18872,8 @@
         "ready": "ထမ်းဆောင်ရန်အဆင်သင့်",
         "served": "ထမ်းဆောင်ခဲ့သည်။",
         "paid": "အခကြေးငွေ",
-        "cancelled": "ဖျက်သိမ်းလိုက်သည်။"
+        "cancelled": "ဖျက်သိမ်းလိုက်သည်။",
+        "delivered": "ပို့ဆောင်ပြီး"
       },
       "validation": {
         "check_field": "ဤအကွက်ကို စစ်ဆေးပါ။",
@@ -19722,7 +19740,7 @@
         "cod_enabled_label": "ເປີດເກັບເງິນປາຍທາງ (COD)",
         "cod_enabled_help": "ລູກຄ້າຈ່າຍເງິນເມື່ອຮັບສິນຄ້າ ໂດຍບໍ່ຕ້ອງກວດສະລິບ",
         "payment_options_required": "ກະລຸນາເປີດຢ່າງນ້ອຍໜຶ່ງວິທີຊຳລະເງິນ",
-        "payment_method_unavailable": "ຮ້ານປິດວິທີຊຳລະເງິນນີ້ແລ້ວ",
+        "payment_method_unavailable": "ຂະນະນີ້ບໍ່ມີວິທີຊຳລະເງິນທີ່ພ້ອມໃຊ້ງານ ກະລຸນາຕິດຕໍ່ຮ້ານຄ້າ",
         "provider_label": "ຜູ້ໃຫ້ບໍລິການຈັດສົ່ງ",
         "self_title": "ຮ້ານຈັດສົ່ງເອງ",
         "self_status": "ເປີດໃຊ້",
@@ -20866,7 +20884,9 @@
         "table_target": "ໂຕະ :table ຮອບ :round",
         "message": "ຍົກເລີກ :target ບໍ?",
         "warning": "ການດຳເນີນການນີ້ຈະລຶບລາຍການອອກຈາກບິນທັນທີ.",
-        "title": "ຍົກເລີກອໍເດີ"
+        "title": "ຍົກເລີກອໍເດີ",
+        "walkin_target": "ອໍເດີ Walk-in ຄິວ :queue",
+        "walkin_session_warning": "ລະບົບຈະເກັບຍອດຊຳລະເງິນເດີມໄວ້ເພື່ອກວດສອບ/ຄືນເງິນແຍກຕ່າງຫາກ ແລະບໍ່ປ່ອຍໂຕະອັດຕະໂນມັດ"
       },
       "toasts": {
         "table_paid_closed": "ຮັບຊຳລະແລະປິດບິນໂຕະ :table ແລ້ວ",
@@ -20929,13 +20949,13 @@
         "out_of_service_area": "ຈຸດຮັບ ຫຼື ຈຸດສົ່ງຢູ່ນອກເຂດ Lalamove.",
         "quotation_expired": "Quote ຄ່າຈັດສົ່ງໝົດອາຍຸ ກວດລາຄາລ່າສຸດອີກຄັ້ງ.",
         "insufficient_credit": "ບັນຊີ Lalamove ທີ່ເລືອກມີ credit/wallet ບໍ່ພຽງພໍ.",
-        "fod_wallet_insufficient": "PENGUIN Wallet ບໍ່ພຽງພໍ (ມີ :balance ບາດ / ຕ້ອງການ :required ບາດ). ເພີ່ມ Wallet ແລະ ລໍຖ້າ ຜູ້ບໍລິຫານ ອະນຸມັດ.",
-        "fod_wallet_storage_missing": "PENGUIN Wallet ຍັງບໍ່ພ້ອມ ຕິດຕໍ່ ຜູ້ບໍລິຫານ ເພື່ອກວດ setup.",
+        "fod_wallet_insufficient": "Lalamove Wallet ບໍ່ພຽງພໍ (ມີ :balance ບາດ / ຕ້ອງການ :required ບາດ). ເພີ່ມ Wallet ແລະ ລໍຖ້າ ຜູ້ບໍລິຫານ ອະນຸມັດ.",
+        "fod_wallet_storage_missing": "Lalamove Wallet ຍັງບໍ່ພ້ອມ ຕິດຕໍ່ ຜູ້ບໍລິຫານ ເພື່ອກວດ setup.",
         "fod_wallet_busy": "PENGUIN Wallet ກຳລັງຖືກໃຊ້ໂດຍອໍເດີອື່ນ ລໍຖ້າແລ້ວລອງໃໝ່.",
         "fod_wallet_debit_pending": "ສ້າງ Lalamove order ແລ້ວ ແຕ່ການຫັກ PENGUIN Wallet ຍັງລໍຖ້າ. ຫ້າມສົ່ງຊ້ຳ ໃຫ້ ຜູ້ບໍລິຫານ ກວດ Wallet.",
         "account_not_ready": "ບັນຊີ Lalamove ຂອງຮ້ານຍັງບໍ່ພ້ອມ ກວດ Partner API credential ຫຼື ການອະນຸມັດສ່ວນກາງ.",
         "provider_payload_invalid": "Lalamove ປະຕິເສດຂໍ້ມູນອໍເດີ ກວດຂໍ້ມູນຮ້ານແລະລູກຄ້າ.",
-        "generic_error": "ດຳເນີນການ Lalamove ບໍ່ສຳເລັດ (:code)",
+        "generic_error": "ດຳເນີນການ Lalamove ບໍ່ສຳເລັດ",
         "statuses": {
           "assigning_driver": "ກຳລັງຫາ Driver",
           "on_going": "Driver ຮັບງານ",
@@ -20945,7 +20965,8 @@
           "cancelled": "ຍົກເລີກ",
           "rejected": "ປະຕິເສດ",
           "expired": "ໝົດອາຍຸ"
-        }
+        },
+        "lower_fee": "ຄ່າຈັດສົ່ງປັດຈຸບັນຕ່ຳກວ່າລາຄາເດີມ :amount ບາດ."
       },
       "table_move": {
         "button": "ປ່ຽນໂຕະ",
@@ -21745,7 +21766,8 @@
         "assigning_driver": "ກຳລັງຫາ Driver ຢ່າກົດສົ່ງໃຫ້ Rider ເອງ.",
         "on_going": "Driver ຮັບງານແລ້ວ ກຳລັງລໍຖ້າມາຮັບອາຫານ.",
         "retry_required": "ງານ Lalamove ສິ້ນສຸດກ່ອນຮັບອາຫານ ໃຫ້ລອງໃໝ່ຈາກໜ້າແຄດເຊຍ.",
-        "locked": "ລັອກລະຫວ່າງລໍຖ້າ Lalamove"
+        "locked": "ລັອກລະຫວ່າງລໍຖ້າ Lalamove",
+        "locked_compact": "ລໍ Lalamove"
       },
       "editor": {
         "title": "ແກ້ໄຂລາຍການ",
@@ -21776,7 +21798,8 @@
         "status_update_failed": "ບໍ່ສາມາດອັບເດດສະຖານະໄດ້.",
         "item_served": "ເສີບລາຍການນີ້ແລ້ວ",
         "order_served": "ເສີບຄົບທັງອໍເດີແລ້ວ",
-        "item_serve_failed": "ບັນທຶກການເສີບລາຍການບໍ່ສຳເລັດ"
+        "item_serve_failed": "ບັນທຶກການເສີບລາຍການບໍ່ສຳເລັດ",
+        "paid_cancel_cashier_review": "ອໍເດີນີ້ຊຳລະເງິນແລ້ວ ຫ້ອງຄົວບໍ່ສາມາດແກ້ໄຂ ຫຼືຍົກເລີກລາຍການໄດ້ ກະລຸນາໃຫ້ແຄຊເຊຍກວດສອບຍອດເງິນແລະຢືນຢັນການຍົກເລີກທັງບິນ ບໍ່ຄືນເງິນອັດຕະໂນມັດ"
       }
     },
     "legal": {
@@ -25287,7 +25310,8 @@
         "ready": "ພ້ອມໃຫ້ບໍລິການ",
         "served": "ໃຫ້ບໍລິການ",
         "paid": "ຈ່າຍແລ້ວ",
-        "cancelled": "ຍົກເລີກ"
+        "cancelled": "ຍົກເລີກ",
+        "delivered": "ຈັດສົ່ງແລ້ວ"
       },
       "validation": {
         "check_field": "ກະລຸນາກວດເບິ່ງຊ່ອງຂໍ້ມູນນີ້.",
@@ -26154,7 +26178,7 @@
         "cod_enabled_label": "បើកការបង់ប្រាក់ពេលទទួលទំនិញ (COD)",
         "cod_enabled_help": "អតិថិជនបង់ប្រាក់ពេលទទួលទំនិញ ដោយមិនចាំបាច់ពិនិត្យស្លិប",
         "payment_options_required": "សូមបើកវិធីបង់ប្រាក់យ៉ាងហោចណាស់មួយ",
-        "payment_method_unavailable": "ហាងបានបិទវិធីបង់ប្រាក់នេះ សូមជ្រើសរើសវិធីផ្សេង",
+        "payment_method_unavailable": "បច្ចុប្បន្នមិនមានវិធីបង់ប្រាក់ដែលអាចប្រើបានទេ។ សូមទាក់ទងហាង។",
         "provider_label": "អ្នកផ្តល់សេវាចែកចាយ",
         "self_title": "ហាងចែកចាយដោយខ្លួនឯង។",
         "self_status": "បានបើក",
@@ -27298,7 +27322,9 @@
         "table_target": "តុ :table ជុំ :round",
         "message": "បោះបង់ :target ទេ?",
         "warning": "សកម្មភាពនេះនឹងដកមុខម្ហូបចេញពីវិក្កយបត្រភ្លាមៗ។",
-        "title": "បោះបង់ការបញ្ជាទិញ"
+        "title": "បោះបង់ការបញ្ជាទិញ",
+        "walkin_target": "ការបញ្ជាទិញ Walk-in ជួរ :queue",
+        "walkin_session_warning": "ការទូទាត់ដែលបានកត់ត្រានឹងរក្សាទុកសម្រាប់ពិនិត្យ និងសងប្រាក់ដោយឡែក។ តុដែលបានកំណត់នឹងមិនត្រូវបានដោះលែងដោយស្វ័យប្រវត្តិទេ។"
       },
       "toasts": {
         "table_paid_closed": "បានទទួលការទូទាត់ និងបិទវិក្កយបត្រតុ :table",
@@ -27361,13 +27387,13 @@
         "out_of_service_area": "ទីតាំងយក ឬទីតាំងដឹកនៅក្រៅតំបន់សេវា Lalamove។",
         "quotation_expired": "Quote ថ្លៃដឹកជញ្ជូនផុតកំណត់។ សូមពិនិត្យតម្លៃចុងក្រោយម្តងទៀត។",
         "insufficient_credit": "គណនី Lalamove ដែលបានជ្រើសមាន credit/wallet មិនគ្រប់គ្រាន់។",
-        "fod_wallet_insufficient": "PENGUIN Wallet មិនគ្រប់គ្រាន់ (មាន :balance បាត / ត្រូវការ :required បាត)។ បន្ថែម Wallet ហើយរង់ចាំ អ្នកគ្រប់គ្រង អនុម័ត។",
-        "fod_wallet_storage_missing": "PENGUIN Wallet មិនទាន់រួចរាល់។ ទាក់ទង អ្នកគ្រប់គ្រង ដើម្បីពិនិត្យ setup។",
+        "fod_wallet_insufficient": "Lalamove Wallet មិនគ្រប់គ្រាន់ (មាន :balance បាត / ត្រូវការ :required បាត)។ បន្ថែម Wallet ហើយរង់ចាំ អ្នកគ្រប់គ្រង អនុម័ត។",
+        "fod_wallet_storage_missing": "Lalamove Wallet មិនទាន់រួចរាល់។ ទាក់ទង អ្នកគ្រប់គ្រង ដើម្បីពិនិត្យ setup។",
         "fod_wallet_busy": "PENGUIN Wallet កំពុងប្រើដោយការបញ្ជាទិញផ្សេង។ រង់ចាំហើយសាកម្តងទៀត។",
         "fod_wallet_debit_pending": "បានបង្កើត Lalamove order ប៉ុន្តែការកាត់ PENGUIN Wallet កំពុងរង់ចាំ។ កុំបញ្ជូនម្តងទៀត; ទាក់ទង អ្នកគ្រប់គ្រង។",
         "account_not_ready": "គណនី Lalamove របស់ហាងមិនទាន់រួចរាល់។ ពិនិត្យ Partner API credential ឬការអនុម័តកណ្តាល PENGUIN។",
         "provider_payload_invalid": "Lalamove បដិសេធទិន្នន័យ order។ ពិនិត្យព័ត៌មានហាង និងអតិថិជន។",
-        "generic_error": "សកម្មភាព Lalamove បរាជ័យ (:code)",
+        "generic_error": "សកម្មភាព Lalamove បរាជ័យ",
         "statuses": {
           "assigning_driver": "កំពុងស្វែងរក Driver",
           "on_going": "Driver បានទទួល",
@@ -27377,7 +27403,8 @@
           "cancelled": "បានបោះបង់",
           "rejected": "បានបដិសេធ",
           "expired": "ផុតកំណត់"
-        }
+        },
+        "lower_fee": "ថ្លៃដឹកជញ្ជូនបច្ចុប្បន្នទាបជាងតម្លៃដើម :amount បាត។"
       },
       "table_move": {
         "button": "ប្តូរតុ",
@@ -28177,7 +28204,8 @@
         "assigning_driver": "កំពុងស្វែងរក Driver។ កុំកំណត់ថាប្រគល់ឱ្យ Rider ដោយដៃ។",
         "on_going": "Driver បានទទួលការងារ។ កំពុងរង់ចាំមកយកអាហារ។",
         "retry_required": "ការងារ Lalamove បានបញ្ចប់មុនពេលមកយក។ សូមសាកល្បងម្តងទៀតពីទំព័រអ្នកគិតលុយ។",
-        "locked": "ចាក់សោខណៈរង់ចាំ Lalamove"
+        "locked": "ចាក់សោខណៈរង់ចាំ Lalamove",
+        "locked_compact": "រង់ចាំ Lalamove"
       },
       "editor": {
         "title": "កែសម្រួលមុខម្ហូប",
@@ -28208,7 +28236,8 @@
         "status_update_failed": "មិនអាចធ្វើបច្ចុប្បន្នភាពស្ថានភាពបានទេ។",
         "item_served": "បានបម្រើមុខម្ហូបនេះ",
         "order_served": "បានបម្រើមុខម្ហូបទាំងអស់ក្នុងការបញ្ជាទិញ",
-        "item_serve_failed": "មិនអាចរក្សាទុកការបម្រើមុខម្ហូបបានទេ"
+        "item_serve_failed": "មិនអាចរក្សាទុកការបម្រើមុខម្ហូបបានទេ",
+        "paid_cancel_cashier_review": "ការបញ្ជាទិញនេះបានបង់ប្រាក់រួចហើយ។ ផ្ទះបាយមិនអាចកែ ឬលុបមុខម្ហូបបានទេ។ សូមឱ្យអ្នកគិតលុយពិនិត្យប្រាក់ និងបញ្ជាក់ការលុបវិក្កយបត្រទាំងមូល។ មិនមានការសងប្រាក់ស្វ័យប្រវត្តិទេ។"
       }
     },
     "legal": {
@@ -31719,7 +31748,8 @@
         "ready": "រួចរាល់ដើម្បីបម្រើ",
         "served": "បម្រើ",
         "paid": "បង់",
-        "cancelled": "បានលុបចោល"
+        "cancelled": "បានលុបចោល",
+        "delivered": "បានដឹកជញ្ជូនរួច"
       },
       "validation": {
         "check_field": "សូមពិនិត្យមើលវាលនេះ។",

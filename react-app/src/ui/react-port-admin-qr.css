@@ -1,0 +1,41 @@
+/* Original Admin QR/print parity styles compiled by Vite. */
+
+/*
+ * Admin QR print isolation (Laravel shared Vite bundle only).
+ * SOURCE menu-qr.css remains byte-identical. The receipt-layout.css imported
+ * globally by another route sets @media print body * { visibility:hidden!important },
+ * which hid every Admin QR ticket even though the Chrome print dialog opened.
+ * #issuedQrWrap belongs to a different route; Admin QR prints #qrGrid cards.
+ * The route+ID selectors below win that receipt-only visibility rule without
+ * making receipts or unrelated pages printable.
+ */
+@media print {
+  body.od-qr-page.qr-printing main.container {
+    display: block !important;
+    width: auto !important;
+    max-width: none !important;
+    margin: 0 !important;
+    padding: 0 !important;
+  }
+
+  body.od-qr-page #qrGrid {
+    display: block !important;
+    width: auto !important;
+    max-width: none !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    visibility: visible !important;
+  }
+
+  body.od-qr-page #qrGrid .qr-card.print-target,
+  body.od-qr-page #qrGrid .qr-card.print-target *,
+  body.od-qr-page #qrGrid .qr-card.print-target *::before,
+  body.od-qr-page #qrGrid .qr-card.print-target *::after {
+    visibility: visible !important;
+  }
+
+  body.od-qr-page #qrGrid .qr-card:not(.print-target),
+  body.od-qr-page.qr-printing [data-shared-app-footer] {
+    display: none !important;
+  }
+}

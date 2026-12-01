@@ -4,7 +4,6 @@ export function cashierSlipReviewSummary(order = {}, t = key => key) {
   if (order.orderType !== "delivery" || order.paymentMethod !== "promptpay"
     || order.paymentStatus === "paid" || order.paymentReviewRequired !== true) return null;
   const reason = String(order.paymentReviewPrimaryReason || order.paymentReviewReason || "").trim();
-  const code = String(order.paymentReviewProviderCode || "").trim();
   const messages = {
     delivery_fee_requires_cashier_review: "slip_manual_fee",
     delivery_fee_mismatch: "slip_manual_fee",
@@ -40,8 +39,6 @@ export function cashierSlipReviewSummary(order = {}, t = key => key) {
     text: systemPending ? t("cashier.payment.slip_pending_system")
       : reason === "slip2go_outcome_unconfirmed"
         ? t("cashier.payment.slip_provider_required") : t(key),
-    reason: reason || "manual_review",
-    code: /^\d{6}$/.test(code) ? code : "",
-    rejected: order.slip2goReviewState === "rejected",
+    ...(order.slip2goReviewState === "rejected" ? { rejected: true } : {}),
   };
 }

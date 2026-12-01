@@ -1,5 +1,5 @@
 import { useEffect } from "react";
-import { useI18n } from "@/i18n/I18nProvider";
+import { useI18n } from "../i18n/I18nProvider";
 
 const STYLE_ID = "bootstrapFormValidationUiStyles";
 const BOUND_KEY = "bootstrapValidationUiBound";

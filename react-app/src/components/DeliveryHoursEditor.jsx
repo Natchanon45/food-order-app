@@ -2,7 +2,7 @@ import { useState } from "react";
 import { DynamicField } from "./DynamicField";
 import {
   SHOP_WEEKDAYS, getDeliveryOpeningStatus, normalizeDeliveryHours, normalizeManualStoreStatus,
-} from "@/utils/deliveryOpeningHours";
+} from "../utils/deliveryOpeningHours";
 
 export function DeliveryHoursEditor({ t, hours, savedHours, onChange, manual, onApplyManual, busy = false }) {
   const schedule = normalizeDeliveryHours(hours);

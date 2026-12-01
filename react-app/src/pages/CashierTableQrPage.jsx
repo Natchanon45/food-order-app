@@ -1,3 +1,4 @@
+import "@/ui/react-port-cashier-table-qr.css";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, Navigate } from "react-router-dom";
 import { useAuth } from "@/auth/AuthProvider";

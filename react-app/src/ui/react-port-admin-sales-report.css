@@ -3,11 +3,6 @@
    Global app.css/icons.css are bundled in react-port-parity.css.
    All styles are in the stable Vite entry: no lazy CSS preload. */
 
-
-
-
-
-
 /* M2.151: paid voids remain inspectable but can never be sold twice. */
 body.sales-report-workspace .receipt-cancellation-controls {
   display: flex; align-items: center; gap: 10px; flex-wrap: wrap;

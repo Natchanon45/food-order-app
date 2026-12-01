@@ -1,6 +1,6 @@
 import { useRef } from "react";
-import { useI18n } from "@/i18n/I18nProvider";
-import { SuperAdminNotificationBell } from "@/components/SuperAdminNotificationBell";
+import { useI18n } from "../i18n/I18nProvider";
+import { SuperAdminNotificationBell } from "./SuperAdminNotificationBell";
 
 const META = {
   th: { label: "ไทย", htmlLang: "th" },
