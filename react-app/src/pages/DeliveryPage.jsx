@@ -391,9 +391,7 @@ export function DeliveryPage() {
   const zones = useMemo(() => normalizeZones(settings).filter(zone => zone.id !== "pickup"), [settings]);
   const usesLalamove = String(settings.deliveryProvider || "self").toLowerCase() === "lalamove";
   const promptPayEnabled = settings.deliveryPromptPayEnabled !== false;
-  // COD policy is globally held until real wallet/bank settlement is enabled.
-  // A legacy shop flag alone must never surface a payable COD checkout.
-  const codEnabled = false;
+  const codEnabled = settingsLiveReady && !settingsLiveError && settings.deliveryCodEnabled !== false && (!usesLalamove || settings.deliveryLalamoveCodOptIn === true);
   const quotePaymentMethod = paymentMethod || "promptpay";
   const maxDistance = Number(settings.deliveryMaxDistanceKm) > 0 ? Number(settings.deliveryMaxDistanceKm) : null;
 
@@ -455,6 +453,7 @@ export function DeliveryPage() {
           if (!alive) return;
           const quote = response.data?.item || null;
           if (!quote?.quotationId || !Number.isFinite(Number(quote.fee))) throw new Error("LALAMOVE_QUOTATION_INVALID");
+          if (quotePaymentMethod === "cod" && !quote.specialRequests?.includes("CASH_ON_DELIVERY")) throw new Error("LALAMOVE_COD_UNAVAILABLE");
           setRouteState({ pending: false, route: null, quote, error: "" });
         } else {
           const response = await computeDeliveryRoute({
@@ -875,7 +874,7 @@ export function DeliveryPage() {
       // server quote after the customer pays, without changing the amount
       // already shown in the PromptPay QR.
       let checkoutQuote = routeState.quote;
-      if (usesLalamove && paymentMethod === "promptpay") {
+      if (usesLalamove && ["promptpay","cod"].includes(paymentMethod)) {
         const latest = await refreshLalamoveCheckoutQuote({
           quote: checkoutQuote,
           lockedFee: baseDeliveryFee,
@@ -1460,7 +1459,7 @@ export function DeliveryPage() {
     <DeliveryCheckoutReviewDialog
       open={checkoutReviewOpen} onClose={() => setCheckoutReviewOpen(false)}
       onConfirm={() => {
-        if (submitting || !tenant || !companionQrEnabled || !validateBase()) return;
+        if (submitting || !tenant || (paymentMethod === "promptpay" && !companionQrEnabled) || !validateBase()) return;
         setCheckoutReviewOpen(false);
         void submit();
       }}
@@ -1469,11 +1468,13 @@ export function DeliveryPage() {
       discount={deliveryDiscountAmount} discountLabel={deliveryDiscountLabel}
       total={total}
       money={money} paymentMethod={paymentMethod}
-      paymentEnabled={promptPayEnabled}
+      paymentEnabled={promptPayEnabled} codEnabled={codEnabled} usesLalamove={usesLalamove}
+      routePending={routeState.pending} routeError={routeState.error}
       paymentLocked={paymentLocked}
       onPaymentMethodChange={method => {
-        if (submitting || paymentLocked || method !== "promptpay" || !promptPayEnabled) return;
-        setPaymentMethod(method);
+        if (submitting || paymentLocked || !((method === "promptpay" && promptPayEnabled) || (method === "cod" && codEnabled))) return;
+        if (usesLalamove && (method === "cod") !== (paymentMethod === "cod")) setRouteState(current => ({...current,pending:true}));
+        setPaymentMethod(method); setPaymentLocked(false); setLockedTotal(null); clearSlip();
       }}
       routeReady={routeReady && !routeState.pending} storeReady={storeAcceptingOrders}
       qrReady={companionQrEnabled}

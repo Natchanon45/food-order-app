@@ -34,7 +34,7 @@ function locked(order={}){
 }
 function admitted(order={}){
  if(order.orderType!=="delivery")return true;
- if(String(order.paymentMethod||"").toLowerCase()==="cod")return false;
+ if(String(order.paymentMethod||"").toLowerCase()==="cod")return order.deliveryCodAuthorized===true;
  if(order.paymentStatus==="paid")return true;
  const proof=order.companionKitchenRelease||{};
  return String(order.paymentMethod||"").toLowerCase()==="promptpay"&&

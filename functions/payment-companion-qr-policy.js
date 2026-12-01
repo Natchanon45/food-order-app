@@ -84,7 +84,7 @@ function storeQrRevision(storeSnapshot){
   data.deliveryPromptPayEnabled!==false,
  ])).digest("hex");
 }
-function verifyPublicQrOrder(order,menuDocs,quote,store,now=Date.now()){
+function verifyPublicQrOrder(order,menuDocs,quote,store,now=Date.now(),quoteMethod="promptpay"){
  const items=Array.isArray(order?.items)?order.items:[];
  if(items.length<1||items.length>60||!Array.isArray(menuDocs)||menuDocs.length!==items.length)error("QR_CART_INVALID");
  const giftCfg=store?.deliveryPromotion?.freeGift||{};
@@ -111,7 +111,7 @@ function verifyPublicQrOrder(order,menuDocs,quote,store,now=Date.now()){
  if(!Number.isSafeInteger(feeCents)||feeCents<0||!Number.isSafeInteger(baseFeeCents)||baseFeeCents<0)error("QR_FEE_INVALID");
  if(order.deliveryProvider==="lalamove"){
   const q=quote?.data?.()||{},id=String(order.lalamoveQuotationId||"");
-  if(!ID.test(id)||!quote?.exists||q.tenantId!==order.tenantId||q.quotationId!==id||q.paymentMethod!=="promptpay"||!Number.isFinite(q.latitude)||!Number.isFinite(q.longitude)||q.latitude!==order.deliveryLatitude||q.longitude!==order.deliveryLongitude)error("QR_QUOTE_UNCONFIRMED");
+  if(!ID.test(id)||!quote?.exists||q.tenantId!==order.tenantId||q.quotationId!==id||q.paymentMethod!==quoteMethod||!Number.isFinite(q.latitude)||!Number.isFinite(q.longitude)||q.latitude!==order.deliveryLatitude||q.longitude!==order.deliveryLongitude)error("QR_QUOTE_UNCONFIRMED");
   const quoteFee=satang(Number(q.fee)),expiry=Date.parse(q.expiresAt||"");
   if(!Number.isFinite(expiry)||expiry<=now+10000||expiry>now+15*60*1000||baseFeeCents!==quoteFee)error("QR_QUOTE_UNCONFIRMED");
  }

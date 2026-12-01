@@ -47,7 +47,7 @@ test("P3.4 Delivery locks exact receiver and total against live admin settings c
   "String(lockedTotal?.recipientId || \"\") !==",
   "<ThaiPaymentQR payload={promptPayQr.payload}",
   'imageId="promptPayQr"',
-  "const codEnabled = false",
+  "settings.deliveryLalamoveCodOptIn === true",
  ]) assert.ok(checkout.includes(fragment),fragment);
 });
 test("P3.4 payment status still belongs to trusted Firebase QR state, not raw bank notification",()=>{

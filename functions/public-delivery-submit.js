@@ -150,10 +150,10 @@ async function createDeliveryOrderWithGuard(db, tenantId, id, order) {
       throw new HttpsError("permission-denied", "DELIVERY_BUSINESS_DISABLED");
     }
     const store = settingsSnap.data() || {};
-    // Global operational policy: COD remains suspended until the store wallet
-    // and bank reconciliation are independently approved. A per-store flag is
-    // NOT authorization to start collecting cash via an external driver.
-    if(order.paymentMethod === "cod") {
+    const cod = order.paymentMethod === "cod";
+    if(cod && (store.deliveryCodEnabled === false ||
+      String(store.deliveryProvider || "self") !== order.deliveryProvider ||
+      (order.deliveryProvider === "lalamove" && store.deliveryLalamoveCodOptIn !== true))) {
       throw new HttpsError("failed-precondition", "DELIVERY_COD_DISABLED");
     }
     if (order.paymentMethod === "promptpay" && store.deliveryPromptPayEnabled === false) {
@@ -198,8 +198,46 @@ async function createDeliveryOrderWithGuard(db, tenantId, id, order) {
         authoritativeNotification=notification.canonical(tenantId,settingsSnap,order,menus,evidence);
       }catch(err){throw new HttpsError("failed-precondition",String(err.message||"DELIVERY_NOTIFICATION_UNCONFIRMED"));}
     }
+    let authoritativeCod=null;
+    if(cod){
+      try {
+        const menus=await Promise.all(order.items.map(item=>transaction.get(tenantRef.collection("menus").doc(String(item.menuId||"")))));
+        const now=Date.now();
+        let quote=null,baseFee=0,zone;
+        if(order.deliveryProvider==="lalamove"){
+          if(!qr.ID.test(String(order.lalamoveQuotationId||"")))throw Error("LALAMOVE_COD_UNAVAILABLE");
+          quote=await transaction.get(tenantRef.collection("deliveryCheckoutQuotes").doc(order.lalamoveQuotationId));
+          const q=quote.data()||{};
+          if(!quote.exists||!Array.isArray(q.specialRequests)||!q.specialRequests.includes("CASH_ON_DELIVERY"))throw Error("LALAMOVE_COD_UNAVAILABLE");
+          const distance=Number(q.distanceKm);
+          if(Number(store.deliveryMaxDistanceKm)>0&&(!Number.isFinite(distance)||distance<=0||distance>Number(store.deliveryMaxDistanceKm)))throw Error("DELIVERY_DISTANCE_EXCEEDED");
+          baseFee=Number(q.fee);zone={id:"lalamove",label:"Lalamove"};
+        }else{
+          const routes=require("./google-delivery").__test;
+          if(Number.isFinite(store.storeLatitude)&&Number.isFinite(store.storeLongitude)){
+            const key=notification.routeKey(tenantId,store,order);
+            const snap=await transaction.get(db.collection("deliveryRouteCache").doc(key));
+            const r=snap.data()||{},at=r.updatedAt?.toMillis?.()||0;
+            if(!snap.exists||r.tenantId!==tenantId||!at||at>now||now-at>=86400000||
+              r.origin?.latitude!==store.storeLatitude||r.origin?.longitude!==store.storeLongitude||
+              r.destination?.latitude!==order.deliveryLatitude||r.destination?.longitude!==order.deliveryLongitude)throw Error("DELIVERY_COD_ROUTE_REQUIRED");
+            const result=routes.routeResult(r,store);
+            if(!result.inRange||!result.zone)throw Error("DELIVERY_COD_ROUTE_REQUIRED");
+            zone=result.zone;
+          }else{
+            zone=routes.deliveryZones(store).find(x=>x.id===order.deliveryZone&&x.id!=="pickup");
+            if(!zone)throw Error("DELIVERY_COD_ROUTE_REQUIRED");
+          }
+          baseFee=Number(zone.fee);
+        }
+        if(!Number.isFinite(baseFee)||baseFee<0||Number(order.deliveryBaseFee)!==baseFee||order.deliveryZone!==zone.id)throw Error("DELIVERY_COD_FEE_CHANGED");
+        qr.verifyPublicQrOrder({...order,tenantId},menus,quote,store,now,"cod");
+        const items=order.items.map((item,i)=>({menuId:item.menuId,name:String(menus[i].data().name||""),price:item.isGift===true?0:Number(menus[i].data().price),qty:item.qty,note:String(item.note||"").slice(0,300),cancelled:false,...(item.isGift===true?{isGift:true}:{})}));
+        authoritativeCod={items,deliveryZoneLabel:zone.label,deliveryCodAuthorized:true,paymentSlipPath:"",paymentSlipUrl:"",paymentReviewRequired:false,slipCheckStatus:"",...(order.deliveryProvider==="lalamove"?{lalamoveCodEnabled:true,lalamoveCodAmount:order.totalAmount,lalamoveDispatchStatus:"cod_manual_arrangement_required",lalamoveDispatchRequiresApproval:true}:{lalamoveCodEnabled:false,lalamoveCodAmount:0})};
+      }catch(err){throw new HttpsError("failed-precondition",String(err.message||"DELIVERY_COD_UNCONFIRMED"));}
+    }
     let authorizedStatus = "";
-    if (!authoritativeQr && !authoritativeNotification) {
+    if (!cod && !authoritativeQr && !authoritativeNotification) {
       const proofSnap = await transaction.get(tenantRef.collection("deliverySlipChecks").doc(id));
       authorizedStatus = authorizedSlipStatus(tenantId, id, order, proofSnap.data());
       if (!proofSnap.exists || !authorizedStatus)
@@ -233,6 +271,7 @@ async function createDeliveryOrderWithGuard(db, tenantId, id, order) {
       tableCode: "DELIVERY", tableToken: "", tableName: "",
       status: "pending",
       ...(authoritativeQr||{}),
+      ...(authoritativeCod||{}),
       ...(authoritativeNotification?{customerCorrectionCapabilityDigest:capabilityHash}:
         authoritativeQr?{slipCheckStatus:"",paymentReviewRequired:false,paymentSlipPath:""}:
         capability?{customerCorrectionCapabilityDigest:capabilityHash,

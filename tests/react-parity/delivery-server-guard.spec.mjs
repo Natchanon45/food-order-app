@@ -16,8 +16,8 @@ function payload(method = "promptpay") {
     tableCode: "DELIVERY", recipientName: "Test", recipientPhone: "0812345678",
     deliveryAddress: "Test delivery address", deliveryProvider: "self",
     deliveryLatitude: 13.756331, deliveryLongitude: 100.501762,
-    totalAmount: 135, subtotalAmount: 100, deliveryFee: 35,
-    paymentMethod: method, items: [{ name: "Food", menuId: "menu-id", price: 100, qty: 1, cancelled: false }],
+    totalAmount: 135, subtotalAmount: 100, deliveryFee: 35, deliveryBaseFee:35, deliveryZone:"custom",
+    paymentMethod: method, items: [{ name: "Food", menuId: "menu-id1", price: 100, qty: 1, cancelled: false }],
     ...(method === "promptpay" ? {
       paymentSlipPath: "tenants/" + tenantId + "/payment-slips/" + orderId + "/proof.jpg",
       slipCheckStatus: "matched",
@@ -29,11 +29,11 @@ function matchedProof() {
     tenantId, orderId, status:"matched", provider:"slip2go", transRef:"TX-TEST",
     slipPath:payload().order.paymentSlipPath,
     amountCents:13500, foodCents:10000, feeCents:3500,
-    itemsSignature:JSON.stringify([{id:"menu-id",qty:1,priceCents:10000}]),
+    itemsSignature:JSON.stringify([{id:"menu-id1",qty:1,priceCents:10000}]),
     checkedAtMillis:Date.now()-1000,
   };
 }
-function fakeFirestore({ hours = {}, businessType = "both", tenantExists = true, storeExists = true, orderExists = false, proof = matchedProof() } = {}) {
+function fakeFirestore({ hours = {}, businessType = "both", tenantExists = true, storeExists = true, orderExists = false, proof = matchedProof(), quote = null } = {}) {
   const state = { writes: [], reads: [], docs: {}, beforeCommit: null };
   const tenant = { path: "tenants/" + tenantId };
   const make = (path) => ({ path, collection(name) { return { doc(id) { return make(path + "/" + name + "/" + id); } }; } });
@@ -45,11 +45,15 @@ function fakeFirestore({ hours = {}, businessType = "both", tenantExists = true,
         async get(ref) {
           state.reads.push(ref.path);
           if(ref.path.endsWith("/settings/store"))return { exists: storeExists, data: () => hours };
+          if(ref.path.includes("/orderBillCounters/"))return {exists:false};
+          if(ref.path.endsWith("/deliveryCheckoutQuotes/quote-cod-1"))return {exists:!!quote,data:()=>quote};
+          if(ref.path.endsWith("/menus/menu-id1"))return {exists:true,data:()=>({name:"Food",price:100})};
           if(ref.path.endsWith("/orders/" + orderId))return { exists: orderExists };
           if(ref.path.endsWith("/deliverySlipChecks/" + orderId))return {exists:Boolean(proof),data:()=>proof};
           if(ref.path === tenant.path)return { exists: tenantExists, data: () => ({ businessType }) };
           throw Error("UNEXPECTED_READ " + ref.path);
         },
+        set(ref,data) {state.counter=data;},
         create(ref, data) { state.writes.push({ ref, data }); },
       };
       return handler(tx);
@@ -96,11 +100,13 @@ test("open store creates only server-controlled delivery metadata", async () => 
   assert.match(state.writes[0].data.customerCorrectionCapabilityDigest,/^[a-f0-9]{64}$/);
   assert.ok(!JSON.stringify(state.writes[0].data).includes(result.paymentCorrectionCapability),
     "Plain 256-bit customer correction token must never be placed in public order GET");
+  assert.match(state.reads.at(-1),/orderBillCounters\/\d{6}$/);
   assert.deepEqual(state.reads, [
     "tenants/" + tenantId,
     "tenants/" + tenantId + "/settings/store",
     "tenants/" + tenantId + "/orders/" + orderId,
     "tenants/" + tenantId + "/deliverySlipChecks/" + orderId,
+    state.reads.at(-1),
   ]);
   assert.equal(state.writes.length, 1);
   assert.equal(state.writes[0].data.orderType, "delivery");
@@ -160,16 +166,16 @@ test("retail-only, missing store, missing tenant and duplicate order are refused
 });
 test("per-shop COD and PromptPay switches are enforced in the server transaction", async () => {
   for (const [payment, settings, allowed] of [
-    ["cod", {}, false],
+    ["cod", {}, true],
     ["promptpay", {}, true],
-    ["cod", { deliveryCodEnabled: true, deliveryPromptPayEnabled: false }, false],
+    ["cod", { deliveryCodEnabled: true, deliveryPromptPayEnabled: false }, true],
     ["promptpay", { deliveryCodEnabled: true, deliveryPromptPayEnabled: false }, false],
     ["cod", { deliveryCodEnabled: false, deliveryPromptPayEnabled: true }, false],
     ["promptpay", { deliveryCodEnabled: false, deliveryPromptPayEnabled: true }, true],
     ["cod", { deliveryCodEnabled: false, deliveryPromptPayEnabled: false }, false],
     ["promptpay", { deliveryCodEnabled: false, deliveryPromptPayEnabled: false }, false],
   ]) {
-    const { db, state } = fakeFirestore({ hours: settings, businessType: "restaurant_cafe" });
+    const { db, state } = fakeFirestore({ hours: {deliveryFeeOptions:[{id:"custom",label:"Custom",fee:35,maxDistanceKm:10}],...settings}, businessType: "restaurant_cafe" });
     const operation = backend.createDeliveryOrderWithGuard(db, tenantId, orderId, payload(payment).order);
     if (allowed) {
       await operation;
@@ -189,13 +195,13 @@ test("Admin delivery payment settings and customer checkout have matching contro
   for (const flag of ["deliveryCodEnabled", "deliveryPromptPayEnabled"]) {
     assert.match(admin, new RegExp('checked=\\{storeForm\\.' + flag + '\\}'));
     assert.match(admin, new RegExp('saved\\?\\.' + flag + ' !== payload\\.' + flag));
-    if (flag === "deliveryCodEnabled") assert.match(customer, /const codEnabled = false;/);
+    if (flag === "deliveryCodEnabled") assert.match(customer, /settings.deliveryCodEnabled !== false/);
     else assert.match(customer, new RegExp('settings\\.' + flag + ' !== false'));
   }
   assert.match(admin, /!storeForm\.deliveryPromptPayEnabled && !storeForm\.deliveryCodEnabled/);
-  assert.match(customer, /const codEnabled = false;/);
-  assert.match(customer, /codEnabled \? <option value="cod">/);
-  assert.match(customer, /promptPayEnabled \? <option value="promptpay">/);
+  assert.match(customer, /settings.deliveryCodEnabled !== false/);
+  assert.match(fs.readFileSync("react-app/src/components/DeliveryCheckoutReviewDialog.jsx","utf8"), /available:codEnabled/);
+  assert.match(fs.readFileSync("react-app/src/components/DeliveryCheckoutReviewDialog.jsx","utf8"), /available:paymentEnabled/);
   assert.match(customer, /const validateBase = \(\) => \{\s+if \(!\(\(paymentMethod === "promptpay"/);
   for (const locale of ["th", "en", "my", "lo", "km"]) {
     for (const key of ["cod_enabled_label", "promptpay_enabled_label", "payment_options_required", "payment_method_unavailable"]) {
@@ -224,3 +230,24 @@ test("browser checkout uses protected callable; backend is exported without affe
   assert.doesNotMatch(frontend.slice(frontend.indexOf("export async function createPublicDeliveryOrder"), frontend.indexOf("export async function getPublicOrder")), /transaction\.set\(tenantDocument\(tenant, "orders"/);
   assert.match(fn, /exports\.submitPublicDeliveryOrder = require\("\.\/public-delivery-submit"\)/);
 });
+
+ test("Lalamove COD requires explicit opt-in and a valid COD quote; creates unpaid manual-dispatch bill", async () => {
+  const order={...payload("cod").order,deliveryProvider:"lalamove",deliveryZone:"lalamove",lalamoveQuotationId:"quote-cod-1"};
+  const quote={tenantId,quotationId:"quote-cod-1",paymentMethod:"cod",latitude:order.deliveryLatitude,longitude:order.deliveryLongitude,fee:35,expiresAt:new Date(Date.now()+240000).toISOString(),specialRequests:["CASH_ON_DELIVERY"],distanceKm:3};
+  const settings={deliveryProvider:"lalamove",deliveryCodEnabled:true,deliveryLalamoveCodOptIn:true,deliveryMaxDistanceKm:10};
+  for(const [hours,q,reason] of [[{...settings,deliveryLalamoveCodOptIn:false},quote,"DELIVERY_COD_DISABLED"],[settings,{...quote,specialRequests:[]},"LALAMOVE_COD_UNAVAILABLE"],[settings,{...quote,fee:34},"DELIVERY_COD_FEE_CHANGED"],[settings,{...quote,paymentMethod:"promptpay"},"QR_QUOTE_UNCONFIRMED"]]){
+    const {db,state}=fakeFirestore({hours,quote:q});
+    await assert.rejects(backend.createDeliveryOrderWithGuard(db,tenantId,orderId,order),errorCode(reason));
+    assert.equal(state.writes.length,0);
+  }
+  const {db,state}=fakeFirestore({hours:settings,quote});
+  await backend.createDeliveryOrderWithGuard(db,tenantId,orderId,order);
+  const saved=state.writes[0].data;
+  assert.equal(saved.paymentStatus,"unpaid");
+  assert.equal(saved.deliveryCodAuthorized,true);
+  assert.equal(saved.lalamoveDispatchStatus,"cod_manual_arrangement_required");
+  assert.equal(saved.lalamoveDispatchRequiresApproval,true);
+  assert.equal(saved.lalamoveCodAmount,135);
+  assert.equal(saved.totalAmount,135);
+  assert.match(saved.billNo,/^B\d{6}-00001$/);
+ });

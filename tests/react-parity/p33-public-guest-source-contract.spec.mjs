@@ -84,11 +84,11 @@ test("P3.3 missing route remains PENGUIN and legacy redirect only accepts valida
  assert.ok(compat.includes('"/s/" + encodeURIComponent(slug)'));
  assert.ok(!compat.includes('"LUKKAJA"'));
 });
-test("P3.3 public Delivery legacy COD is globally disabled in both checkout and canonical callable, PromptPay remains pending verification",()=>{
+test("P3.3 public Delivery COD requires store permission and Lalamove opt-in in checkout and canonical callable, PromptPay remains pending verification",()=>{
  const page=file("react-app/src/pages/DeliveryPage.jsx");
  const server=file("functions/public-delivery-submit.js");
- assert.ok(page.includes("const codEnabled = false;"));
- assert.ok(server.includes('if(order.paymentMethod === "cod")'));
+ assert.ok(page.includes("settings.deliveryLalamoveCodOptIn === true"));
+ assert.ok(server.includes('store.deliveryLalamoveCodOptIn !== true'));
  assert.ok(server.includes('DELIVERY_COD_DISABLED'));
  assert.ok(server.includes('paymentStatus: order.paymentMethod === "promptpay" ? "pending_verification" : "unpaid"'));
  assert.ok(server.includes('M7_PUBLIC_STOREFRONT_SUSPENDED'));

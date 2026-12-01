@@ -8,7 +8,7 @@ import "@/ui/delivery-checkout-review.css";
 export function DeliveryCheckoutReviewDialog({
   open, onClose, onConfirm, busy = false, cart = [], subtotal = 0, fee = 0,
   discount = 0, discountLabel = "", total = 0,
-  paymentMethod = "", paymentEnabled = false, routeReady = false, storeReady = false,
+  paymentMethod = "", paymentEnabled = false, codEnabled = false, usesLalamove = false, routePending = false, routeError = "", routeReady = false, storeReady = false,
   uploadPending = false, paymentLocked = false, onPaymentMethodChange, money,
   qrReady = false, qrStatus = "loading", onRetryQr,
 }) {
@@ -33,7 +33,7 @@ export function DeliveryCheckoutReviewDialog({
           <i className="bi bi-pencil app-icon" aria-hidden="true" /> กลับไปแก้ไข
         </button>
         <button type="button" className="btn btn-primary" id="confirmCheckoutOrder"
-          disabled={lockedBusy || !cart.length || !paymentEnabled || !qrReady || paymentMethod !== "promptpay" || !routeReady || !storeReady}
+          disabled={lockedBusy || !cart.length || !((paymentMethod === "promptpay" && paymentEnabled && qrReady) || (paymentMethod === "cod" && codEnabled)) || !routeReady || !storeReady}
           onClick={onConfirm}>
           <i className={"bi bi-" + (busy ? "hourglass-split" : "check-lg") + " app-icon"} aria-hidden="true" />
           {" "}{busy ? "กำลังบันทึก..." : "ยืนยันชำระเงิน"}
@@ -63,14 +63,25 @@ export function DeliveryCheckoutReviewDialog({
       </section>
       <fieldset className="delivery-review-payment" id="reviewPaymentMethod" data-payment-method={paymentMethod}>
         <legend>วิธีชำระเงิน *</legend>
-        {paymentEnabled?
-          <label className={"delivery-payment-option" + (paymentMethod === "promptpay" ? " is-selected" : "")}>
-            <input type="radio" value="promptpay" checked={paymentMethod === "promptpay"}
-              disabled={lockedBusy || paymentLocked}
-              onChange={() => onPaymentMethodChange?.("promptpay")} name="reviewPaymentMethod" />
-            <i className="bi bi-qr-code" aria-hidden="true" />
-            <span>{t("delivery.checkout.payment.promptpay_option")}</span>
-          </label>:<p role="status">{t("admin.delivery_settings.payment_method_unavailable")}</p>}
+        {[
+          {value:"promptpay", label:t("delivery.checkout.payment.promptpay_option"), icon:"qr-code", available:paymentEnabled},
+          {value:"cod", label:"เก็บเงินปลายทาง (COD)", icon:"cash-stack", available:codEnabled},
+        ].filter(method => method.available).map(method =>
+          <label key={method.value} className={"delivery-payment-option" + (paymentMethod === method.value ? " is-selected" : "")}>
+            <input type="radio" name="reviewPaymentMethod" value={method.value}
+              checked={paymentMethod === method.value} disabled={lockedBusy || paymentLocked}
+              onChange={() => onPaymentMethodChange?.(method.value)} />
+            <i className={"bi bi-" + method.icon} aria-hidden="true"/>
+            <span>{method.label}</span>
+          </label>
+        )}
+        {!paymentEnabled && !codEnabled ? <p role="status">{t("admin.delivery_settings.payment_method_unavailable")}</p> : null}
+        {usesLalamove && paymentMethod === "cod" ? <div role="note" className="delivery-cod-disclosure">
+          ค่าบริการเก็บเงินปลายทาง Lalamove 30.00 บาท ชำระแยกกับพนักงานจัดส่ง ไม่รวมในบิลร้านค้า
+          <div>ร้านค้าจะประสานการเก็บเงินและจัดส่งก่อนยืนยันการเรียกรถ</div>
+          <div>ยอดรวมที่ต้องชำระเมื่อรับสินค้า <strong>{money(total + 30)} บาท</strong></div>
+          {routePending ? <div>กำลังตรวจสอบบริการ COD และค่าส่ง...</div> : routeError ? <div role="alert">ยังไม่สามารถยืนยันบริการ COD ได้ กรุณาเลือกวิธีชำระเงินอื่น</div> : null}
+        </div> : null}
       </fieldset>
       {paymentMethod==="promptpay"&&!qrReady&&<div className="delivery-review-summary" role={qrStatus==="loading"?"status":"alert"}>
         <strong>{qrStatus==="loading"?"กำลังตรวจสอบความพร้อมของ QR ชำระเงิน":"ยังไม่สามารถเปิด QR ชำระเงินของร้านได้"}</strong>

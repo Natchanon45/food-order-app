@@ -224,6 +224,7 @@ async function loadContext(request, { requireReady = true, allowStatusReaders = 
 }
 
 function readyToDispatch(order) {
+  if (String(order.paymentMethod || "").toLowerCase() === "cod" || order.lalamoveDispatchStatus === "cod_manual_arrangement_required") return false;
   const status = String(order.status || "").toLowerCase();
   const payment = String(order.paymentStatus || "").toLowerCase();
   const isCod = String(order.paymentMethod || "").toLowerCase() === "cod"
@@ -318,6 +319,7 @@ async function publicLalamoveQuotation(request) {
   if (paymentMethod && !["promptpay", "cod"].includes(paymentMethod)) {
     throw new HttpsError("invalid-argument", "LALAMOVE_PAYMENT_METHOD_INVALID");
   }
+  if(paymentMethod==="cod"&&(context.settings.deliveryCodEnabled===false||context.settings.deliveryLalamoveCodOptIn!==true))throw new HttpsError("failed-precondition","LALAMOVE_COD_UNAVAILABLE");
   const address = String(request.data?.address || "").trim().slice(0, 500);
   const quote = await freshQuotation({
     ...context,
@@ -335,6 +337,8 @@ async function publicLalamoveQuotation(request) {
       quotationId: String(quote.quotationId),
       fee: Number(quote.fee || 0),
       latitude, longitude, paymentMethod,
+      specialRequests: Array.isArray(quote.specialRequests)?quote.specialRequests:[],
+      distanceKm: Number(quote.distanceKm||0),
       expiresAt: String(quote.expiresAt || ""),
       issuedAt: FieldValue.serverTimestamp(),
     });

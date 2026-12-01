@@ -792,7 +792,7 @@ export function AdminPage() {
     shopName: "", shopAddress: "", shopPhone: "", shopLogoUrl: "", shopHeroImageUrl: "", shopHeroFocusX: 50, shopHeroFocusY: 50, promptPayId: "", promptPayName: "",
     bankName: "", bankAccountNumber: "", bankAccountName: "",
     deliveryProvider: "self", deliveryMaxDistanceKm: 10,
-    deliveryPromptPayEnabled: true, deliveryCodEnabled: true,
+    deliveryPromptPayEnabled: true, deliveryCodEnabled: true, deliveryLalamoveCodOptIn: false,
   });
   const [location, setLocation] = useState(null);
   const [locationError, setLocationError] = useState("");
@@ -890,6 +890,7 @@ export function AdminPage() {
         deliveryMaxDistanceKm: Number(s.deliveryMaxDistanceKm ?? 10) >= 0 ? Number(s.deliveryMaxDistanceKm ?? 10) : 10,
         deliveryPromptPayEnabled: s.deliveryPromptPayEnabled !== false,
         deliveryCodEnabled: s.deliveryCodEnabled !== false,
+        deliveryLalamoveCodOptIn: s.deliveryLalamoveCodOptIn === true,
       });
       setLocation(normalizeLocation(s.storeLatitude, s.storeLongitude));
       setDeliveryHours(normalizeDeliveryHours(s.deliveryHours));
@@ -1271,7 +1272,8 @@ export function AdminPage() {
         "bankName", "bankAccountNumber", "bankAccountName", "deliveryProvider",
       ];
       const paymentMismatch = saved?.deliveryPromptPayEnabled !== payload.deliveryPromptPayEnabled
-        || saved?.deliveryCodEnabled !== payload.deliveryCodEnabled;
+        || saved?.deliveryCodEnabled !== payload.deliveryCodEnabled
+        || saved?.deliveryLalamoveCodOptIn !== payload.deliveryLalamoveCodOptIn;
       const textMismatch = textFields.some(field => String(saved?.[field] ?? "") !== String(payload[field] ?? ""));
       const numberMismatch = ["storeLatitude", "storeLongitude", "deliveryMaxDistanceKm", "shopHeroFocusX", "shopHeroFocusY"].some(field => {
         const expected = payload[field];
@@ -1806,7 +1808,8 @@ export function AdminPage() {
   const bankReady = Boolean(storeForm.bankName.trim() && storeForm.bankAccountNumber.trim() && storeForm.bankAccountName.trim());
   const paymentMethodsUnsaved =
     storeForm.deliveryPromptPayEnabled !== (settings.deliveryPromptPayEnabled !== false)
-    || storeForm.deliveryCodEnabled !== (settings.deliveryCodEnabled !== false);
+    || storeForm.deliveryCodEnabled !== (settings.deliveryCodEnabled !== false)
+    || storeForm.deliveryLalamoveCodOptIn !== (settings.deliveryLalamoveCodOptIn === true);
   const paymentMethodCount = Number(promptPayReady && storeForm.deliveryPromptPayEnabled)
     + Number(bankReady) + Number(storeForm.deliveryCodEnabled);
   const promotionActiveCount = Number(promotion.freeShippingEnabled) + Number(promotion.discountRules?.enabled === true) + Number(promotion.freeGiftEnabled);
@@ -1968,7 +1971,7 @@ export function AdminPage() {
                 </section>
                 <section className="admin-payment-method-card">
                   <label className="admin-payment-method-head" htmlFor="deliveryCodEnabled">
-                    <input type="checkbox" id="deliveryCodEnabled" checked={storeForm.deliveryCodEnabled} onChange={e => patchStore({ deliveryCodEnabled: e.target.checked })} />
+                    <input type="checkbox" id="deliveryCodEnabled" checked={storeForm.deliveryCodEnabled} onChange={e => patchStore({ deliveryCodEnabled: e.target.checked, ...(!e.target.checked ? {deliveryLalamoveCodOptIn:false} : {}) })} />
                     <i className="bi bi-cash-stack" aria-hidden="true"></i><strong>{t("admin.delivery_settings.cod_enabled_label")}</strong>
                   </label>
                   <div className="menu-category">{t("admin.delivery_settings.cod_enabled_help")}</div>
@@ -1977,8 +1980,8 @@ export function AdminPage() {
                     <div style={{marginTop:5}}>การเปิดรับผ่าน Lalamove ต้องตรวจสอบว่าบริการรองรับจริง การเรียกรถ COD อัตโนมัติยังไม่ได้รับการยืนยันจากผู้ให้บริการ</div>
                   </div>
                   <label style={{display:"flex",alignItems:"flex-start",gap:8,marginTop:10,fontSize:13,whiteSpace:"normal",lineHeight:1.5}}>
-                    <input type="checkbox" id="deliveryLalamoveCodOptIn" style={{flexShrink:0}} checked={false} disabled readOnly/>
-                    <span>รับทราบเงื่อนไขและเปิดรับ COD ผ่าน Lalamove ด้วยตนเอง <small>(ยังไม่รองรับการตั้งค่านี้บน Firebase)</small></span>
+                    <input type="checkbox" id="deliveryLalamoveCodOptIn" style={{flexShrink:0}} checked={storeForm.deliveryLalamoveCodOptIn} disabled={!storeForm.deliveryCodEnabled} onChange={e => patchStore({deliveryLalamoveCodOptIn:e.target.checked})}/>
+                    <span>รับทราบเงื่อนไขและเปิดรับ COD ผ่าน Lalamove ด้วยตนเอง</span>
                   </label>
                 </section>
                 <section className="admin-payment-method-card">
