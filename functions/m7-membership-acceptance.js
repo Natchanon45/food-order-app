@@ -7,6 +7,7 @@ const {getFirestore,FieldValue}=require("firebase-admin/firestore");
 const {PRICING_DOC,calculatePricing}=require("./subscription-pricing-core");
 const {readThresholdHistory,thresholdForCycle}=require("./delivery-threshold-schedule");
 const {bangkokDateKey}=require("./billing-anniversary");
+const {schedule}=require("./m7-billing-candidates");
 const ID=/^[A-Za-z0-9_-]{3,160}$/;
 const HASH=/^[a-f0-9]{64}$/;
 const VERSION="penguin-m7-consent-v1";
@@ -76,7 +77,8 @@ async function operate({db,auth,data,mode,now=new Date()}){
   const ownerEligible=profile.role==="owner"&&tenant.ownerUid===uid&&tenant.active!==false&&tenant.onboardingRequired!==true;
   const result={ok:true,tenantId,mode:"consent_only",sourceCertified:false,activationReady:false,
     membershipTransitionApplied:false,canIssueRealInvoice:false,canSettleMoney:false,
-    writeEnabled:ownerEligible&&current.length===2,offers:current,latest:view(row)};
+    writeEnabled:ownerEligible&&current.length===2,offers:current,latest:view(row),
+    proposedSchedule:row?.status==="pending" ? schedule({anchor:bangkokDateKey(now),plan:row.planCode}) : null};
   if(mode==="own"||mode==="platform")return result;
   if(mode==="submit"){
    if(!ownerEligible)fail("permission-denied","M7_ACCEPTANCE_OWNER_REQUIRED");
@@ -90,7 +92,7 @@ async function operate({db,auth,data,mode,now=new Date()}){
    const next={...offer,requestId,ownerUid:uid,status:"pending",submittedAt:FieldValue.serverTimestamp()};
    tx.create(stateRef.collection("requests").doc(requestId),next);
    tx.set(stateRef,{tenantId,latestRequestId:requestId,updatedAt:FieldValue.serverTimestamp()});
-   return {...result,latest:view(next)};
+   return {...result,latest:view(next),proposedSchedule:schedule({anchor:bangkokDateKey(now),plan:next.planCode})};
   }
   if(!row||row.requestId!==data.requestId||row.status!=="pending")fail("failed-precondition","M7_ACCEPTANCE_REQUEST_STALE");
   if(row.ownerUid===uid)fail("permission-denied","M7_ACCEPTANCE_INDEPENDENT_REVIEW_REQUIRED");
@@ -99,7 +101,7 @@ async function operate({db,auth,data,mode,now=new Date()}){
   if(data.action==="approve")fail("failed-precondition","M7_ACCEPTANCE_ACTIVATION_NOT_READY");
   const patch={status:"rejected",reviewedBy:uid,reviewedAt:FieldValue.serverTimestamp(),reviewNote:data.note.trim()};
   tx.update(latest.ref,patch);
-  return {...result,latest:view({...row,...patch})};
+  return {...result,latest:view({...row,...patch}),proposedSchedule:null};
  });
 }
 const opts={region:"asia-southeast1",timeoutSeconds:30,memory:"256MiB"};

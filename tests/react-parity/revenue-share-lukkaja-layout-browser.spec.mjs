@@ -28,7 +28,7 @@ test("LUKKAJA report layout renders actual PENGUIN JSX with responsive filters a
  if(name==="getPublicSubscriptionPricing")return {data:{ok:true,config:{monthlySlipQuota:100}}};
  if(name==="submitOwnM7MembershipConsent"){if(input.accepted!==true||input.offerDigest!==offers.find(x=>x.planCode===input.planCode)?.offerDigest)throw Error("bad consent");window.__consentLatest={requestId:"fixture-request",status:"pending",...offers.find(x=>x.planCode===input.planCode)};}
  else if(name!=="getOwnM7MembershipConsent")throw Error("Unexpected callable");
- return {data:{ok:true,tenantId:"fixture-tenant",mode:"consent_only",sourceCertified:false,activationReady:false,membershipTransitionApplied:false,canIssueRealInvoice:false,canSettleMoney:false,writeEnabled:true,offers,latest:window.__consentLatest||null}};
+ return {data:{ok:true,tenantId:"fixture-tenant",mode:"consent_only",sourceCertified:false,activationReady:false,membershipTransitionApplied:false,canIssueRealInvoice:false,canSettleMoney:false,writeEnabled:true,offers,latest:window.__consentLatest||null,proposedSchedule:window.__consentLatest?{proposedEffectiveOn:"2026-12-03",trialStart:"2026-12-03",trialEnd:"2027-01-02",firstPaidDay:"2027-01-03",firstPaidTermEnd:"2028-01-02",firstDeliveryCycleEnd:"2027-01-02",hypothetical:true,issued:false,canChangeAccess:false}:null}};
  };`);
   await write("history.js",`export const readMerchantPaymentHistory=async(tenantId,{status,kind})=>{if(tenantId!=="fixture-tenant")throw Error("wrong tenant");window.__historyReads=(window.__historyReads||0)+1;if(window.__historyFailure)throw Error("unavailable");return {items:status==="pending"||kind==="platform"?[]:[{paymentId:"fixture-payment",invoiceKind:"delivery_daily",sourceKind:"legacy_delivery_revenue_share",status:"recorded",amountCents:59000,recordedCents:59000,createdAt:"2026-12-01T05:00:00Z",invoiceKey:"2026-12-01"}],hasMore:false}};`);
   await write("fixture.jsx",`import React from "react";import "../public/parity/css/app.css";import "../public/parity/css/revenue-share-report.css";import "../src/ui/react-port-revenue-share-cascade-isolation.css";import {createRoot} from "react-dom/client";import {RevenueShareReportPage} from "@/pages/RevenueShareReportPage";createRoot(document.getElementById("root")).render(<RevenueShareReportPage/>);`);
@@ -125,6 +125,8 @@ test("LUKKAJA report layout renders actual PENGUIN JSX with responsive filters a
     await submit.click();
     await consent.getByText("ส่งคำขอแล้ว รอการอนุมัติของ Superadmin",{exact:true}).waitFor();
     assert.equal(await page.locator(".report-membership-verified-icon").count(),0);
+    await page.locator("[data-m7-proposed-schedule]").waitFor();
+    assert.match(await page.locator("[data-m7-proposed-schedule]").innerText(),/ตัวอย่างเท่านั้น/);
 
     assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth)<=width+2,"membership overflow at "+width);
     await page.evaluate(()=>{window.__reportAmount=75;});

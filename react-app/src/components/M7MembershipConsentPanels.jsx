@@ -21,6 +21,17 @@ function OfferDetails({offer}){
  const p=offer.price;
  return <p>แพ็กเกจ {offer.planCode==="yearly"?"รายปี":"รายเดือน"} · ค่าบริการ {money(offer.planCode==="yearly"?p.annualPrice:p.monthlyPrice)} บาท/{offer.planCode==="yearly"?"ปี":"เดือน"} · เพดาน Delivery {money(p.deliveryThreshold)} บาท · ส่วนแบ่ง {money(p.deliveryShareRate)}% · โควตาตรวจสลิป {p.monthlySlipQuota} ครั้ง/รอบ</p>;
 }
+function ProposedSchedule({schedule}){
+ if(!schedule)return null;
+ const date=v=>new Intl.DateTimeFormat("th-TH",{day:"numeric",month:"short",year:"numeric",timeZone:"Asia/Bangkok"}).format(new Date(v+"T00:00:00+07:00"));
+ return <div className="report-membership-terms-grid" data-m7-proposed-schedule>
+  <div><span>ตัวอย่างวันเริ่มเงื่อนไขใหม่ (หากอนุมัติวันนี้)</span><strong>{date(schedule.proposedEffectiveOn)}</strong></div>
+  <div><span>ทดลองใช้ฟรี</span><strong>{date(schedule.trialStart)} – {date(schedule.trialEnd)}</strong></div>
+  <div><span>รอบสมาชิกที่เริ่มคิดค่าบริการรอบแรก</span><strong>{date(schedule.firstPaidDay)} – {date(schedule.firstPaidTermEnd)}</strong></div>
+  <div><span>รอบ Delivery แรก</span><strong>{date(schedule.trialStart)} – {date(schedule.firstDeliveryCycleEnd)}</strong></div>
+  <p className="report-membership-terms-note">ตัวอย่างเท่านั้น ยังไม่มีการอนุมัติ เรียกเก็บ หรือออก Invoice</p>
+ </div>;
+}
 export function M7OwnerMembershipConsent({tenantId,isOwner,enabled,initialPlan}){
  const {state,refresh}=useConsent(tenantId,false,enabled);
  const [plan,setPlan]=useState(initialPlan==="yearly"||initialPlan==="annual"?"yearly":"monthly");
@@ -40,7 +51,7 @@ export function M7OwnerMembershipConsent({tenantId,isOwner,enabled,initialPlan})
  return <section className="report-membership-terms" data-m7-owner-consent={tenantId}>
   <h4>ยอมรับเงื่อนไขสมาชิกใหม่</h4>
   {state.phase==="loading"||state.phase==="idle"?<p role="status">กำลังตรวจสถานะสมาชิก…</p>:state.phase==="error"?<p role="alert">ยังอ่านข้อมูลการสมัครสมาชิกไม่ได้</p>:latest?.status==="pending"?<>
-   <p role="status">ส่งคำขอแล้ว รอการอนุมัติของ Superadmin</p><OfferDetails offer={latest}/>
+   <p role="status">ส่งคำขอแล้ว รอการอนุมัติของ Superadmin</p><OfferDetails offer={latest}/><ProposedSchedule schedule={data.proposedSchedule}/>
    <p className="report-membership-terms-note">ยังไม่เริ่มรอบบิลใหม่ จนกว่าระบบ Invoice และการจำกัดสิทธิ์พร้อม</p>
   </>:!isOwner?<p>เจ้าของร้านเป็นผู้ส่งคำขอปรับเงื่อนไขสมาชิก</p>:<>
    {latest?.status==="rejected"?<p role="status">คำขอก่อนหน้าถูกปฏิเสธ กรุณาตรวจเงื่อนไขก่อนส่งใหม่{latest.reviewNote?" · "+latest.reviewNote:""}</p>:null}
@@ -71,7 +82,7 @@ export function M7PlatformMembershipReview({tenantId}){
   {open?<div style={{display:"grid",gap:8,padding:"10px 0"}}>
    <p>ตรวจคำยอมรับของ Owner ก่อนอนุมัติ ไม่เรียกเก็บย้อนหลังและไม่เปลี่ยนสถานะร้านเดิมโดยอัตโนมัติ</p>
    {state.phase==="loading"||state.phase==="idle"?<p role="status">กำลังอ่านสถานะ…</p>:state.phase==="error"?<p role="alert">ยังอ่านข้อมูลคำขอไม่ได้</p>:pending?<>
-    <p role="status">คำขอจาก Owner · รออนุมัติ</p><OfferDetails offer={pending}/>
+    <p role="status">คำขอจาก Owner · รออนุมัติ</p><OfferDetails offer={pending}/><ProposedSchedule schedule={state.data.proposedSchedule}/>
     <label>หมายเหตุผู้ตรวจสอบ (อย่างน้อย 20 ตัวอักษร)<textarea className="form-control" value={note} onChange={e=>setNote(e.target.value)} maxLength={600} rows={3}/></label>
     <button type="button" className="btn btn-sm" disabled title="ระบบ Invoice, Service Credit และ Hold ยังไม่พร้อม">อนุมัติและเริ่มรอบบิลใหม่</button>
     <button type="button" className="btn btn-sm" disabled={busy||note.trim().length<20} onClick={reject}>ปฏิเสธ</button>

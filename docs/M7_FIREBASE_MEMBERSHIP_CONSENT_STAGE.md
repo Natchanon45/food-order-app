@@ -24,3 +24,18 @@ billing-anniversary), with Firebase Admin initialized once. Use explicit
 --only function names; do not deploy or delete other functions. Do not set
 dummy secrets. Run m7-membership-consent.spec.mjs and the revenue-share browser
 layout test before deployment.
+
+## M7 calculation groundwork
+The independent pure module `m7-billing-candidates.js` ports the Source
+anniversary trial/paid-term windows, current monthly prepayment candidate
+(no automatic historical monthly catch-up), annual membership unaffected by
+Delivery threshold, integer-satang closed-day excess, stable business key,
+changed source digest for corrections, and Bangkok 00:20 hold-window timing.
+It takes internal daily merchandise totals only; it is not a trusted source
+reader. It has no issuance, payment, credit or access authority. A pending
+request's review shows a hypothetical schedule using the server's Bangkok
+date, not the request timestamp or original activation. No adoption is
+created. Future threshold changes, full sales coverage, immutable journal,
+credit conversion/application, bank verification and hold enforcement need
+their own integration/reconciliation before activation. The legacy Hybrid
+calculator and scheduler are unchanged.

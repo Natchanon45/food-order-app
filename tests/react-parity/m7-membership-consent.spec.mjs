@@ -46,7 +46,7 @@ test("owner consent is auditable, retry idempotent, only new consent collection 
  const state=await call(owner,"own");assert.equal(state.writeEnabled,true);assert.equal(state.sourceCertified,false);
  const offer=state.offers[0],input={planCode:offer.planCode,offerDigest:offer.offerDigest,accepted:true};
  const sent=await call(owner,"submit",input);
- assert.equal(sent.latest.status,"pending");assert.equal(writes.length,2);
+ assert.equal(sent.latest.status,"pending");assert.equal(writes.length,2);assert.equal(sent.proposedSchedule.firstPaidDay,"2027-01-03");assert.equal(sent.proposedSchedule.issued,false);
  const again=await call(owner,"submit",input);assert.equal(again.latest.requestId,sent.latest.requestId);assert.equal(writes.length,2);
  await rejected(call(owner,"submit",{planCode:"yearly",offerDigest:state.offers[1].offerDigest,accepted:true}),"already-exists");
  assert.deepEqual(entries.get("tenants/"+tid),before);
@@ -77,7 +77,7 @@ test("review can reject but cannot activate, clear hold, create invoice or grant
  await rejected(call(superadmin,"review",{...request,action:"reject",note:"short"}),"invalid-argument");
  assert.equal(writes.length,2);
  const result=await call(superadmin,"review",{...request,action:"reject"});
- assert.equal(result.latest.status,"rejected");assert.equal(result.sourceCertified,false);assert.equal(result.membershipTransitionApplied,false);
+ assert.equal(result.latest.status,"rejected");assert.equal(result.proposedSchedule,null);assert.equal(result.sourceCertified,false);assert.equal(result.membershipTransitionApplied,false);
  assert.deepEqual(entries.get("tenants/"+tid),before);assert.equal(writes.length,3);
  await rejected(call(superadmin,"review",{...request,action:"reject"}),"failed-precondition");
 });
