@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
@@ -64,6 +65,25 @@ function verifyParityCssImports() {
   console.log("Local parity CSS imports: PASS (" + checked + " references)");
 }
 verifyParityCssImports();
+
+
+function verifyReportOnlyInlineScripts() {
+  const config = JSON.parse(read("firebase.json"));
+  const baseline = config.hosting.headers.find(rule => rule.source === "**");
+  const candidate = baseline.headers.find(header => header.key === "Content-Security-Policy-Report-Only")?.value;
+  assert(candidate, "Missing CSP Report-Only candidate");
+  const scriptDirective = candidate.split(";").find(value => value.trim().startsWith("script-src "));
+  assert(scriptDirective && !scriptDirective.includes("'unsafe-inline'") && !scriptDirective.includes("'unsafe-eval'"), "CSP candidate must not permit arbitrary inline scripts or eval");
+  for (const file of walkIndexEntries(path.join(root, "public"))) {
+    const html = fs.readFileSync(file, "utf8");
+    for (const match of html.matchAll(/<script\b(?![^>]*\bsrc=)[^>]*>([\s\S]*?)<\/script>/gi)) {
+      const hash = createHash("sha256").update(match[1].replace(/\r\n?/g, "\n")).digest("base64");
+      assert(scriptDirective.includes("'sha256-" + hash + "'"), "CSP Report-Only inline script hash missing: " + path.relative(root, file));
+    }
+  }
+  console.log("CSP Report-Only inline script hashes: PASS");
+}
+verifyReportOnlyInlineScripts();
 
 const build = currentReactBuild();
 const reactIndex = read("public/react/index.html");
