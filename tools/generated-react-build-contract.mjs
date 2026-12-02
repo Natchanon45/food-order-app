@@ -35,6 +35,36 @@ function bundleFromEntry(relativeEntry) {
   };
 }
 
+
+function verifyParityCssImports() {
+  const localOrigin = "https://hosting-build.invalid";
+  let checked = 0;
+  for (const [label, parityRoot] of [
+    ["source", "react-app/public/parity/css"],
+    ["generated", "public/react/parity/css"],
+  ]) {
+    for (const file of fs.readdirSync(path.join(root, parityRoot)).filter(name => name.endsWith(".css"))) {
+      const css = read(path.posix.join(parityRoot, file)).replace(/\/\*[\s\S]*?\*\//g, "");
+      const imports = css.matchAll(/@import\s+(?:url\(\s*)?(?:"([^"]+)"|'([^']+)'|([^\s);]+))/gi);
+      for (const match of imports) {
+        const ref = match[1] || match[2] || match[3];
+        const url = new URL(ref, localOrigin + "/react/parity/css/" + file);
+        if (url.origin !== localOrigin) continue;
+        const pathname = decodeURIComponent(url.pathname);
+        const relative = label === "source" && pathname.startsWith("/react/")
+          ? "react-app/public/" + pathname.slice("/react/".length)
+          : "public" + pathname;
+        const target = path.join(root, relative);
+        assert(fs.existsSync(target) && fs.statSync(target).isFile(),
+          "Missing local CSS import (" + label + "): " + file + " -> " + ref + " (" + relative + ")");
+        checked += 1;
+      }
+    }
+  }
+  console.log("Local parity CSS imports: PASS (" + checked + " references)");
+}
+verifyParityCssImports();
+
 const build = currentReactBuild();
 const reactIndex = read("public/react/index.html");
 const toastPolicyPath = path.join(root, "public/react/parity/css/toast-global-policy.css");
