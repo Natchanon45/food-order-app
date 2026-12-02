@@ -243,30 +243,19 @@ body.quick-order-page .quick-cart-list {
     #eef5ef;
 }
 
+/* Retail POS empty-cart presentation, scoped to the restaurant cart. */
 body.quick-order-page .quick-cart-empty {
-  align-self: start;
-  min-height: 196px;
-  gap: 12px;
-  padding: 24px 14px;
-  border: 1px dashed #90bc9e;
-  border-radius: 15px;
-  background: linear-gradient(145deg, #f7fcf8, #e0efe4);
-  color: #355d44;
-  font-weight: 600;
-}
-
-body.quick-order-page .quick-cart-empty::before {
-  display: block;
-  width: 56px;
-  height: 56px;
-  border: 1px solid #b9dfc4;
-  border-radius: 18px;
-  background:
-    radial-gradient(circle at 40% 38%, #2a8b56 0 5px, transparent 6px),
-    radial-gradient(circle at 64% 38%, #2a8b56 0 5px, transparent 6px),
-    linear-gradient(160deg, #d6eddd, #bfe3cb);
-  box-shadow: 0 7px 16px rgba(20, 105, 57, .13);
-  content: "";
+  display: grid;
+  place-items: center;
+  align-self: stretch;
+  min-height: 150px;
+  padding: 20px 12px;
+  text-align: center;
+  border: 1px dashed #cfe4d6;
+  border-radius: 14px;
+  background: #f8fbf9;
+  color: #6b746f;
+  font-weight: 400;
 }
 
 body.quick-order-page .quick-cart-row {
@@ -753,14 +742,18 @@ body.quick-order-page .quick-cart-row .quick-cart-note-close:focus-visible {
   outline-offset: 2px;
 }
 
-/* Keep the empty cart's full-width centered state after the cart was made a
-   vertical flex scroller for expandable item notes. The former align-self:start
-   on this element otherwise shrinks it to its text width. */
+/* Fill the available cart area like Retail POS, without pushing checkout
+   controls out of view on a short screen. */
 body.quick-order-page .quick-cart-list > .quick-cart-empty {
   box-sizing: border-box;
-  flex: 0 0 auto;
+  flex: 1 1 auto;
   align-self: stretch;
   width: 100%;
   min-width: 0;
-  min-height: 196px;
+  min-height: 150px;
+}
+@media (min-width: 901px) {
+  body.quick-order-page .quick-cart-list > .quick-cart-empty {
+    min-height: min(330px, 100%);
+  }
 }
