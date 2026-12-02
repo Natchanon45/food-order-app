@@ -3,7 +3,7 @@
 body.kitchen-page .order-card > .order-head:first-child:has(> .order-heading-with-queue),
 body.cashier-page .cashier-delivery-order-card > .order-head:first-child {
   display: grid !important;
-  grid-template-columns: max-content minmax(0, 1fr) max-content !important;
+  grid-template-columns: fit-content(52%) minmax(0, 1fr) fit-content(30%) !important;
   align-items: center !important;
   column-gap: clamp(6px, 1.6vw, 13px) !important;
   row-gap: 4px;
@@ -19,14 +19,23 @@ body.cashier-page .cashier-delivery-order-card > .order-head:first-child .order-
   grid-row: 1 !important;
   align-self: center;
   min-width: 0;
-  max-width: 100px;
-  padding: 7px 8px;
+  width: max-content;
+  max-width: 100%;
+  box-sizing: border-box;
+  justify-self: start;
+  padding: 7px 10px;
   text-align: center;
 }
 body.kitchen-page .order-card > .order-head:first-child .order-queue-badge > strong,
 body.cashier-page .cashier-delivery-order-card > .order-head:first-child .order-queue-badge > strong {
   font-size: clamp(10px, 2.45vw, 13px);
-  white-space: nowrap;
+  max-width: 100%;
+  min-width: 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  line-height: 1.3;
+  letter-spacing: 0;
+  font-variant-numeric: tabular-nums;
 }
 body.kitchen-page .order-card > .order-head:first-child .order-heading-with-queue > div,
 body.cashier-page .cashier-delivery-order-card > .order-head:first-child .order-heading-with-queue > div {
@@ -93,6 +102,29 @@ body.kitchen-page .kitchen-order-badge-row > .badge:not(.kitchen-overdue-badge) 
   body.cashier-page .cashier-delivery-order-card > .order-head:first-child .order-queue-badge {padding: 6px 5px; }
 }
 
+/* The card can be narrow even on a large monitor (multiple order columns).
+   Keep the complete bill and status in row one, then give the title/date
+   the whole second row. No truncation or ellipsis on the bill. */
+body.kitchen-page .order-card:has(> .order-head:first-child > .order-heading-with-queue),
+body.cashier-page .cashier-delivery-order-card:has(> .order-head:first-child > .order-heading-with-queue) {
+  container: staff-order-card / inline-size;
+}
+@container staff-order-card (max-width: 350px) {
+  body.kitchen-page .order-card > .order-head:first-child:has(> .order-heading-with-queue),
+  body.cashier-page .cashier-delivery-order-card > .order-head:first-child:has(> .order-heading-with-queue) {
+    grid-template-columns: minmax(0,1fr) fit-content(36%) !important;
+    gap: 7px !important;
+  }
+  body.kitchen-page .order-card > .order-head:first-child .order-heading-with-queue > div,
+  body.cashier-page .cashier-delivery-order-card > .order-head:first-child .order-heading-with-queue > div {
+    grid-column: 1 / -1 !important;
+    grid-row: 2 !important;
+  }
+  body.kitchen-page .order-card > .order-head:first-child > .badge,
+  body.cashier-page .cashier-delivery-order-card > .order-head:first-child > .badge {
+    grid-column: 2 !important;
+  }
+}
 /* Shared delivery header: use the card width, not the desktop viewport.
    Leave all other order types and their operational controls untouched. */
 body:is(.kitchen-page,.cashier-page) .delivery-staff-heading {
@@ -166,4 +198,22 @@ body:is(.kitchen-page,.cashier-page) .delivery-staff-payment-detail .badge {
   .delivery-staff-heading .delivery-staff-bill small {font-size:10px}
   .delivery-staff-heading .delivery-staff-order-status {padding:6px 4px}
   .delivery-staff-heading .delivery-staff-payment-status {padding:5px 4px}
+}
+
+@supports not (container-type: inline-size) {
+  @media (max-width: 480px) {
+    body.kitchen-page .order-card > .order-head:first-child:has(> .order-heading-with-queue),
+    body.cashier-page .cashier-delivery-order-card > .order-head:first-child:has(> .order-heading-with-queue) {
+      grid-template-columns: minmax(0,1fr) fit-content(36%) !important;
+    }
+    body.kitchen-page .order-card > .order-head:first-child .order-heading-with-queue > div,
+    body.cashier-page .cashier-delivery-order-card > .order-head:first-child .order-heading-with-queue > div {
+      grid-column: 1 / -1 !important;
+      grid-row: 2 !important;
+    }
+    body.kitchen-page .order-card > .order-head:first-child > .badge,
+    body.cashier-page .cashier-delivery-order-card > .order-head:first-child > .badge {
+      grid-column: 2 !important;
+    }
+  }
 }
