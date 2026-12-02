@@ -39,3 +39,41 @@ created. Future threshold changes, full sales coverage, immutable journal,
 credit conversion/application, bank verification and hold enforcement need
 their own integration/reconciliation before activation. The legacy Hybrid
 calculator and scheduler are unchanged.
+
+## Transactional accounting acceptance (emulator only)
+The private `m7-finance-emulator-journal.js` adapter exercises atomic invoice
+creation, immutable draft digests, global synthetic receipt uniqueness,
+monthly payment conversion, daily and monthly credit offsets and reversal,
+annual-fee exclusion and advisory hold timing on an actual Firestore emulator.
+It requires project `demo-penguin-m7-journal`, host `127.0.0.1:8187` and
+fixture-prefixed tenants. It is NOT exported by the Cloud Functions bootstrap.
+It only writes to emulator fixture collections. The single-document journal is
+bounded and intended for acceptance tests, not a scalable live accounting schema.
+Synthetic receipt claims and fixture price inputs are not real bank evidence.
+A change to the immutable draft blocks replay and requires correction review.
+
+`m7-paid-delivery-audit.js` adds a private bounded, read-only Admin SDK
+transaction over tenant orders. It detects missing/invalid paid timestamps or
+amounts rather than silently excluding those rows via a paidAt-only query.
+It excludes non-Delivery, unpaid, canceled/refunded, pre-adoption and future
+orders, uses merchandise net of delivery and refunds, and produces a digest
+of the closed-day source without exposing order identifiers. It fails closed
+above 5000 rows; it is not yet a production-wide sales reader or attestation.
+Existing order documents can be changed by authorized clients, and a digest
+of a read snapshot is not independent bank or sales certification.
+
+Reproduce on Mac with Java 21:
+```sh
+export JAVA_HOME=/opt/homebrew/opt/openjdk@21/libexec/openjdk.jdk/Contents/Home
+export PATH="$JAVA_HOME/bin:$PATH"
+firebase emulators:exec --only firestore --project demo-penguin-m7-journal \
+  --config firebase.m7-journal-emulator.json \
+  'node --test tests/react-parity/m7-finance-emulator-journal.spec.mjs tests/react-parity/m7-billing-candidates.spec.mjs tests/react-parity/m7-membership-consent.spec.mjs tests/react-parity/p1-m7-operational-credit-parity.spec.mjs tests/react-parity/hybrid-invoice-ledger.spec.mjs tests/react-parity/hybrid-invoice-payment-service.spec.mjs'
+```
+
+Remaining live blockers: independent paid-order provenance and complete
+history, frozen approved terms and beneficiary, shared atomic real receipt
+deduplication across existing payment writers, a scalable immutable production
+journal and correction workflow, verified credit provenance, signed hold
+enforcement/recovery and final activation review. No production deployment
+is required for these private test-only additions.
