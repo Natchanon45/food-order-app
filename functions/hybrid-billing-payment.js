@@ -11,7 +11,7 @@ const {
 const { LEDGER_VERSION } = require("./hybrid-billing-ledger");
 const { createHash } = require("node:crypto");
 const { assertTrustedHybridUploadGrant } = require("./hybrid-billing-upload-grant");
-const { claimIds, checkClaimsInTransaction, createClaimsInTransaction } = require("./finance-slip-claims");
+const { claimIds, legacyClaimRefs, checkClaimsInTransaction, createClaimsInTransaction } = require("./finance-slip-claims");
 
 function refs(tenantRef, invoiceId, attemptId) {
   validInvoiceId(invoiceId);
@@ -125,7 +125,12 @@ async function stageHybridInvoiceProof({
     const actorSnap = requireUploadGrant ? await tx.get(actorRef) : null;
     const claimSnaps = [];
     for (const claim of claims) claimSnaps.push(await tx.get(claim));
-    await checkClaimsInTransaction(tx, sharedClaims);
+    const fileClaims = prepared.sharedClaimIds.filter(id => id.startsWith("file_"));
+    if (fileClaims.length !== 1) throw Error("HYBRID_PAYMENT_INVALID_PREPARED_EVIDENCE");
+    const evidence = {sha256:fileClaims[0].slice(5),referenceId:prepared.verification?.referenceId,transRef:prepared.verification?.transRef};
+    if (JSON.stringify(claimIds(evidence)) !== JSON.stringify([...new Set(prepared.sharedClaimIds)].sort()))
+      throw Error("HYBRID_PAYMENT_INVALID_PREPARED_EVIDENCE");
+    await checkClaimsInTransaction(tx, [...sharedClaims,...legacyClaimRefs(db,evidence)]);
     if (!invoiceSnap.exists) throw new Error("HYBRID_PAYMENT_INVOICE_NOT_FOUND");
     const invoice = invoiceSnap.data();
     assertInvoicePayable(invoice, prepared.invoiceId);

@@ -139,9 +139,13 @@ async function reserveMerchantBillCheck({
   return db.runTransaction(async tx => {
     // The transaction is the single serialization point for every unique
     // tenant bill in the activation-anniversary cycle.
-    const [cycleSnap, billSnap, imageSnap] = await Promise.all([
+    const [cycleSnap, billSnap, imageSnap, sharedSnap] = await Promise.all([
       tx.get(cycleRef), tx.get(billRef), tx.get(imageRef),
+      tx.get(db.collection("financeSlipClaims").doc("file_"+slipSha256)),
     ]);
+    if (sharedSnap.exists && (sharedSnap.data()?.channel !== "merchant_delivery" ||
+      sharedSnap.data()?.tenantId !== tenantRef.id || sharedSnap.data()?.recordId !== orderId))
+      throw Error("MERCHANT_SLIP_QUOTA_IMAGE_ALREADY_USED");
     const saved = cycleSnap.data() || {};
     const used = cycleSnap.exists
       ? checkedInt(saved.usedBills, MAX_USAGE, "USED") : 0;

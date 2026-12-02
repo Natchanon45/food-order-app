@@ -1,3 +1,4 @@
+const { reserveMatchedDeliveryProof } = require("./merchant-delivery-finance-claims");
 const { thresholdForCycle, readThresholdHistory } = require("./delivery-threshold-schedule");
 const { onCall, HttpsError } = require("./managed-email-callable");
 const { createHash } = require("node:crypto");
@@ -277,6 +278,8 @@ exports.verifyDeliveryPaymentSlip = onCall(
         freeBills, thresholdCents,
       });
     } catch (error) {
+      if (error?.message === "MERCHANT_SLIP_QUOTA_IMAGE_ALREADY_USED")
+        return { status: "duplicate", reason: "slip2go_duplicate" };
       console.warn("MERCHANT_SLIP_QUOTA_RESERVATION_FAILED", error?.message || "unavailable");
       return { status: "manual_review", reason: "merchant_slip_quota_evidence_unavailable",
         verification: "cashier", proofId: orderId };
@@ -342,16 +345,9 @@ exports.verifyDeliveryPaymentSlip = onCall(
       manualReviewEvidence,
     };
     if (finalStatus === MATCHED) {
-      const referenceKey = createHash("sha256").update(transRef).digest("hex");
-      const uniqueRef = db.collection("platformSlipUsedReferences").doc(referenceKey);
-      const uniqueResult = await db.runTransaction(async tx => {
-        const existing = await tx.get(uniqueRef);
-        if (existing.exists && (existing.data()?.tenantId !== tenantId || existing.data()?.orderId !== orderId)) {
-          return false;
-        }
-        tx.set(uniqueRef, { tenantId, orderId, transRef, checkedAt: FieldValue.serverTimestamp() });
-        tx.set(proofRef, proofData);
-        return true;
+      const uniqueResult = await reserveMatchedDeliveryProof({
+        db, tenantId, orderId, proofRef, proofData, sha256: slipSha256,
+        referenceId: result.referenceId, transRef: result.transRef,
       });
       if (!uniqueResult) return { status: "duplicate", reason: "slip2go_duplicate" };
     } else {

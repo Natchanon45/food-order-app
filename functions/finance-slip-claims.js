@@ -37,6 +37,29 @@ function claimIds({ sha256, referenceId = "", transRef = "" } = {}) {
 function claimRefs(db, data) {
   return claimIds(data).map(id => db.collection("financeSlipClaims").doc(id));
 }
+// Historical merchant Delivery checks predate the shared registry. Also
+// check both historical wallet reference fields for either provider alias.
+// Old IDs use the raw trimmed hash, while new shared IDs normalize Unicode.
+function legacyClaimRefs(db, {sha256, referenceId = "", transRef = ""} = {}) {
+  const refs = new Map();
+  const add = (name, id) => refs.set(name+"/"+id, db.collection(name).doc(id));
+  if (sha256 !== undefined) {
+    if (!/^[a-f0-9]{64}$/.test(sha256 || "")) throw Error("FINANCE_SLIP_SHA256_REQUIRED");
+    add("merchantSlipImageClaims", sha256);
+    add("lalamoveWalletTopupDedupe", "hash_"+sha256);
+  }
+  for (const value of [referenceId, transRef]) {
+    const normalized = normalizeReference(value);
+    if (!normalized) continue;
+    for (const raw of new Set([String(value).trim(), normalized])) {
+      const key = digest(raw);
+      add("platformSlipUsedReferences", key);
+      add("lalamoveWalletTopupDedupe", "reference_"+key);
+      add("lalamoveWalletTopupDedupe", "trans_"+key);
+    }
+  }
+  return [...refs.values()];
+}
 async function checkClaimsInTransaction(transaction, refs) {
   const snapshots = [];
   for (const ref of refs) snapshots.push(await transaction.get(ref));
@@ -45,7 +68,7 @@ async function checkClaimsInTransaction(transaction, refs) {
   }
 }
 function createClaimsInTransaction(transaction, refs, metadata, timestamp) {
-  if (!["revenue_share", "wallet_topup", "hybrid"].includes(metadata?.channel)
+  if (!["revenue_share", "wallet_topup", "hybrid", "merchant_delivery"].includes(metadata?.channel)
     || !/^[a-zA-Z0-9_-]{3,160}$/.test(String(metadata?.tenantId || ""))
     || !metadata?.recordId || !timestamp) {
     throw new Error("FINANCE_SLIP_INVALID_CLAIM_METADATA");
@@ -56,6 +79,6 @@ function createClaimsInTransaction(transaction, refs, metadata, timestamp) {
   });
 }
 module.exports = {
-  normalizeReference, bankReferenceClaimIds, claimIds, claimRefs, checkClaimsInTransaction,
+  normalizeReference, bankReferenceClaimIds, claimIds, claimRefs, legacyClaimRefs, checkClaimsInTransaction,
   createClaimsInTransaction,
 };

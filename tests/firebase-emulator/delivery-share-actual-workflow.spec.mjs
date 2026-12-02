@@ -45,20 +45,25 @@ function loadRealModuleAt(day, slipResult = null) {
   }
   const source = fs.readFileSync(new URL("../../functions/revenue-share.js", import.meta.url), "utf8");
   const dependencies = {
-    "firebase-functions/v2/https": {
+    "./managed-email-callable": {
       HttpsError: class extends Error { constructor(code, message) { super(message); this.code = code; } },
-      onCall: (_opts, callback) => callback,
+      onCall: (_opts, callback) => async request => {
+        await req("./managed-email-callable").assertManagedEmailVerified(request, {db});
+        return callback(request);
+      },
     },
     "firebase-functions/v2/scheduler": { onSchedule: (_opts, callback) => callback },
     "firebase-admin/firestore": { getFirestore: () => db, FieldValue },
     "firebase-admin/storage": { getStorage: () => storage },
     "node:crypto": req("node:crypto"),
     "./finance-slip-claims": req("./finance-slip-claims"),
+    "./delivery-threshold-schedule": req("./delivery-threshold-schedule"),
+    "./finance-manual-review-policy": req("./finance-manual-review-policy"),
     "./slip-verification": {
-      // Provider unavailable: no network calls, manual-review-only.
+      // Simulated attempted provider network failure: no real network calls.
       inspectSlip: async () => slipResult || ({
-        provider: "slip2go", status: "config_required",
-        reason: "slip2go_config_required", amountMatched: false,
+        provider: "slip2go", status: "manual_review",
+        reason: "slip2go_unavailable", fallbackAllowed: true,
       }),
     },
     "./subscription-pricing-core": {
@@ -140,7 +145,7 @@ test("actual Firestore/Auth/Storage Emulator: 75 THB due, hold, offline proof, a
   const record = (await paymentRef.get()).data();
   assert.equal(record.status, "pending");
   assert.equal(record.platformAmountDue, 75);
-  assert.equal(record.slipVerificationStatus, "config_required");
+  assert.equal(record.slipVerificationStatus, "manual_review");
   const claims = await db.collection("financeSlipClaims").get();
   for (const doc of claims.docs) {
     if (doc.data().recordId === paymentId) cleanup.push(doc.ref);

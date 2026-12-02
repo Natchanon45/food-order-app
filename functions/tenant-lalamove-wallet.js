@@ -4,7 +4,7 @@ const { makeHistory } = require("./wallet-unified-history-policy");
 const { getFirestore, FieldValue } = require("firebase-admin/firestore");
 const { getStorage } = require("firebase-admin/storage");
 const { createHash, createHmac, randomUUID } = require("crypto");
-const { claimRefs, createClaimsInTransaction } = require("./finance-slip-claims");
+const { claimRefs, legacyClaimRefs, checkClaimsInTransaction, createClaimsInTransaction } = require("./finance-slip-claims");
 const { readSlipFallback, finishSlipFallback } = require("./platform-promptpay-wallet-draft");
 
 const REGION = "asia-southeast1";
@@ -856,6 +856,7 @@ exports.submitTenantLalamoveWalletTopup = onCall({ region: REGION, timeoutSecond
           throw error;
         }
       }
+      await checkClaimsInTransaction(transaction, legacyClaimRefs(db, { sha256, referenceId, transRef }));
       const refsToRead = [topupRef, ...dedupeRefs, ...financeClaims, ...(autoApproved ? [walletRef] : [])];
       const snapshots = [];
       for (const documentRef of refsToRead) snapshots.push(await transaction.get(documentRef));

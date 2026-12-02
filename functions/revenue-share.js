@@ -5,7 +5,7 @@ const { onSchedule } = require("firebase-functions/v2/scheduler");
 const { getFirestore, FieldValue } = require("firebase-admin/firestore");
 const { getStorage } = require("firebase-admin/storage");
 const { createHash } = require("node:crypto");
-const { claimRefs, checkClaimsInTransaction, createClaimsInTransaction } = require("./finance-slip-claims");
+const { claimRefs, legacyClaimRefs, checkClaimsInTransaction, createClaimsInTransaction } = require("./finance-slip-claims");
 const { inspectSlip } = require("./slip-verification");
 const { loadPricing, calculatePricing } = require("./subscription-pricing-core");
 const {
@@ -886,7 +886,7 @@ exports.submitTenantRevenueSharePayment = onCall({ region: REGION, timeoutSecond
     // Existing payment and global claims MUST be read before any creates.
     const paymentSnap = await transaction.get(ref);
     if (paymentSnap.exists) throw new HttpsError("already-exists", "Payment ID already exists");
-    await checkClaimsInTransaction(transaction, sharedClaims);
+    await checkClaimsInTransaction(transaction, [...sharedClaims, ...legacyClaimRefs(getFirestore(), { sha256: slipSha256, referenceId, transRef })]);
     transaction.create(ref, paymentRecord);
     createClaimsInTransaction(transaction, sharedClaims, {
       channel: "revenue_share", tenantId: tenant.id, recordId: id,

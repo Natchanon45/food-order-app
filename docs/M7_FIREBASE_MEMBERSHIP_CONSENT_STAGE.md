@@ -77,3 +77,31 @@ deduplication across existing payment writers, a scalable immutable production
 journal and correction workflow, verified credit provenance, signed hold
 enforcement/recovery and final activation review. No production deployment
 is required for these private test-only additions.
+
+## Shared finance proof reservation
+The existing server-only `financeSlipClaims` registry is shared by legacy
+revenue share, wallet and the private Hybrid payment stage. This change
+extends matched merchant Delivery to the same file/bank alias namespace and
+adds historical checks of merchant image claims, Delivery reference hashes
+and both old wallet reference fields. Finance transactions read historical
+claims before creating a payment; merchant quota reservation reads the
+shared file claim before contacting the provider. Matched Delivery writes its
+proof and common claims in one transaction, preserving the old primary
+reference lookup; replays cannot replace the matched proof. No claim is
+deleted or reassigned. The check is conservative: historical image
+reservations (including unverified attempts) can block reuse; ambiguous
+cases need review rather than automatic release.
+
+Verified on the isolated Firestore emulator with concurrent contenders,
+alias swaps, changed image bytes, legacy claims, cross-tenant reuse and
+idempotency. Existing actual Delivery quota/callable and revenue-share
+Firestore/Auth/Storage tests also pass using synthetic provider results.
+These changes are staged in the branch, NOT deployed. Before production
+cutover, reconcile historic payment records that predate shared claims,
+verify actual collection/index coverage and coordinate all live writers.
+Manual reviews, bank notifications, other payment writers and actual bank
+provenance are not comprehensively reconciled by this change. No M7 invoice
+issuance, credit posting, certification or hold release is authorized.
+Two pre-existing static Delivery UI tests still refer to removed JSX
+patterns (Cashier manual review marker and old select-based COD control).
+They were not changed or treated as passing.
