@@ -48,16 +48,16 @@ function centeredText(ctx,value,y,size,maxWidth){
 }
 // Source composition, PENGUIN Firebase QR core: high-DPI locally assembled
 // PNG from the exact unchanged bank payload; no provider calls or status writes.
-async function buildCard(svg,title,amount,recipient){
+async function buildCard(svg,title,amount,recipient,compact=false){
   const [header,promptpay,mark]=await artwork();
   const qr=await image("data:image/svg+xml;charset=utf-8,"+encodeURIComponent(svg));
-  const canvas=document.createElement("canvas");canvas.width=W*SCALE;canvas.height=H*SCALE;
+  const canvas=document.createElement("canvas");canvas.width=W*SCALE;canvas.height=(compact?H-27:H)*SCALE;
   const ctx=canvas.getContext("2d");if(!ctx)throw new Error("QR_CANVAS_UNAVAILABLE");
   ctx.scale(SCALE,SCALE);
-  rounded(ctx,.5,.5,W-1,H-1,16,"#f5faf7","#cfe6d6");
+  rounded(ctx,.5,.5,W-1,(compact?H-27:H)-1,16,"#f5faf7","#cfe6d6");
   centeredText(ctx,title,17,14,416);
-  centeredText(ctx,amount,40,26,416);
-  const fx=66,fy=60,fw=308,fh=382;
+  if(!compact)centeredText(ctx,amount,40,26,416);
+  const fx=66,fy=compact?33:60,fw=308,fh=382;
   ctx.save();ctx.shadowColor="#17364b24";ctx.shadowBlur=16;ctx.shadowOffsetY=6;
   rounded(ctx,fx,fy,fw,fh,10,"#ffffff");ctx.restore();
   ctx.save();ctx.beginPath();ctx.roundRect(fx,fy,fw,fh,10);ctx.clip();
@@ -79,7 +79,7 @@ async function buildCard(svg,title,amount,recipient){
   const dimension=Number(svg.match(/viewBox="0 0 (\d+) \d+"/)?.[1]);
   if(!Number.isInteger(dimension)||dimension<29)throw new Error("QR_DIMENSION_INVALID");
   const pixels=Math.floor(274*SCALE/dimension)*dimension;
-  const qx=Math.round((W*SCALE-pixels)/2),qy=160*SCALE+Math.round((274*SCALE-pixels)/2);
+  const qx=Math.round((W*SCALE-pixels)/2),qy=(compact?133:160)*SCALE+Math.round((274*SCALE-pixels)/2);
   ctx.save();ctx.setTransform(1,0,0,1,0,0);ctx.imageSmoothingEnabled=false;
   ctx.drawImage(qr,qx,qy,pixels,pixels);
   // Preserve the native transparency and white border of the POS mark,
@@ -88,7 +88,7 @@ async function buildCard(svg,title,amount,recipient){
   ctx.imageSmoothingEnabled=true;
   ctx.drawImage(mark,Math.round(qx+(pixels-mw)/2),Math.round(qy+(pixels-mh)/2),mw,mh);
   ctx.restore();
-  centeredText(ctx,recipient,454,14,416);
+  centeredText(ctx,recipient,compact?427:454,14,416);
   return canvas.toDataURL("image/png");
 }
 
@@ -119,9 +119,9 @@ export function ThaiPaymentQR(props){
   return props.processing?<ThaiPaymentProgress amount={props.amount}/>:<ThaiPaymentArtwork {...props}/>;
 }
 function ThaiPaymentArtwork({payload,amount,recipient,imageId,amountId,recipientId,renderAfter,onArtworkStateChange,
-  title="ชำระผ่าน PromptPay / โอนเงิน",alt="QR พร้อมเพย์สำหรับชำระเงิน"}){
+  compact=false,title="ชำระผ่าน PromptPay / โอนเงิน",alt="QR พร้อมเพย์สำหรับชำระเงิน"}){
   const name=recipient||"กรุณาตรวจสอบชื่อผู้รับในแอปธนาคาร";
-  const key=JSON.stringify([payload,title,amount,name]);
+  const key=JSON.stringify([payload,title,amount,name,compact]);
   const [result,setResult]=useState(null);
   useEffect(()=>{
     if(!payload)return;
@@ -134,20 +134,20 @@ function ThaiPaymentArtwork({payload,amount,recipient,imageId,amountId,recipient
     const finish=value=>{if(active&&!settled){settled=true;clearTimeout(timer);setResult({key,...value});}};
     const timer=onArtworkStateChange?setTimeout(()=>finish({error:true}),20000):null;
     Promise.resolve().then(()=>qrSvg(payload,{size:900,margin:4}))
-      .then(svg=>buildCard(svg,title,amount,name))
+      .then(svg=>buildCard(svg,title,amount,name,compact))
       .then(src=>finish({src})).catch(()=>finish({error:true}));
     return ()=>{active=false;clearTimeout(timer);};
-  },[key,payload,title,amount,name]);
+  },[key,payload,title,amount,name,compact]);
   const current=result?.key===key?result:null;
   useEffect(()=>{
     if(current?.error)onArtworkStateChange?.({payload,recipient:recipient||"",error:true});
   },[current,payload,recipient,onArtworkStateChange]);
   if(!payload)return null;
-  return <><section className="lk-thai-payment-qr" data-thai-payment-qr aria-label={title}>
+  return <><section className={"lk-thai-payment-qr"+(compact?" lk-thai-payment-qr--compact":"")} data-thai-payment-qr aria-label={title}>
     <span className="lk-thai-payment-accessible" id={amountId}>{amount}</span>
     <span className="lk-thai-payment-accessible" id={recipientId}>{name}</span>
     {current?.src?<img id={imageId} className="lk-thai-payment-card-image" data-thai-payment-card-image
-      src={current.src} width={W*SCALE} height={H*SCALE}
+      src={current.src} width={W*SCALE} height={(compact?H-27:H)*SCALE}
       onLoad={()=>onArtworkStateChange?.({payload,recipient:recipient||"",ready:true})}
       onError={()=>setResult({key,error:true})}
       alt={alt+" · "+title+" · "+amount+" · "+name}/>:<p role="status">{current?.error?"ไม่สามารถสร้างภาพ QR ได้ กรุณาลองเปิดรายการใหม่":"กำลังสร้างภาพ QR สำหรับชำระเงิน…"}</p>}

@@ -229,3 +229,46 @@ dialog.app-modal.quick-electronic-dialog :is(.app-modal__footer > .btn,.quick-el
   display: inline-block;
   line-height: 1.35;
 }
+
+/* Customer-only locked bill: a single net total in the summary, one
+   compact bill/time row, and the original Thai QR artwork without its
+   duplicate amount. The cashier dialog and Delivery artwork are unchanged. */
+.pos-customer-display-page .display-main--electronic .quick-electronic-payment--customer .quick-electronic-bill {
+  display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap;
+  gap:6px; padding:5px 8px; text-align:left; border:0; background:transparent;
+}
+.pos-customer-display-page .display-main--electronic .quick-electronic-bill .quick-electronic-countdown {
+  display:inline-flex; gap:6px; padding:4px 8px; white-space:nowrap;
+}
+.pos-customer-display-page .display-main--electronic .quick-electronic-bill .quick-electronic-countdown strong {
+  font-size:16px;
+}
+.pos-customer-display-page .display-main--electronic .total-summary:has(.grand-row:only-child) .grand-row {
+  margin-top:0; border-top:0; padding-top:0;
+}
+@media (min-width:1100px) {
+  .pos-customer-display-page .display-main--electronic .welcome-card {
+    grid-template-columns:minmax(0,1fr) minmax(0,1.4fr)!important;
+    grid-template-rows:auto!important; align-items:center!important;
+    gap:8px!important; padding:8px 12px!important;
+  }
+  .pos-customer-display-page .display-main--electronic .promo-box {
+    align-self:center!important; font-size:12px!important;
+  }
+  .pos-customer-display-page .display-main--electronic .quick-electronic-payment--customer:has(.lk-thai-payment-qr--compact) {
+    display:flex; flex-direction:column; flex:1 1 0; min-height:260px; max-width:none;
+  }
+  .pos-customer-display-page .display-main--electronic .quick-electronic-artwork-slot {
+    display:grid; place-items:center; flex:1 1 0; min-height:220px;
+  }
+  .pos-customer-display-page .display-main--electronic .lk-thai-payment-qr--compact {
+    width:min(100%,520px,clamp(220px,calc(100dvh - 300px),520px));
+    max-width:520px;
+  }
+  @supports (width:1cqh) {
+    .pos-customer-display-page .display-main--electronic .quick-electronic-artwork-slot { container-type:size; }
+    .pos-customer-display-page .display-main--electronic .lk-thai-payment-qr--compact {
+      width:min(100%,520px,100cqh);
+    }
+  }
+}

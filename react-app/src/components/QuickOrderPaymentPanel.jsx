@@ -22,20 +22,23 @@ export function QuickOrderPaymentPanel({payment,error="",money,customer=false}){
  },[payable,payment?.method,payment?.recipientId,payment?.amount]);
  if(!payment)return null;
  const amount=money(payment.amount)+" บาท",state=payment.state;
+ const showTimer=payable&&Boolean(qr||payload);
+ const countdown=<span className="quick-electronic-countdown"><span>เวลาที่เหลือ</span><strong>{String(Math.floor(remaining/60)).padStart(2,"0")}:{String(remaining%60).padStart(2,"0")}</strong></span>;
+
  return <section className={"quick-electronic-payment"+(customer?" quick-electronic-payment--customer":"")} aria-live="polite">
-  <div className="quick-electronic-bill"><span>เลขที่บิล {payment.billNo}</span>{!(customer&&payment.method==="stripe_connect")&&<strong>{amount}</strong>}</div>
+  <div className="quick-electronic-bill"><span>เลขที่บิล {payment.billNo}</span>{customer?(showTimer&&countdown):<strong>{amount}</strong>}</div>
   {payment.terminalVerified&&state==="paid"?<div className="quick-electronic-confirmed"><i className="bi bi-check-circle-fill" aria-hidden="true"/><strong>ชำระเงินสำเร็จ</strong></div>:
    payment.terminalVerified? <div className="quick-electronic-review">รายการชำระถูกปิดแล้ว</div>:
    error?<div className="quick-electronic-review" role="status">ไม่สามารถตรวจสอบสถานะล่าสุดได้ กรุณาอย่าชำระเงินซ้ำ</div>:
-   state==="observed"?<ThaiPaymentProgress amount={amount} reviewMessage="ตรวจพบแจ้งเงินเข้า กรุณารอแคชเชียร์ยืนยันรับเงินจริง"/>:
+   state==="observed"?<ThaiPaymentProgress amount={customer?undefined:amount} reviewMessage="ตรวจพบแจ้งเงินเข้า กรุณารอแคชเชียร์ยืนยันรับเงินจริง"/>:
    payable&&qr?<div className="quick-electronic-stripe">
     <div className="quick-electronic-stripe-head">stripe <span>Sandbox</span></div>
     <img src={qr} alt="QR สำหรับเปิด Stripe Checkout (Sandbox)" width="480" height="480"/>
     <strong>สแกนเพื่อชำระเงินผ่าน Stripe</strong>
     <small>PromptPay / บัตรเครดิตหรือเดบิต · ทดสอบเท่านั้น</small>
-   </div>:payable&&payload?<ThaiPaymentQR payload={payload} amount={amount} recipient={payment.recipientName}/>:
+   </div>:payable&&payload?<div className="quick-electronic-artwork-slot"><ThaiPaymentQR payload={payload} amount={amount} recipient={payment.recipientName} compact={customer}/></div>:
    <div className="quick-electronic-review" role="status"><i className="bi bi-hourglass-split" aria-hidden="true"/> {state==="reserved"?"กำลังตรวจสอบรายการชำระเงิน":"อยู่ระหว่างการตรวจสอบข้อมูล"}<small>กรุณาอย่าชำระเงินซ้ำ</small></div>}
-  {payable&&(qr||payload)&&<div className="quick-electronic-countdown"><span>เวลาที่เหลือ</span><strong>{String(Math.floor(remaining/60)).padStart(2,"0")}:{String(remaining%60).padStart(2,"0")}</strong></div>}
+  {!customer&&showTimer&&countdown}
   {!customer&&payable&&qr&&<a className="btn" href={payment.checkoutUrl} target="_blank" rel="noopener noreferrer"><i className="bi bi-box-arrow-up-right app-icon" aria-hidden="true"/><span>เปิด Stripe Checkout (Sandbox)</span></a>}
  </section>;
 }

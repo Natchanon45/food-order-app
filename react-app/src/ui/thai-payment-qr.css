@@ -30,3 +30,5 @@
 .lk-thai-payment-spinner {width:44px;height:44px;border:4px solid #d4e8db;border-top-color:#138046;border-radius:50%;animation:lk-thai-payment-spin .85s linear infinite}
 @keyframes lk-thai-payment-spin {to{transform:rotate(360deg)}}
 @media(prefers-reduced-motion:reduce){.lk-thai-payment-spinner{animation-duration:2s}}
+
+.lk-thai-payment-qr--compact > .lk-thai-payment-card-image { aspect-ratio:440/439!important; }

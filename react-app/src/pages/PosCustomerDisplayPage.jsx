@@ -183,11 +183,13 @@ export function PosCustomerDisplayPage() {
 
         <section className="total-card">
           <div className="total-summary">
+            {!lockedPayment&&<>
             <div className="total-row"><span>{t("pos_customer_display.total.subtotal")}</span><strong id="subtotal">{money(snapshot?.subtotal, formatNumber)}</strong></div>
             <div className="total-row"><span>{t("pos_customer_display.total.discount")}</span><strong id="discount">{money(snapshot?.discount, formatNumber)}</strong></div>
             <div className="total-row"><span>{t("pos_customer_display.total.before_vat")}</span><strong id="beforeVat">{money(snapshot?.beforeVat, formatNumber)}</strong></div>
             <div className="total-row"><span>VAT</span><strong id="vatAmount">{money(snapshot?.vatAmount, formatNumber)}</strong></div>
             <div className="total-row"><span>{t("pos_customer_display.total.vat_mode")}</span><strong id="vatMode">{snapshot?.vatMode === "exclude" ? t("pos_customer_display.total.exclude_vat") : snapshot?.vatMode === "include" ? t("pos_customer_display.total.include_vat") : "-"}</strong></div>
+            </>}
             <div className="total-row grand-row"><span>{t("pos_customer_display.total.net_total")}</span><strong id="grandTotal">{money(snapshot?.total, formatNumber)}</strong></div>
           </div>
 
