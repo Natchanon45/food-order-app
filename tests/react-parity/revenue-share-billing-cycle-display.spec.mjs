@@ -24,7 +24,7 @@ test("existing approved dashboard layout stays untouched and reads server/tenant
   assert.match(server, /const activeCycle = anniversary \? cycleForDate\(anniversary, currentDate\) : null/);
   for (const section of ["revenue-share-hero", "report-filter-card", "report-channel-overview",
     "report-month-progress", "report-share-math", "report-related-amounts",
-    "report-payment-card", "report-extra", "report-history-disclosure"]) {
+    "report-payment-card", "report-extra", "<RevenueShareServicePaymentHistory"]) {
     assert.ok(component.includes(section), section);
   }
   assert.match(component, /บาทแรกของรอบบิลได้รับยกเว้น/);

@@ -4,9 +4,8 @@ import { listOwnIssuedHybridInvoices } from "@/data/hybridIssuedInvoiceStatusCli
 
 // Reuse the existing Firebase read-only ledger. A recorded Paid status is
 // not bank reconciliation; do not infer a zero debt or activate payment.
-export function RevenueShareIssuedInvoiceLedger({ tenantId, intlLocale, money, displayDate }) {
+export function RevenueShareIssuedInvoiceLedger({ tenantId, intlLocale, money, displayDate, expanded, onExpandedChange }) {
   const rc = (th,en) => intlLocale.startsWith("th") ? th : en;
-  const [expanded,setExpanded] = useState(false);
   const [page,setPage] = useState(null);
   const [busy,setBusy] = useState(false);
   const [failed,setFailed] = useState(false);
@@ -23,10 +22,11 @@ export function RevenueShareIssuedInvoiceLedger({ tenantId, intlLocale, money, d
       if (request.current === token) setFailed(true);
     } finally { if (request.current === token) setBusy(false); }
   }
+  useEffect(() => {
+    if (expanded && !page && !busy && !failed) load();
+  }, [expanded, page, busy, failed, tenantId]);
   function toggle() {
-    const next = !expanded;
-    setExpanded(next);
-    if (next && !page && !busy) load();
+    onExpandedChange(!expanded);
   }
   const statusLabel = status => ({
     issued: rc("ยังไม่ส่งหลักฐาน", "Not submitted"),
@@ -43,7 +43,7 @@ export function RevenueShareIssuedInvoiceLedger({ tenantId, intlLocale, money, d
         </div>
         <p>{rc("ดูรายการที่ออกใบเรียกเก็บจริงและสถานะการชำระ", "Review issued invoices and payment status")}</p>
       </div>
-      <button type="button" className="report-issued-invoice-toggle" aria-expanded={expanded} aria-controls="merchantInvoiceActions" aria-label={expanded?rc("ยุบทะเบียน Invoice","Collapse issued invoices"):rc("ขยายทะเบียน Invoice","Expand issued invoices")} onClick={toggle}>
+      <button type="button" className="report-issued-invoice-toggle" aria-expanded={expanded} aria-controls="merchantInvoiceActions" aria-label={expanded?rc("ยุบทะเบียน Invoice","Collapse issued invoices"):rc("ขยายทะเบียน Invoice","Expand issued invoices")} title={expanded?rc("ยุบทะเบียน Invoice","Collapse issued invoices"):rc("ขยายทะเบียน Invoice","Expand issued invoices")} onClick={toggle}>
         <i className={"bi "+(expanded?"bi-chevron-up":"bi-chevron-down")} aria-hidden="true"></i>
       </button>
     </div>
@@ -52,7 +52,7 @@ export function RevenueShareIssuedInvoiceLedger({ tenantId, intlLocale, money, d
       {failed ? <p role="alert">{rc("ยังยืนยันข้อมูลบัญชีไม่ได้ กรุณาลองอีกครั้ง","Invoice ledger not yet verified. Please retry.")}</p> : null}
       {!busy && !failed && page?.items.length === 0 ? <p>{rc("ยังไม่มี Invoice ที่ออกแล้ว","No issued invoices yet")}</p> : null}
       <div className="m7-invoice-list">
-        {page?.items.map(item => <article className="m7-invoice-card" key={item.id}>
+        {!failed && page?.items.map(item => <article className="m7-invoice-card" key={item.id}>
           <div className="m7-invoice-card-header">
             <div className="m7-invoice-identity"><span className="m7-invoice-eyebrow">{displayDate(item.date)}</span><h4>{item.id}</h4></div>
             <span className="m7-invoice-status">{statusLabel(item.displayStatus)}</span>

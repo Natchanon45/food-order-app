@@ -80,6 +80,7 @@ test("M7 quote mounted owner/admin only and provider writer remains private",asy
  const callable=await readFile("functions/index.js","utf8");
  const rules=await readFile("firestore.rules","utf8");
  assert.match(page,/<M7StripeTestReservation key=\{"stripe-"/);
+ assert.match(page,/new URLSearchParams\(window\.location\.search\)\.get\("stripe_test"\)==="1"/);
  assert.match(page,/\["owner","admin"\]\.includes\(profile\?\.role\)/);
  assert.match(component,/getOwnM7StripeTestQuoteReadiness/);
  assert.match(component,/reserveOwnM7StripeTestInvoice/);

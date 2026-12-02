@@ -1,7 +1,7 @@
 import "@/ui/react-port-revenue-share.css";
 import { M7StripeTestReservation } from "@/components/M7StripeTestReservation";
 import { RevenueShareIssuedInvoiceLedger } from "@/components/RevenueShareIssuedInvoiceLedger";
-import { M7FinanceEvidenceHistory } from "@/components/M7FinanceEvidenceHistory";
+import { RevenueShareServicePaymentHistory } from "@/components/RevenueShareServicePaymentHistory";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, Navigate } from "react-router-dom";
 import { useAuth } from "@/auth/AuthProvider";
@@ -53,9 +53,6 @@ function fileSize(bytes = 0) {
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
   return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
 }
-function statusClass(status) {
-  return ["pending", "approved", "rejected"].includes(status) ? status : "pending";
-}
 
 export function RevenueShareReportPage() {
   const authState = useAuth();
@@ -70,6 +67,7 @@ export function RevenueShareReportPage() {
   });
 
   const today = useMemo(() => localDateKey(new Date()), []);
+  const [invoiceOpen,setInvoiceOpen] = useState(false);
   const [period, setPeriod] = useState("daily");
   const [date, setDate] = useState(today);
   const [month, setMonth] = useState(monthKey(new Date()));
@@ -121,11 +119,6 @@ export function RevenueShareReportPage() {
     return Number.isNaN(parsed.getTime()) ? String(value) : new Intl.DateTimeFormat(intlLocale, {
       year: "numeric", month: "short", day: "numeric", hour: "2-digit", minute: "2-digit",
     }).format(parsed);
-  };
-  const displayHistoryPeriodLabel = value => {
-    const raw = String(value || "").trim();
-    const match = raw.match(/^(\d{4})-(\d{2})-(\d{2})$/);
-    return match ? `${match[3]}/${match[2]}/${match[1]}` : (raw || "-");
   };
   const periodLabel = period === "monthly" ? monthlyReportLabel(month)
     : period === "daily" ? displayDate(date)
@@ -524,15 +517,15 @@ export function RevenueShareReportPage() {
           <span className="report-hero-symbol" aria-hidden="true"><i className="bi bi-bar-chart-line-fill"></i></span>
           <div className="report-hero-content">
             <h1>{t("revenue_share_report.hero.title")}</h1>
-            <p>{rc("ตรวจยอดขาย ส่วนแบ่ง และข้อมูล Invoice ในหน้าเดียว", "View sales, revenue share and invoice information in one place")}</p>
+            <p>{rc("ตรวจยอดขาย ส่วนแบ่ง และ Invoice ที่ออกจริงในหน้าเดียว", "View sales, revenue share and issued invoices in one place")}</p>
           </div>
           <div className="report-hero-art" aria-hidden="true"><i className="bi bi-receipt"></i><i className="bi bi-bar-chart-fill"></i><i className="bi bi-pie-chart-fill"></i></div>
         </section>
 
         <nav className="report-workspace-nav" aria-label={rc("ทางลัดรายงานและการชำระเงิน", "Report and payment shortcuts")}>
-          {["owner","admin"].includes(profile?.role) ? <Link to="/reports/hybrid-billing" className="report-workspace-nav-link is-payment"><i className="bi bi-receipt" aria-hidden="true"></i><span>{rc("ใบแจ้งหนี้และชำระเงิน", "Invoices and payments")}</span><i className="bi bi-arrow-right" aria-hidden="true"></i></Link> : null}
+          <a href="#merchantBillingWorkspace" onClick={()=>setInvoiceOpen(true)} className="report-workspace-nav-link is-payment"><i className="bi bi-receipt" aria-hidden="true"></i><span>{rc("ใบแจ้งหนี้และชำระเงิน", "Invoices and payments")}</span><i className="bi bi-arrow-right" aria-hidden="true"></i></a>
           <a href="#reportPeriodTitle" className="report-workspace-nav-link"><i className="bi bi-bar-chart-line" aria-hidden="true"></i><span>{rc("รายงานยอดขาย", "Sales report")}</span></a>
-          <a href="#reportPaymentHistoryDisclosure" className="report-workspace-nav-link"><i className="bi bi-clock-history" aria-hidden="true"></i><span>{rc("ประวัติการชำระค่าบริการ", "Service payment history")}</span></a>
+          <a href="#reportPaymentHistoryDisclosure" onClick={()=>{const target=document.getElementById("reportPaymentHistoryDisclosure");if(target)target.open=true;}} className="report-workspace-nav-link"><i className="bi bi-clock-history" aria-hidden="true"></i><span>{rc("ประวัติการชำระค่าบริการ", "Service payment history")}</span></a>
         </nav>
 
         {access?.suspended === true ? (
@@ -650,7 +643,7 @@ export function RevenueShareReportPage() {
             <b aria-hidden="true" className="report-equation-operator">×</b>
             <div className="report-share-rate"><span className="report-equation-icon"><i className="bi bi-percent" aria-hidden="true"></i></span><div><span>{rc("อัตราส่วนแบ่ง", "Share rate")}</span><strong>{money(centralRate)} <small>%</small></strong></div></div>
             <b aria-hidden="true" className="report-equation-operator">=</b>
-            <div className="result"><span className="report-equation-icon"><i className="bi bi-wallet2" aria-hidden="true"></i></span><div><span>{rc("ส่วนแบ่งตามสูตรจากยอดขายที่ชำระแล้ว (ไม่ใช่ Invoice)", "Calculated share from paid sales (not an invoice)")}</span><strong id="deliveryShareAmount">{money(summary.deliveryShareAmount)} <small>{rc("บาท", "THB")}</small></strong></div></div>
+            <div className="result"><span className="report-equation-icon"><i className="bi bi-wallet2" aria-hidden="true"></i></span><div><span>{rc("ส่วนแบ่งตามสูตรจากยอดขายที่ชำระแล้ว (ไม่ใช่ Invoice)", "Calculated share from paid sales (not an invoice)")}</span><strong id="deliveryShareAmount"><span id="platformAmountDue">{money(platformSharePayable)}</span> <small>{rc("บาท", "THB")}</small></strong></div></div>
           </div>
           <p className="report-rule-note" id="shareExplanation"><i className="bi bi-shield-check" aria-hidden="true"></i>
             {rc("ยอด Delivery " + money(centralThreshold) + " บาทแรกของรอบบิลได้รับยกเว้น คิดส่วนแบ่งเฉพาะยอดสินค้าที่ชำระแล้วส่วนที่เกินเพดาน และเริ่มนับใหม่เมื่อครบรอบสมัคร", "The first " + money(centralThreshold) + " THB in each anniversary billing cycle is exempt. Only paid Delivery merchandise above the threshold is charged; the exemption resets at renewal.")}</p>
@@ -671,9 +664,10 @@ export function RevenueShareReportPage() {
           </div>
         </section>
 
-        <RevenueShareIssuedInvoiceLedger key={actorScope} tenantId={tenant.id} intlLocale={intlLocale} money={money} displayDate={displayDate} />
+        </> : null}
+        <RevenueShareIssuedInvoiceLedger key={"ledger-"+actorScope} tenantId={tenant.id} intlLocale={intlLocale} money={money} displayDate={displayDate} expanded={invoiceOpen} onExpandedChange={setInvoiceOpen} />
 
-        <section className="card report-billing-workspace report-finance-consolidated" id="merchantLegacyPaymentWorkspace" aria-label={rc("ชำระส่วนแบ่งตามรอบเดิม", "Existing period payment")}>
+        {reportConfirmed && !noAmountDue ? <section className="card report-billing-workspace report-finance-consolidated" id="merchantLegacyPaymentWorkspace" aria-label={rc("ชำระส่วนแบ่งตามรอบเดิม", "Existing period payment")}>
           <div className="report-finance-invoice-panel">
         <section className={"card report-payment-card" + (noAmountDue ? " report-payment-card-zero" : "")} aria-labelledby="reportPaymentTitle">
           <div className="report-section-heading">
@@ -713,8 +707,9 @@ export function RevenueShareReportPage() {
         </section>
 
           </div>
-        </section>
+        </section> : null}
 
+        {reportConfirmed ? <>
         <details className="report-modern-disclosure" id="reportOtherTotals" data-report-other-totals>
           <summary>
             <span className="report-modern-disclosure-heading-text">
@@ -735,7 +730,6 @@ export function RevenueShareReportPage() {
           <div className="report-related-grid">
             <article className="report-related-tile"><span className="report-related-icon"><i className="delivery-bike-line-icon" aria-hidden="true"></i></span><div><span>{rc("ค่าจัดส่งที่ลูกค้าชำระ", "Customer delivery fees")}</span><strong id="customerDeliveryFees">{money(summary.customerDeliveryFees)} <small>{rc("บาท", "THB")}</small></strong><small>{rc("รวมจากออร์เดอร์ในช่วงรายงาน", "From selected period orders")}</small></div></article>
             <article className="report-related-tile"><span className="report-related-icon"><i className="bi bi-box-seam" aria-hidden="true"></i></span><div><span>{rc("ต้นทุน Lalamove", "Lalamove delivery cost")}</span><strong>{money(summary.lalamoveDeliveryCost)} <small>{rc("บาท", "THB")}</small></strong><small>{rc("ไม่ใช่ฐานคิดส่วนแบ่ง", "Not part of revenue share")}</small></div></article>
-            <article className="report-related-tile report-related-platform"><span className="report-related-icon"><i className="bi bi-wallet2" aria-hidden="true"></i></span><div><span>{rc("ยอดส่วนแบ่งตามสูตร", "Calculated revenue share")}</span><strong id="platformAmountDue">{money(platformSharePayable)} <small>{rc("บาท", "THB")}</small></strong><small>{platformSharePayable <= 0 ? rc("ไม่มีส่วนแบ่งตามสูตร", "No calculated share") : rc("เฉพาะส่วนแบ่งยอดขาย ไม่รวมค่าขนส่งที่ตัดเครดิตแล้ว", "Revenue share only; prepaid delivery is excluded")}</small></div></article>
           </div>
         </section>
           </div>
@@ -749,12 +743,12 @@ export function RevenueShareReportPage() {
             <strong id="walletStatusLabel">{wallet.storageReady === true ? t("revenue_share_report.wallet.ready") : t("revenue_share_report.wallet.storage_missing")}</strong>
           </div>
           <div className="report-wallet-grid" aria-label={t("revenue_share_report.wallet.summary_aria")}>
-            <article className="report-wallet-metric balance"><span>{t("revenue_share_report.wallet.balance")}</span><strong id="walletBalance">{money(wallet.balance)}</strong><small>{t("revenue_share_report.common.credit")}</small></article>
-            <article className="report-wallet-metric topup-total"><span>{t("revenue_share_report.wallet.approved_topup_total")}</span><strong id="walletApprovedTopupTotal">{money(wallet.approvedTopupTotal)}</strong><small>{t("revenue_share_report.common.credit")}</small></article>
-            <article className="report-wallet-metric topup-period"><span>{t("revenue_share_report.wallet.period_topup")}</span><strong id="walletPeriodTopup">{money(wallet.periodTopup)}</strong><small>{t("revenue_share_report.common.credit")}</small></article>
-            <article className="report-wallet-metric debit"><span>{t("revenue_share_report.wallet.period_delivery_debit")}</span><strong id="walletPeriodDeliveryDebit">{money(wallet.periodDeliveryDebit)}</strong><small>{t("revenue_share_report.common.credit")}</small></article>
-            <article className="report-wallet-metric refund"><span>{t("revenue_share_report.wallet.period_delivery_refund")}</span><strong id="walletPeriodDeliveryRefund">{money(wallet.periodDeliveryRefund)}</strong><small>{t("revenue_share_report.common.credit")}</small></article>
-            <article className="report-wallet-metric pending"><span>{t("revenue_share_report.wallet.pending_topup")}</span><strong id="walletPendingTopupAmount">{money(wallet.pendingTopupAmount)}</strong><small id="walletPendingTopupCount">{t("revenue_share_report.wallet.pending_count", { count: formatNumber(wallet.pendingTopupCount || 0) })}</small></article>
+            <article className="report-wallet-metric balance"><span>{t("revenue_share_report.wallet.balance")}</span><strong id="walletBalance">{wallet.storageReady === true && Number.isFinite(wallet.balance) ? money(wallet.balance) : "—"}</strong><small>{t("revenue_share_report.common.credit")}</small></article>
+            <article className="report-wallet-metric topup-total"><span>{t("revenue_share_report.wallet.approved_topup_total")}</span><strong id="walletApprovedTopupTotal">{wallet.storageReady === true && Number.isFinite(wallet.approvedTopupTotal) ? money(wallet.approvedTopupTotal) : "—"}</strong><small>{t("revenue_share_report.common.credit")}</small></article>
+            <article className="report-wallet-metric topup-period"><span>{t("revenue_share_report.wallet.period_topup")}</span><strong id="walletPeriodTopup">{wallet.storageReady === true && Number.isFinite(wallet.periodTopup) ? money(wallet.periodTopup) : "—"}</strong><small>{t("revenue_share_report.common.credit")}</small></article>
+            <article className="report-wallet-metric debit"><span>{t("revenue_share_report.wallet.period_delivery_debit")}</span><strong id="walletPeriodDeliveryDebit">{wallet.storageReady === true && Number.isFinite(wallet.periodDeliveryDebit) ? money(wallet.periodDeliveryDebit) : "—"}</strong><small>{t("revenue_share_report.common.credit")}</small></article>
+            <article className="report-wallet-metric refund"><span>{t("revenue_share_report.wallet.period_delivery_refund")}</span><strong id="walletPeriodDeliveryRefund">{wallet.storageReady === true && Number.isFinite(wallet.periodDeliveryRefund) ? money(wallet.periodDeliveryRefund) : "—"}</strong><small>{t("revenue_share_report.common.credit")}</small></article>
+            <article className="report-wallet-metric pending"><span>{t("revenue_share_report.wallet.pending_topup")}</span><strong id="walletPendingTopupAmount">{wallet.storageReady === true && Number.isFinite(wallet.pendingTopupAmount) ? money(wallet.pendingTopupAmount) : "—"}</strong><small id="walletPendingTopupCount">{t("revenue_share_report.wallet.pending_count", { count: formatNumber(wallet.pendingTopupCount || 0) })}</small></article>
           </div>
           <div className="report-wallet-note" id="walletAccountingNote"><i className="bi bi-info-circle" aria-hidden="true"></i><span>{t("revenue_share_report.wallet.accounting_note")}</span></div>
           <div className="report-wallet-note report-wallet-credit-policy" id="walletCreditPolicyNote"><i className="bi bi-shield-exclamation" aria-hidden="true"></i><span>{t("revenue_share_report.wallet.credit_policy")}</span></div>
@@ -801,59 +795,24 @@ export function RevenueShareReportPage() {
         </details>
 
         </> : null}
-        <details className="report-history-disclosure" id="reportPaymentHistoryDisclosure" open={Boolean(payments?.length)}>
-          <summary><i className="bi bi-clock-history" aria-hidden="true"></i><span>{t("revenue_share_report.payment.history_title")} {payments?.length ? "(" + payments.length + ")" : ""}</span><i className="bi bi-chevron-down" aria-hidden="true"></i></summary>
-        <section className="card report-history-card" aria-labelledby="reportHistoryTitle">
-          <div className="report-section-heading">
-            <div>
-              <h2 id="reportHistoryTitle">{t("revenue_share_report.payment.history_title")}</h2>
-              <p>{t("revenue_share_report.payment.history_description")}</p>
+        <RevenueShareServicePaymentHistory key={"history-"+actorScope} tenantId={tenant.id} intlLocale={intlLocale} money={money}
+          displayDateTime={displayDateTime} legacyPayments={payments} onRefreshLegacy={loadHistory} onOpenSlip={openSlip} ocrMessage={ocrMessage} />
+
+        <details className="report-membership-settings" aria-label={rc("ตั้งค่าสมาชิกและแพ็กเกจ","Membership and package settings")}>
+          <summary><i className="bi bi-gear report-membership-original-icon" aria-hidden="true"></i><span className="report-membership-summary-text"><strong>{rc("การสมัครสมาชิกและแพ็กเกจ","Membership and packages")}</strong><small>{rc("เปิดเมื่อจำเป็นต้องสมัครหรือปรับเงื่อนไขสมาชิก","Open to review membership terms")}</small></span><i className="bi bi-chevron-down" aria-hidden="true"></i></summary>
+          <div className="report-membership-settings-body">
+            <div className="report-membership-terms">
+              <div className="report-membership-content-heading"><div><h3>{rc("เงื่อนไขสมาชิกสำหรับร้านค้า","Merchant membership terms")}</h3></div></div>
+              <div className="report-membership-terms-grid">
+                <div><span>{rc("แพ็กเกจปัจจุบัน","Current package")}</span><strong>{tenant.planCode==="monthly"?rc("รายเดือน","Monthly"):["annual","yearly"].includes(tenant.planCode)?rc("รายปี","Yearly"):rc("ยังไม่มีข้อมูล","Not available")}</strong></div>
+                <div><span>{rc("รอบคิดค่าบริการปัจจุบัน","Current billing cycle")}</span><strong>{billingCycleRange||rc("ยังไม่มีข้อมูล","Not available")}</strong></div>
+              </div>
+              <p className="report-membership-terms-note">{rc("ตรวจสอบราคาและเงื่อนไขได้ในข้อมูลแพ็กเกจด้านบน การปรับแพ็กเกจให้ติดต่อผู้ดูแลระบบ","Review package terms above. Contact the administrator for package changes.")}</p>
             </div>
           </div>
-          <div className="report-payment-history" id="revenueSharePaymentHistory">
-            {payments === null ? <div className="report-history-empty">{t("revenue_share_report.states.history_failed")}</div>
-              : payments.length ? payments.map(item => {
-                const status = statusClass(String(item.status || "pending"));
-                const ocr = ocrMessage(item.ocr);
-                const historicalShare = Math.max(0, Number(item.revenueShareAmount || 0));
-                const historicalRecorded = Math.max(0, Number(item.platformAmountDue || 0));
-                const historicalPrepaidGap = historicalRecorded > historicalShare + 0.009;
-                return (
-                  <article className="report-history-item" key={item.id}>
-                    <div className="report-history-main">
-                      <strong>{displayHistoryPeriodLabel(item.period?.label)}</strong>
-                      <small>{t("revenue_share_report.payment.submitted_at", { date: displayDateTime(item.submittedAt) })}</small>
-                    </div>
-                    <div className="report-history-value">
-                      <span>{t("revenue_share_report.payment.amount_due")}</span>
-                      <strong>{money(historicalShare)} {t("revenue_share_report.common.baht")}</strong>
-                      {historicalPrepaidGap
-                        ? <small>{rc(
-                          "ยอดบันทึกเดิม " + money(historicalRecorded) + " บาท รวมรายการขนส่ง ไม่ใช่ยอดส่วนแบ่งค้างชำระใหม่",
-                          "Historical recorded amount " + money(historicalRecorded) + " THB included delivery; it is not a new revenue-share debt",
-                        )}</small>
-                        : <small>{rc("บันทึกส่วนแบ่งยอดขาย", "Recorded revenue share")}</small>}
-                    </div>
-                    <div className="report-history-value">
-                      <span>{t("revenue_share_report.payment.rate", { rate: money(item.revenueShareRate) })}</span>
-                      <span className={"report-status " + status}>{t(`revenue_share_report.payment.statuses.${status}`)}</span>
-                    </div>
-                    {ocr ? <div className={"report-history-system " + ocr.variant}><i className="bi bi-shield-check" aria-hidden="true"></i><span>{ocr.text}</span></div> : null}
-                    {item.reviewNote ? <div className="report-history-note"><strong>{t("revenue_share_report.payment.review_note")}</strong><span>{item.reviewNote}</span></div> : null}
-                    <div className="report-history-actions">
-                      <button className="btn btn-sm" type="button" data-report-view-slip={item.id} onClick={() => openSlip(item)}>
-                        <i className="bi bi-receipt" aria-hidden="true"></i><span>{t("revenue_share_report.actions.view_slip")}</span>
-                      </button>
-                    </div>
-                  </article>
-                );
-              }) : <div className="report-history-empty">{t("revenue_share_report.payment.empty")}</div>}
-          </div>
-        </section>
         </details>
 
-        {["owner","admin"].includes(profile?.role)&&<M7FinanceEvidenceHistory key={tenant?.id} scope="merchant" tenantId={tenant?.id||""}/>}
-        {["owner","admin"].includes(profile?.role)&&<M7StripeTestReservation key={"stripe-"+tenant?.id} tenantId={tenant?.id||""} notify={showToast}/>}
+        {["owner","admin"].includes(profile?.role) && new URLSearchParams(window.location.search).get("stripe_test")==="1" ? <div data-report-test-tools><M7StripeTestReservation key={"stripe-"+tenant?.id} tenantId={tenant?.id||""} notify={showToast}/></div> : null}
 
         {error ? <div className="report-error" id="revenueShareError" role="alert">{error}</div>
           : <div className="report-error" id="revenueShareError" role="alert" hidden></div>}

@@ -4,6 +4,7 @@ import fs from "node:fs";
 import { createHash } from "node:crypto";
 
 const report = fs.readFileSync("react-app/src/pages/RevenueShareReportPage.jsx", "utf8");
+const history = fs.readFileSync("react-app/src/components/RevenueShareServicePaymentHistory.jsx", "utf8");
 const server = fs.readFileSync("functions/revenue-share.js", "utf8");
 const css = fs.readFileSync("public/react/parity/css/revenue-share-report.css", "utf8");
 const sourceCss = fs.readFileSync("react-app/public/parity/css/revenue-share-report.css", "utf8");
@@ -20,7 +21,7 @@ test("Revenue report reads central monthly, yearly, threshold and rate from auth
   assert.match(report, /access\?\.centralDeliveryShare/);
 });
 test("Share calculation displays actual server figures, not hypothetical arithmetic or fabricated totals", () => {
-  for (const field of ["deliveryShareBase", "deliveryShareAmount"]) {
+  for (const field of ["deliveryShareBase"]) {
     assert.ok(report.includes("money(summary." + field + ")"), field);
   }
   assert.match(report, /money\(platformSharePayable\)/);
@@ -62,11 +63,11 @@ test("Prepaid Lalamove wallet discrepancy is diagnostic only, never billed to Pl
   assert.match(server, /if \(!\(summary\.platformAmountDue > 0\)\)/);
   assert.match(server, /REVENUE_SHARE_NO_AMOUNT_DUE/);
   assert.doesNotMatch(report, /hasLegacyDeliveryDebt|รวมต้นทุน Lalamove ที่ยังไม่หัก Wallet/);
-  assert.match(report, /เฉพาะส่วนแบ่งยอดขาย ไม่รวมค่าขนส่งที่ตัดเครดิตแล้ว/);
+  assert.match(report, /ไม่ใช่ Invoice/);
   assert.match(report, /noAmountDue \? <div className="report-payment-zero"/);
   assert.match(report, /!noAmountDue \? <>/);
   assert.match(report, /id="submitRevenueShareSlip"/);
-  assert.match(report, /id="revenueSharePaymentHistory"/);
+  assert.match(history, /id="revenueSharePaymentHistory"/);
   // Even if old order rows omit their wallet debit stamps, no second charge.
   const billedShare = 0;
   const missingWalletStampCost = 59;
@@ -81,9 +82,9 @@ test("Prepaid Lalamove wallet discrepancy is diagnostic only, never billed to Pl
   assert.match(report, /id="platformAmountDue">\{money\(platformSharePayable\)\}/);
   assert.match(report, /id="paymentAmountDue">\{money\(paymentSharePayable\)\}/);
   assert.doesNotMatch(report, /money\(summary\.platformAmountDue\)/);
-  assert.match(report, /historicalPrepaidGap/);
-  assert.match(report, /"ยอดบันทึกเดิม "/);
-  assert.match(report, /ไม่ใช่ยอดส่วนแบ่งค้างชำระใหม่/);
+  assert.match(history, /historicalPrepaidGap/);
+  assert.match(history, /"ยอดบันทึกเดิม "/);
+  assert.match(history, /ไม่ใช่ยอดส่วนแบ่งค้างชำระใหม่/);
 });
 
 
@@ -93,7 +94,7 @@ test("Report keeps the period picker, payment review/history, and keeps Wallet/L
   assert.match(report, /<section className="card report-wallet-card"/);
   assert.match(report, /<\/details>/);
   assert.match(report, /id="submitRevenueShareSlip"/);
-  assert.match(report, /id="revenueSharePaymentHistory"/);
+  assert.match(history, /id="revenueSharePaymentHistory"/);
   assert.match(css, /\.report-rules-grid\{display:grid/);
   assert.equal(css, sourceCss, "built parity CSS must match canonical React source");
   assert.match(css, /@media\(max-width:620px\)/);
@@ -103,7 +104,7 @@ test("Approved report design keeps the compact dashboard hierarchy and responsiv
   const ordered = [
     "revenue-share-hero", "report-filter-card", "report-channel-overview",
     "report-month-progress", "report-share-math", "merchantLegacyPaymentWorkspace",
-    "report-payment-card", "report-related-amounts", "report-extra", "report-history-disclosure",
+    "report-payment-card", "report-related-amounts", "report-extra", "<RevenueShareServicePaymentHistory", "report-membership-settings",
   ];
   let previous = -1;
   for (const block of ordered) {
@@ -117,7 +118,9 @@ test("Approved report design keeps the compact dashboard hierarchy and responsiv
   assert.match(report, /report-progress-barline/);
   assert.match(report, /report-progress-caption/);
   assert.match(report, /report-share-month/);
-  assert.match(report, /report-related-platform/);
+  assert.doesNotMatch(report, /report-related-platform/);
+  assert.match(history, /report-history-disclosure m7-merchant-payment-history/);
+  assert.match(report, /reportConfirmed && !noAmountDue \? <section/);
   assert.match(report, /report-payment-card-zero/);
   assert.match(report, /report-payment-card[\s\S]+report-related-amounts[\s\S]+report-extra/);
   assert.match(css, /REVENUE_REPORT_APPROVED_DASHBOARD_20261023/);

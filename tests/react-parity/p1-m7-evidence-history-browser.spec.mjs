@@ -73,7 +73,13 @@ test("M7 component integrated in both routes and read-only callables exported wi
  const plat=await readFile("react-app/src/pages/AdminTenantsPage.jsx","utf8");
  const functions=await readFile("functions/index.js","utf8");
  const policy=await readFile("functions/m7-evidence-history-policy.js","utf8");
- assert.match(mer,/<M7FinanceEvidenceHistory key=\{tenant\?\.id\} scope="merchant"/);
+ const history=await readFile("react-app/src/components/RevenueShareServicePaymentHistory.jsx","utf8");
+ const client=await readFile("react-app/src/data/revenueShareServicePaymentHistory.js","utf8");
+ assert.match(mer,/<RevenueShareServicePaymentHistory key=\{"history-"\+actorScope\}/);
+ assert.doesNotMatch(mer,/<M7FinanceEvidenceHistory/);
+ assert.match(history,/id="reportPaymentHistoryDisclosure"/);
+ assert.match(client,/getOwnM7FinanceEvidenceHistory/);
+ assert.match(client,/row\.bankSettlementVerified !== false/);
  assert.match(plat,/<M7FinanceEvidenceHistory scope="platform"/);
  assert.match(functions,/exports\.getOwnM7FinanceEvidenceHistory/);
  assert.match(functions,/exports\.getPlatformM7FinanceEvidenceHistory/);

@@ -1,0 +1,28 @@
+.m7-merchant-payment-history-card{display:grid;gap:12px;min-width:0}
+.m7-merchant-payment-history-heading{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px}
+.m7-merchant-payment-history-heading h3{font-size:1rem;font-weight:800;color:#174b30;margin:0}
+.m7-merchant-payment-history-heading p{font-size:.77rem;color:#718276;margin:4px 0 0}
+.m7-merchant-payment-history-refresh{display:inline-flex;align-items:center;gap:7px;border:1px solid #cfe7d6;border-radius:999px;padding:9px 13px;background:#eef8f1;color:#177b43;font-weight:750;font-size:.76rem;cursor:pointer}
+.m7-merchant-payment-history-toolbar{display:grid;grid-template-columns:minmax(0,1fr) max-content;gap:10px;align-items:center;min-width:0;background:#f4f9f5;border:1px solid #e1ece4;border-radius:12px;padding:8px}
+.m7-merchant-payment-history-statuses{display:flex;min-width:0;max-width:100%;gap:3px;overflow-x:auto;white-space:nowrap;overscroll-behavior-x:contain;-webkit-overflow-scrolling:touch;scrollbar-width:thin;border:1px solid #d9e7dc;border-radius:999px;padding:4px;background:#fff}
+.m7-merchant-payment-history-statuses button{flex:0 0 auto;white-space:nowrap;border:0;border-radius:999px;padding:8px 11px;background:transparent;color:#536b5d;font-size:.73rem;font-weight:750;cursor:pointer}
+.m7-merchant-payment-history-statuses button.active{background:#15884c;color:white}
+.m7-merchant-payment-history-toolbar label{display:flex;align-items:center;flex-wrap:nowrap;gap:6px;white-space:nowrap;color:#54705b;font-size:.73rem;font-weight:700}
+.m7-merchant-payment-history-toolbar select{border:1px solid #d6e7dc;border-radius:8px;background:white;padding:8px;color:#28553a;max-width:128px;font-size:.75rem}
+.m7-merchant-payment-history-list{display:grid;gap:8px;min-width:0}
+.m7-merchant-payment-history-item{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr) auto;align-items:center;gap:12px;padding:12px;border:1px solid #e0ebe3;border-radius:12px;background:#fff}
+.m7-merchant-payment-history-item-main,.m7-merchant-payment-history-amounts{display:grid;gap:5px;min-width:0}
+.m7-merchant-payment-history-item-main strong{color:#194f33;font-size:.85rem}
+.m7-merchant-payment-history-item-main small{font-size:.72rem;color:#708477;overflow-wrap:anywhere}
+.m7-merchant-payment-history-amounts span{font-size:.73rem;color:#708477;display:flex;gap:5px;justify-content:space-between;flex-wrap:wrap}
+.m7-merchant-payment-history-amounts strong{color:#214c34}
+.m7-merchant-payment-history-amounts .verified{color:#12854b}
+.m7-merchant-payment-history-state{border-radius:999px;background:#edf1ef;color:#5e7668;white-space:nowrap;padding:7px 11px;font-size:.72rem;font-weight:800}
+.m7-merchant-payment-history-state.is-verified{color:#167945;background:#e2f7e9}
+.m7-merchant-payment-history-state.is-checkout_ready,.m7-merchant-payment-history-state.is-reserved{color:#a2711a;background:#fff3da}
+.m7-merchant-payment-history-state.is-canceled,.m7-merchant-payment-history-state.is-failed,.m7-merchant-payment-history-state.is-needs_review{color:#ad3838;background:#ffebeb}
+.m7-merchant-payment-history-empty{padding:22px 10px;display:flex;align-items:center;justify-content:center;gap:8px;text-align:center;border:1px dashed #d6e7db;border-radius:11px;color:#657d6c;font-size:.79rem}
+.m7-merchant-payment-history-more{font-size:.73rem;color:#866528;margin:0}
+@media(max-width:700px){.m7-merchant-payment-history-card{padding:12px}.m7-merchant-payment-history-toolbar{gap:6px}.m7-merchant-payment-history-toolbar label{font-size:.65rem;gap:4px}.m7-merchant-payment-history-toolbar select{width:83px;padding:7px 3px;font-size:.67rem}.m7-merchant-payment-history-item{grid-template-columns:minmax(0,1fr) auto;gap:9px}.m7-merchant-payment-history-amounts{grid-column:1/-1;grid-row:2;border-top:1px solid #e6eee8;padding-top:7px}.m7-merchant-payment-history-state{font-size:.66rem;padding:7px 8px}}
+.m7-merchant-payment-history-item-main .m7-merchant-converted-note{font-weight:700;color:#167a48;line-height:1.45}
+.m7-merchant-payment-history-state.is-verified{white-space:normal;text-align:center;max-width:185px}
