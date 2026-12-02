@@ -799,7 +799,7 @@ export function RevenueShareReportPage() {
         <RevenueShareServicePaymentHistory key={"history-"+actorScope} tenantId={tenant.id} intlLocale={intlLocale} money={money}
           displayDateTime={displayDateTime} legacyPayments={payments} onRefreshLegacy={loadHistory} onOpenSlip={openSlip} ocrMessage={ocrMessage} />
 
-        <RevenueShareMembershipCard key={"membership-"+actorScope} tenant={tenant} access={access}
+        <RevenueShareMembershipCard key={"membership-"+actorScope} tenant={tenant} isOwner={profile.role==="owner"} access={access}
           billingCycleRange={billingCycleRange} firstRegisteredDate={firstRegisteredDate} intlLocale={intlLocale} money={money} />
 
         {["owner","admin"].includes(profile?.role) && new URLSearchParams(window.location.search).get("stripe_test")==="1" ? <div data-report-test-tools><M7StripeTestReservation key={"stripe-"+tenant?.id} tenantId={tenant?.id||""} notify={showToast}/></div> : null}

@@ -549,3 +549,10 @@ for(const name of ["createStripeConnectDeliveryCheckout","getStripeConnectDelive
 exports.quickOrderPayment=require("./quick-order-payment").quickOrderPayment;
 
 exports.openQuickOrderPayment=require("./quick-order-payment").openQuickOrderPayment;
+
+// M7 membership consent only; no financial activation.
+const m7MembershipConsent = require("./m7-membership-acceptance");
+exports.getOwnM7MembershipConsent = m7MembershipConsent.getOwnM7MembershipConsent;
+exports.getPlatformM7MembershipConsent = m7MembershipConsent.getPlatformM7MembershipConsent;
+exports.submitOwnM7MembershipConsent = m7MembershipConsent.submitOwnM7MembershipConsent;
+exports.reviewPlatformM7MembershipConsent = m7MembershipConsent.reviewPlatformM7MembershipConsent;

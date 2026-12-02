@@ -15,6 +15,7 @@ import { storage } from "@/firebase/client";
 import { LocaleSwitcher } from "@/components/LocaleSwitcher";
 import { PageReadyOverlay } from "@/components/PageReadyOverlay";
 import { TenantControlPanel } from "@/components/TenantControlPanel";
+import { M7PlatformMembershipReview } from "@/components/M7MembershipConsentPanels";
 import { TenantSubscriptionControl } from "@/components/TenantSubscriptionControl";
 import { TenantProvisionRecoveryNotice } from "@/components/TenantProvisionRecoveryNotice";
 import { ParityFooter } from "@/components/ParityFooter";
@@ -178,6 +179,7 @@ function TenantMaintenanceControls({
           writeUnconfirmed={subscriptionWriteUnconfirmed}
           checking={subscriptionCheckBusy}
           onCheck={onCheckSubscription} /> : null}
+      <M7PlatformMembershipReview key={tenant.id} tenantId={tenant.id}/>
     </div>
   );
 }

@@ -1,10 +1,11 @@
+import {M7OwnerMembershipConsent} from "@/components/M7MembershipConsentPanels";
 import {useEffect,useState} from "react";
 import {httpsCallable} from "firebase/functions";
 import {functions} from "@/firebase/client";
 
 // LUKKAJA M7PolicyAcceptancePanels: merchant membership presentation.
-// Firebase currently has central pricing, not signed M7 offers or acceptance.
-export function RevenueShareMembershipCard({tenant,access,billingCycleRange,firstRegisteredDate,intlLocale,money}) {
+// Consent is captured separately; financial activation is not certified.
+export function RevenueShareMembershipCard({tenant,isOwner,access,billingCycleRange,firstRegisteredDate,intlLocale,money}) {
   const rc=(th,en)=>intlLocale.startsWith("th")?th:en;
   const [open,setOpen]=useState(false);
   const [quota,setQuota]=useState(null);
@@ -51,8 +52,9 @@ export function RevenueShareMembershipCard({tenant,access,billingCycleRange,firs
           <h4>{rc("หลักเกณฑ์การใช้งานและการชำระเงิน","Service and payment rules")}</h4>
           <ol className="report-membership-rule-list">{terms.map(({icon,title,detail})=><li key={icon}><span className="report-membership-rule-icon"><i className={"bi "+icon} aria-hidden="true"/></span><div><strong>{title}</strong><p>{detail}</p></div></li>)}</ol>
         </section>
-        <p className="report-membership-terms-note">{rc("ข้อมูลนี้ไม่ใช่ข้อเสนอสมาชิกที่ลงนามแล้ว การเปลี่ยนแพ็กเกจให้ติดต่อผู้ดูแลระบบ","These settings are not a signed membership offer. Contact the administrator to change packages.")}</p>
+        <p className="report-membership-terms-note">{rc("ข้อมูลด้านบนคือการตั้งค่าปัจจุบัน ยังไม่ใช่แพ็กเกจ M7 ที่อนุมัติแล้ว","Current settings, not an approved M7 membership.")}</p>
       </div>
+      <M7OwnerMembershipConsent tenantId={tenant.id} isOwner={isOwner} enabled={open} initialPlan={tenant.planCode}/>
     </div>
   </details>;
 }
