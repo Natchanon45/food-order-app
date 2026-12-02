@@ -1,5 +1,6 @@
 import "@/ui/react-port-revenue-share.css";
 import { M7StripeTestReservation } from "@/components/M7StripeTestReservation";
+import { RevenueShareMembershipCard } from "@/components/RevenueShareMembershipCard";
 import { RevenueShareIssuedInvoiceLedger } from "@/components/RevenueShareIssuedInvoiceLedger";
 import { RevenueShareServicePaymentHistory } from "@/components/RevenueShareServicePaymentHistory";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -798,19 +799,8 @@ export function RevenueShareReportPage() {
         <RevenueShareServicePaymentHistory key={"history-"+actorScope} tenantId={tenant.id} intlLocale={intlLocale} money={money}
           displayDateTime={displayDateTime} legacyPayments={payments} onRefreshLegacy={loadHistory} onOpenSlip={openSlip} ocrMessage={ocrMessage} />
 
-        <details className="report-membership-settings" aria-label={rc("ตั้งค่าสมาชิกและแพ็กเกจ","Membership and package settings")}>
-          <summary><i className="bi bi-gear report-membership-original-icon" aria-hidden="true"></i><span className="report-membership-summary-text"><strong>{rc("การสมัครสมาชิกและแพ็กเกจ","Membership and packages")}</strong><small>{rc("เปิดเมื่อจำเป็นต้องสมัครหรือปรับเงื่อนไขสมาชิก","Open to review membership terms")}</small></span><i className="bi bi-chevron-down" aria-hidden="true"></i></summary>
-          <div className="report-membership-settings-body">
-            <div className="report-membership-terms">
-              <div className="report-membership-content-heading"><div><h3>{rc("เงื่อนไขสมาชิกสำหรับร้านค้า","Merchant membership terms")}</h3></div></div>
-              <div className="report-membership-terms-grid">
-                <div><span>{rc("แพ็กเกจปัจจุบัน","Current package")}</span><strong>{tenant.planCode==="monthly"?rc("รายเดือน","Monthly"):["annual","yearly"].includes(tenant.planCode)?rc("รายปี","Yearly"):rc("ยังไม่มีข้อมูล","Not available")}</strong></div>
-                <div><span>{rc("รอบคิดค่าบริการปัจจุบัน","Current billing cycle")}</span><strong>{billingCycleRange||rc("ยังไม่มีข้อมูล","Not available")}</strong></div>
-              </div>
-              <p className="report-membership-terms-note">{rc("ตรวจสอบราคาและเงื่อนไขได้ในข้อมูลแพ็กเกจด้านบน การปรับแพ็กเกจให้ติดต่อผู้ดูแลระบบ","Review package terms above. Contact the administrator for package changes.")}</p>
-            </div>
-          </div>
-        </details>
+        <RevenueShareMembershipCard key={"membership-"+actorScope} tenant={tenant} access={access}
+          billingCycleRange={billingCycleRange} firstRegisteredDate={firstRegisteredDate} intlLocale={intlLocale} money={money} />
 
         {["owner","admin"].includes(profile?.role) && new URLSearchParams(window.location.search).get("stripe_test")==="1" ? <div data-report-test-tools><M7StripeTestReservation key={"stripe-"+tenant?.id} tenantId={tenant?.id||""} notify={showToast}/></div> : null}
 

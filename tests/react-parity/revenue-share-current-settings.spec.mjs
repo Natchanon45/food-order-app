@@ -104,7 +104,7 @@ test("Approved report design keeps the compact dashboard hierarchy and responsiv
   const ordered = [
     "revenue-share-hero", "report-filter-card", "report-channel-overview",
     "report-month-progress", "report-share-math", "merchantLegacyPaymentWorkspace",
-    "report-payment-card", "report-related-amounts", "report-extra", "<RevenueShareServicePaymentHistory", "report-membership-settings",
+    "report-payment-card", "report-related-amounts", "report-extra", "<RevenueShareServicePaymentHistory", "<RevenueShareMembershipCard",
   ];
   let previous = -1;
   for (const block of ordered) {
