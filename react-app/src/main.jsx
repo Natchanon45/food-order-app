@@ -17,6 +17,7 @@ import "@/ui/react-port-platform-mobile-containment.css";
 import "@/ui/react-port-sales-presentation-polish.css";
 import "@/ui/react-port-order-button-font-weight.css";
 import App from "@/app/App";
+import "@/ui/react-port-revenue-share-cascade-isolation.css";
 
 const reactAlias = location.pathname === "/react" || location.pathname.startsWith("/react/");
 if (reactAlias) {

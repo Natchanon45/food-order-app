@@ -1,0 +1,2617 @@
+/*
+ * M2.105 — Route-level SOURCE CSS cascade isolation for Revenue Share.
+ *
+ * SOURCE loads app.css + revenue-share-report.css on this route. LUKKAJA's
+ * shared Vite auth entry also loads order-delivery-workspace-theme.css from
+ * Admin/Sales/Kitchen/Cashier; that stylesheet is NOT active on the SOURCE
+ * Revenue Share route. It changes the header to green, adds patterned body
+ * backgrounds, modifies card borders/shadows, and decorates .hero globally.
+ *
+ * Restore the exact values of pinned SOURCE app.css / revenue-share-report.css
+ * only on this route, after every other Vite stylesheet. This file must be
+ * the LAST CSS import in react-port-auth.jsx. Do not edit SOURCE styles/JSX.
+ */
+
+/* app.css body background + foreground, without other page theme gradients */
+body.order-delivery-workspace.revenue-share-report-page {
+  color: var(--black);
+  background: var(--bg);
+}
+
+/* app.css .app-header — original SOURCE uses a white header, not green */
+body.order-delivery-workspace.revenue-share-report-page .app-header {
+  color: var(--black);
+  border-bottom: 1px solid var(--line);
+  background: rgba(255, 255, 255, .96);
+  box-shadow: none;
+  backdrop-filter: blur(10px);
+}
+
+/* app.css .brand-mark and standard .btn; SOURCE navigation remains neutral */
+body.order-delivery-workspace.revenue-share-report-page .app-header .brand-mark {
+  color: #fff;
+  background: var(--green);
+  box-shadow: none;
+}
+body.order-delivery-workspace.revenue-share-report-page .app-header .btn,
+body.order-delivery-workspace.revenue-share-report-page .app-header .badge {
+  color: var(--black);
+  border-color: transparent;
+  background: #e9eeeb;
+  backdrop-filter: none;
+}
+
+/* The SOURCE Revenue Share hero has its OWN gradients and icons. Remove the
+   unrelated Order/Delivery theme's pseudo-circles without removing SOURCE
+   .report-hero-art graphics or touching the canonical SOURCE hero CSS. */
+body.order-delivery-workspace.revenue-share-report-page .revenue-share-dashboard .revenue-share-hero {
+  background: linear-gradient(104deg,#0b5d34 0%,#0c8142 53%,#118f48 100%);
+  box-shadow: var(--report-shadow);
+  border-radius: 19px;
+}
+body.order-delivery-workspace.revenue-share-report-page .revenue-share-dashboard .revenue-share-hero::before,
+body.order-delivery-workspace.revenue-share-report-page .revenue-share-dashboard .revenue-share-hero::after {
+  content: none;
+}
+
+/* revenue-share-report.css .revenue-share-dashboard .card: theme card styles
+   from unrelated routes have a higher specificity and were winning instead */
+body.order-delivery-workspace.revenue-share-report-page .revenue-share-dashboard .card {
+  min-width: 0;
+  background: #fff;
+  border: 1px solid var(--report-border);
+  border-radius: 17px;
+  box-shadow: var(--report-shadow);
+}
+body.order-delivery-workspace.revenue-share-report-page .revenue-share-dashboard .card:hover {
+  border-color: var(--report-border);
+}
+
+/* SOURCE sets the precise radius of each report card; maintain per-section
+   radii rather than forcing the Order/Delivery 18px radius on every card. */
+body.order-delivery-workspace.revenue-share-report-page .revenue-share-dashboard .report-filter-card {
+  border-radius: 17px;
+}
+body.order-delivery-workspace.revenue-share-report-page .revenue-share-dashboard .report-channel-overview,
+body.order-delivery-workspace.revenue-share-report-page .revenue-share-dashboard .report-month-progress,
+body.order-delivery-workspace.revenue-share-report-page .revenue-share-dashboard .report-share-math,
+body.order-delivery-workspace.revenue-share-report-page .revenue-share-dashboard .report-related-amounts {
+  border-radius: 17px;
+}
+
+/* Keep the SOURCE compact 15px hero radius at phone widths. */
+@media (max-width: 700px) {
+  body.order-delivery-workspace.revenue-share-report-page .revenue-share-dashboard .revenue-share-hero {
+    border-radius: 15px;
+  }
+}
+
+/* SOURCE's no-amount-due banner is neutral gray; use the same surface even
+   when Go correctly hides the slip form for an uncertified period. */
+body.order-delivery-workspace.revenue-share-report-page .revenue-share-dashboard .report-related-amounts .report-payment-zero {
+  margin-top: 12px;
+  padding: 12px 16px;
+  background: #f3f5f7;
+  border: 1px solid #e3e8eb;
+  color: #62736a;
+  border-radius: 13px;
+  font-size: .83rem;
+  font-weight: 500;
+}
+body.order-delivery-workspace.revenue-share-report-page .revenue-share-dashboard .report-related-amounts .report-payment-zero > .bi {
+  color: #10944a;
+}
+
+/* M2.106 — SOURCE filter row: remove margin injected by other bundled pages.
+ * The parent dashboard GRID already provides the 10px card-to-card gap.
+ * In owner DevTools LUKKAJA had margin-bottom:16px on this section, while
+ * SOURCE does not. Keep the four filter controls on the SOURCE center axis. */
+body.order-delivery-workspace.revenue-share-report-page .revenue-share-dashboard .report-filter-card {
+  margin-bottom: 0;
+  align-items: center;
+}
+
+/* M2.107: SOURCE Sales Report's unscoped .report-period-tabs adds an
+ * unrelated margin-bottom:16px in the shared Vite bundle. Revenue Share's
+ * own SOURCE layout has NO tab bottom margin; without this rule its tabs
+ * are raised 8px relative to the date control and refresh button. */
+body.order-delivery-workspace.revenue-share-report-page .revenue-share-dashboard .report-period-tabs {
+  margin-bottom: 0;
+  flex-wrap: nowrap;
+}
+
+/* M2.157 — Keep the latest Wallet credit ledger within its own scrollable
+   region instead of growing the two-column audit panel to all 12 entries.
+   Only the transaction list scrolls; its heading and the Lalamove problems
+   panel retain their SOURCE markup and independent heights. */
+body.order-delivery-workspace.revenue-share-report-page .revenue-share-dashboard
+.report-wallet-details #walletTransactionList {
+  height: 340px;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  overscroll-behavior-y: contain;
+  scrollbar-gutter: stable;
+  padding: 2px 6px 4px 2px;
+  align-content: start;
+  grid-auto-rows: max-content;
+}
+body.order-delivery-workspace.revenue-share-report-page .revenue-share-dashboard
+.report-wallet-details #walletTransactionList::-webkit-scrollbar {
+  width: 8px;
+}
+body.order-delivery-workspace.revenue-share-report-page .revenue-share-dashboard
+.report-wallet-details #walletTransactionList::-webkit-scrollbar-thumb {
+  background: #c2d8c9;
+  border-radius: 8px;
+}
+body.order-delivery-workspace.revenue-share-report-page .revenue-share-dashboard
+.report-wallet-details #walletTransactionList::-webkit-scrollbar-track {
+  background: #f4f8f5;
+  border-radius: 8px;
+}
+
+/* Give the slip-history card breathing room inside the expandable outline;
+   the original nested card was flush with the disclosure frame. */
+body.order-delivery-workspace.revenue-share-report-page .revenue-share-dashboard
+.report-history-disclosure[open] > .report-history-card {
+  margin: 7px 14px 14px;
+  padding: 17px 18px 19px;
+  border: 1px solid #dfeae3;
+  border-radius: 14px;
+  background: #fff;
+  box-shadow: 0 3px 12px rgba(17, 76, 44, .035);
+}
+body.order-delivery-workspace.revenue-share-report-page .revenue-share-dashboard
+.report-history-disclosure[open] > .report-history-card .report-section-heading {
+  margin-bottom: 12px;
+}
+@media (max-width: 700px) {
+  body.order-delivery-workspace.revenue-share-report-page .revenue-share-dashboard
+  .report-wallet-details #walletTransactionList {
+    height: 286px;
+  }
+  body.order-delivery-workspace.revenue-share-report-page .revenue-share-dashboard
+  .report-history-disclosure[open] > .report-history-card {
+    margin: 6px 10px 11px;
+    padding: 15px 13px 16px;
+    border-radius: 12px;
+  }
+}
+
+/* M2.167 — Revenue Share mobile header: the route-specific UserMenu rule in
+   react-port-revenue-share.css explicitly shows the entire full name even on
+   320–440px screens. That shrinks the name to a single-character column and
+   extends it down over the report hero. Preserve the full authenticated name
+   in the opened menu, but show only the account icon in narrow headers.
+   Scoped to THIS route; never change shared UserMenu, SOURCE JSX or Desktop. */
+@media (max-width: 700px) {
+  body.order-delivery-workspace.revenue-share-report-page .app-header {
+    max-width: 100%;
+    flex-wrap: wrap;
+  }
+  body.order-delivery-workspace.revenue-share-report-page .app-header .revenue-share-header-leading {
+    min-width: 0;
+    flex: 1 1 auto;
+  }
+  body.order-delivery-workspace.revenue-share-report-page .app-header .revenue-share-header-leading > .brand {
+    min-width: 0;
+  }
+  body.order-delivery-workspace.revenue-share-report-page .app-header .revenue-share-header-leading > .brand > span:last-child {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    overflow-wrap: normal;
+  }
+  body.order-delivery-workspace.revenue-share-report-page .app-header > .app-header-actions {
+    flex: 0 0 auto;
+    min-width: 0;
+    margin-left: auto;
+  }
+  body.order-delivery-workspace.revenue-share-report-page .app-header .user-menu-trigger-label {
+    display: none !important;
+  }
+  body.order-delivery-workspace.revenue-share-report-page .app-header .user-menu-trigger {
+    width: 42px !important;
+    min-width: 42px !important;
+    max-width: 42px !important;
+    height: 42px !important;
+    min-height: 42px !important;
+    padding: 5px !important;
+    gap: 0 !important;
+    border-radius: 50% !important;
+    aspect-ratio: 1 / 1 !important;
+  }
+  body.order-delivery-workspace.revenue-share-report-page .app-header .user-menu-chevron {
+    display: none !important;
+  }
+}
+
+/* M5 read-only invoice readiness: never style forecast money as a payable bill. */
+body.order-delivery-workspace.revenue-share-report-page
+  .revenue-share-dashboard .report-billing-readiness-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+body.order-delivery-workspace.revenue-share-report-page
+  .revenue-share-dashboard .report-billing-readiness-item {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+  border: 1px solid #dde9e0;
+  background: #f8fbf9;
+  border-radius: 12px;
+  padding: 14px;
+}
+body.order-delivery-workspace.revenue-share-report-page
+  .revenue-share-dashboard .report-billing-readiness-item > span {
+  font-size: 12px;
+  color: #4b6b55;
+}
+body.order-delivery-workspace.revenue-share-report-page
+  .revenue-share-dashboard .report-billing-readiness-item > strong {
+  font-size: 17px;
+  color: #123e29;
+  overflow-wrap: anywhere;
+}
+body.order-delivery-workspace.revenue-share-report-page
+  .revenue-share-dashboard .report-billing-readiness-item > small {
+  color: #607169;
+  line-height: 1.6;
+}
+body.order-delivery-workspace.revenue-share-report-page
+  .revenue-share-dashboard .report-billing-readiness-note {
+  margin: 12px 0 0;
+  border: 1px solid #e3dfd2;
+  background: #fcfbf7;
+  color: #695e40;
+  border-radius: 10px;
+  padding: 11px 13px;
+  font-size: 12px;
+  line-height: 1.6;
+}
+body.order-delivery-workspace.revenue-share-report-page
+  .revenue-share-dashboard .report-billing-readiness-note i {
+  margin-right: 6px;
+}
+@media (max-width: 640px) {
+  body.order-delivery-workspace.revenue-share-report-page
+    .revenue-share-dashboard .report-billing-readiness-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* Read-only warning for future-dated paidAt source records: do not silently
+   include future Delivery in today's verified sales or payment previews. */
+body.order-delivery-workspace.revenue-share-report-page
+  .revenue-share-dashboard .card.report-future-date-notice {
+  background: #fffaf0;
+  border-color: #e9d7aa;
+  padding: 12px 16px;
+}
+body.order-delivery-workspace.revenue-share-report-page
+  .revenue-share-dashboard .report-future-date-notice p {
+  margin: 0;
+  color: #78561d;
+  font-size: 13px;
+  line-height: 1.6;
+}
+body.order-delivery-workspace.revenue-share-report-page
+  .revenue-share-dashboard .report-future-date-notice i {
+  margin-right: 7px;
+}
+
+/* M7 REVENUE SHARE FRONTEND CLEANUP — scoped to the existing report.
+   No billing formula/payment/merchant authorization changes. */
+/* A collapsed disclosure never renders a global table: every closed day's
+   estimate is a readable card with clear non-invoice wording. */
+body.order-delivery-workspace.revenue-share-report-page
+  .revenue-share-dashboard .report-daily-policy-preview {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  margin-top: 16px !important;
+  padding: 0 !important;
+  overflow: visible;
+  border: 1px solid #d4e5da !important;
+  border-radius: 16px !important;
+  background: #fff;
+}
+body.order-delivery-workspace.revenue-share-report-page
+  .revenue-share-dashboard .report-daily-policy-preview > summary {
+  display: flex;
+  align-items: center;
+  min-height: 52px;
+  gap: 10px;
+  padding: 14px 17px;
+  cursor: pointer;
+  color: #174632;
+  font-size: .88rem;
+  font-weight: 800;
+  list-style: none;
+}
+body.order-delivery-workspace.revenue-share-report-page
+  .revenue-share-dashboard .report-daily-policy-preview > summary::-webkit-details-marker { display: none; }
+body.order-delivery-workspace.revenue-share-report-page
+  .revenue-share-dashboard .report-daily-policy-preview > summary > .bi:last-child {
+  margin-left: auto;
+  transition: transform .15s ease;
+}
+body.order-delivery-workspace.revenue-share-report-page
+  .revenue-share-dashboard .report-daily-policy-preview[open] > summary {
+  border-bottom: 1px solid #e5eee9;
+  background: #f7fbf8;
+  border-radius: 16px 16px 0 0;
+}
+body.order-delivery-workspace.revenue-share-report-page
+  .revenue-share-dashboard .report-daily-policy-preview[open] > summary > .bi:last-child { transform: rotate(180deg); }
+body.order-delivery-workspace.revenue-share-report-page
+  .revenue-share-dashboard .m7-daily-estimate-explainer {
+  padding: 13px 17px 2px;
+  font-size: .79rem;
+  line-height: 1.6;
+  color: #667568;
+}
+body.order-delivery-workspace.revenue-share-report-page
+  .revenue-share-dashboard .m7-daily-estimate-list {
+  display: grid;
+  gap: 12px;
+  padding: 13px 16px 16px;
+  min-width: 0;
+}
+body.order-delivery-workspace.revenue-share-report-page
+  .revenue-share-dashboard .m7-daily-estimate-card {
+  min-width: 0;
+  padding: 15px;
+  border: 1px solid #e0ebe3;
+  border-radius: 13px;
+  background: #fbfdfa;
+}
+body.order-delivery-workspace.revenue-share-report-page
+  .revenue-share-dashboard .m7-daily-estimate-head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 13px;
+}
+body.order-delivery-workspace.revenue-share-report-page
+  .revenue-share-dashboard .m7-daily-estimate-head > strong { color: #174631; font-size: .93rem; }
+body.order-delivery-workspace.revenue-share-report-page
+  .revenue-share-dashboard .m7-status-pill,
+body.order-delivery-workspace.revenue-share-report-page
+  .revenue-share-dashboard .m7-invoice-status {
+  display: inline-flex;
+  align-items: center;
+  max-width: 100%;
+  padding: 6px 10px;
+  border-radius: 999px;
+  font-size: .72rem;
+  line-height: 1.35;
+  font-weight: 800;
+  overflow-wrap: anywhere;
+  background: #fff4e0;
+  border: 1px solid #f1dfb5;
+  color: #785a19;
+}
+body.order-delivery-workspace.revenue-share-report-page
+  .revenue-share-dashboard .m7-invoice-status.is-settled {
+  background: #eaf7ee;
+  border-color: #cce6d5;
+  color: #12653a;
+}
+/* Voided invoices are no longer payable, but cancellation must never
+   look like a green payment-success state. */
+body.order-delivery-workspace.revenue-share-report-page
+  .revenue-share-dashboard .m7-invoice-status.is-voided {
+  background: #fff0f0;
+  border-color: #f1bcbc;
+  color: #b4232a;
+}
+body.order-delivery-workspace.revenue-share-report-page
+  .revenue-share-dashboard .m7-daily-facts {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0,1fr));
+  gap: 10px;
+  margin: 0;
+}
+body.order-delivery-workspace.revenue-share-report-page
+  .revenue-share-dashboard .m7-daily-facts > div {
+  min-width: 0;
+  padding: 10px 12px;
+  border-radius: 11px;
+  background: #fff;
+  border: 1px solid #e7ece8;
+}
+body.order-delivery-workspace.revenue-share-report-page
+  .revenue-share-dashboard .m7-daily-facts dt,
+body.order-delivery-workspace.revenue-share-report-page
+  .revenue-share-dashboard .m7-invoice-breakdown dt {
+  font-size: .73rem;
+  line-height: 1.45;
+  color: #63736b;
+  font-weight: 700;
+}
+body.order-delivery-workspace.revenue-share-report-page
+  .revenue-share-dashboard .m7-daily-facts dd,
+body.order-delivery-workspace.revenue-share-report-page
+  .revenue-share-dashboard .m7-invoice-breakdown dd {
+  margin: 5px 0 0;
+  font-size: .86rem;
+  font-weight: 800;
+  line-height: 1.5;
+  color: #173e2b;
+  overflow-wrap: anywhere;
+}
+body.order-delivery-workspace.revenue-share-report-page
+  .revenue-share-dashboard .m7-daily-facts .m7-daily-estimate-amount { color: #a26711; }
+
+/* Invoice register is the primary actionable content; each entry spans the
+   full report column and is visually separate from optional policy details. */
+body.order-delivery-workspace.revenue-share-report-page
+  .revenue-share-dashboard .report-m7-issued-journal {
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+  margin-top: 20px;
+  padding-top: 18px;
+  border-top: 1px solid #e1e9e4;
+}
+body.order-delivery-workspace.revenue-share-report-page
+  .revenue-share-dashboard .report-m7-issued-journal .report-section-heading {
+  margin-bottom: 0;
+}
+body.order-delivery-workspace.revenue-share-report-page
+  .revenue-share-dashboard .report-m7-issued-journal .report-section-heading h3 {
+  margin: 0;
+  font-size: 1.04rem;
+  color: #153e2a;
+}
+body.order-delivery-workspace.revenue-share-report-page
+  .revenue-share-dashboard .report-m7-issued-journal .report-section-heading p {
+  font-size: .78rem;
+  line-height: 1.5;
+}
+body.order-delivery-workspace.revenue-share-report-page
+  .revenue-share-dashboard .report-m7-issued-journal button {
+  min-height: 38px;
+  max-width: 100%;
+  white-space: normal;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+body.order-delivery-workspace.revenue-share-report-page
+  .revenue-share-dashboard .m7-invoice-list {
+  display: grid;
+  grid-template-columns: minmax(0,1fr);
+  gap: 12px;
+  min-width: 0;
+}
+body.order-delivery-workspace.revenue-share-report-page
+  .revenue-share-dashboard .m7-invoice-card {
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+  padding: 18px;
+  border: 1px solid #d7e5dc;
+  border-radius: 16px;
+  background: #fff;
+  box-shadow: 0 5px 20px rgba(17,68,40,.04);
+}
+body.order-delivery-workspace.revenue-share-report-page
+  .revenue-share-dashboard .m7-invoice-card-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding-bottom: 12px;
+  border-bottom: 1px solid #eaf0ec;
+}
+body.order-delivery-workspace.revenue-share-report-page
+  .revenue-share-dashboard .m7-invoice-identity { display: grid; gap: 5px; min-width: 0; }
+body.order-delivery-workspace.revenue-share-report-page
+  .revenue-share-dashboard .m7-invoice-eyebrow {
+  color: #61806c;
+  font-size: .71rem;
+  font-weight: 800;
+}
+body.order-delivery-workspace.revenue-share-report-page
+  .revenue-share-dashboard .m7-invoice-identity h4 { margin: 0; font-size: 1rem; color: #153f2c; }
+body.order-delivery-workspace.revenue-share-report-page
+  .revenue-share-dashboard .m7-invoice-identity small { color: #63756a; line-height: 1.5; }
+body.order-delivery-workspace.revenue-share-report-page
+  .revenue-share-dashboard .m7-invoice-amounts {
+  display: grid;
+  grid-template-columns: minmax(190px,.8fr) minmax(0,1.5fr);
+  align-items: stretch;
+  gap: 12px;
+}
+body.order-delivery-workspace.revenue-share-report-page
+  .revenue-share-dashboard .m7-invoice-amount-primary {
+  display: grid;
+  align-content: center;
+  gap: 8px;
+  min-width: 0;
+  padding: 18px;
+  background: #ebf8f0;
+  border: 1px solid #cce8d6;
+  border-radius: 13px;
+}
+body.order-delivery-workspace.revenue-share-report-page
+  .revenue-share-dashboard .m7-invoice-amount-primary > span {
+  color: #486c56;
+  font-size: .75rem;
+  font-weight: 800;
+  line-height: 1.4;
+}
+body.order-delivery-workspace.revenue-share-report-page
+  .revenue-share-dashboard .m7-invoice-amount-primary > strong {
+  font-size: clamp(1.2rem,2.2vw,1.85rem);
+  color: #086738;
+  line-height: 1.15;
+  overflow-wrap: anywhere;
+}
+body.order-delivery-workspace.revenue-share-report-page
+  .revenue-share-dashboard .m7-invoice-breakdown {
+  display: grid;
+  grid-template-columns: repeat(3,minmax(0,1fr));
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+}
+body.order-delivery-workspace.revenue-share-report-page
+  .revenue-share-dashboard .m7-invoice-breakdown > div { padding: 10px; min-width: 0; }
+body.order-delivery-workspace.revenue-share-report-page
+  .revenue-share-dashboard .m7-invoice-metadata {
+  display: grid;
+  grid-template-columns: repeat(3,minmax(0,1fr));
+  gap: 10px;
+  padding-top: 13px;
+  border-top: 1px solid #eaf0ec;
+}
+body.order-delivery-workspace.revenue-share-report-page
+  .revenue-share-dashboard .m7-invoice-metadata > div { display: grid; gap: 5px; min-width: 0; }
+body.order-delivery-workspace.revenue-share-report-page
+  .revenue-share-dashboard .m7-invoice-metadata span {
+  color: #6b796f;
+  font-size: .72rem;
+  font-weight: 700;
+}
+body.order-delivery-workspace.revenue-share-report-page
+  .revenue-share-dashboard .m7-invoice-metadata strong {
+  color: #193e29;
+  font-size: .8rem;
+  font-weight: 800;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+body.order-delivery-workspace.revenue-share-report-page
+  .revenue-share-dashboard .m7-invoice-card > button {
+  justify-self: start;
+  padding: 9px 15px;
+}
+body.order-delivery-workspace.revenue-share-report-page
+  .revenue-share-dashboard .m7-transfer-panel {
+  display: grid;
+  gap: 8px;
+  padding: 15px;
+  min-width: 0;
+  border: 1px solid #9acfb0;
+  border-radius: 12px;
+  background: #f3fcf6;
+  overflow-wrap: anywhere;
+}
+body.order-delivery-workspace.revenue-share-report-page
+  .revenue-share-dashboard .m7-invoice-card label[data-m7-real-slip-upload],
+body.order-delivery-workspace.revenue-share-report-page
+  .revenue-share-dashboard .m7-invoice-card label[data-m7-private-slip-stage] {
+  display: grid;
+  gap: 8px;
+  padding: 13px;
+  border: 1px dashed #cbded0;
+  border-radius: 12px;
+  font-size: .77rem;
+  font-weight: 750;
+  color: #395744;
+}
+body.order-delivery-workspace.revenue-share-report-page
+  .revenue-share-dashboard .m7-invoice-card input[type=file] { max-width: 100%; }
+
+/* Policy is a compact source snapshot and an explicit drill-down. Refreshing
+   the signed ledger does not expand a wall of evidence or shift the page. */
+body.order-delivery-workspace.revenue-share-report-page
+  .revenue-share-dashboard .m7-policy-panel {
+  display: grid;
+  gap: 13px;
+  min-width: 0;
+  padding: 16px;
+  border: 1px solid #e0eae4;
+  border-radius: 14px;
+  background: #fafcfa;
+}
+body.order-delivery-workspace.revenue-share-report-page
+  .revenue-share-dashboard .m7-policy-panel > .row > strong {
+  color: #244d33;
+  font-size: .88rem;
+}
+body.order-delivery-workspace.revenue-share-report-page
+  .revenue-share-dashboard .m7-policy-ready { display: grid; gap: 12px; min-width: 0; }
+body.order-delivery-workspace.revenue-share-report-page
+  .revenue-share-dashboard .m7-policy-snapshot {
+  display: grid;
+  grid-template-columns: repeat(3,minmax(0,1fr));
+  gap: 9px;
+}
+body.order-delivery-workspace.revenue-share-report-page
+  .revenue-share-dashboard .m7-policy-snapshot > div {
+  min-width: 0;
+  display: grid;
+  align-content: start;
+  gap: 6px;
+  padding: 13px;
+  border: 1px solid #dfe9e2;
+  border-radius: 12px;
+  background: #fff;
+}
+body.order-delivery-workspace.revenue-share-report-page
+  .revenue-share-dashboard .m7-policy-snapshot span {
+  color: #66786e;
+  font-weight: 800;
+  font-size: .73rem;
+}
+body.order-delivery-workspace.revenue-share-report-page
+  .revenue-share-dashboard .m7-policy-snapshot strong {
+  color: #173f2b;
+  font-size: .95rem;
+  overflow-wrap: anywhere;
+}
+body.order-delivery-workspace.revenue-share-report-page
+  .revenue-share-dashboard .m7-policy-snapshot small {
+  color: #718075;
+  font-size: .72rem;
+  line-height: 1.5;
+}
+body.order-delivery-workspace.revenue-share-report-page
+  .revenue-share-dashboard .m7-policy-disclosure {
+  border: 1px solid #d5e5db;
+  border-radius: 12px;
+  background: #fff;
+  min-width: 0;
+  overflow: hidden;
+}
+body.order-delivery-workspace.revenue-share-report-page
+  .revenue-share-dashboard .m7-policy-disclosure > summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 55px;
+  padding: 13px 15px;
+  list-style: none;
+  cursor: pointer;
+  color: #214c33;
+  font-size: .82rem;
+  font-weight: 800;
+}
+body.order-delivery-workspace.revenue-share-report-page
+  .revenue-share-dashboard .m7-policy-disclosure > summary::-webkit-details-marker { display: none; }
+body.order-delivery-workspace.revenue-share-report-page
+  .revenue-share-dashboard .m7-policy-disclosure > summary > span {
+  display: block;
+  min-width: 0;
+}
+body.order-delivery-workspace.revenue-share-report-page
+  .revenue-share-dashboard .m7-policy-disclosure > summary small {
+  display: block;
+  margin-top: 4px;
+  font-size: .71rem;
+  line-height: 1.35;
+  color: #78897e;
+  font-weight: 500;
+}
+body.order-delivery-workspace.revenue-share-report-page
+  .revenue-share-dashboard .m7-policy-disclosure > summary > .bi { transition: transform .15s ease; }
+body.order-delivery-workspace.revenue-share-report-page
+  .revenue-share-dashboard .m7-policy-disclosure[open] > summary > .bi { transform: rotate(180deg); }
+body.order-delivery-workspace.revenue-share-report-page
+  .revenue-share-dashboard .m7-policy-disclosure[open] > summary {
+  border-bottom: 1px solid #e5ebe7;
+  background: #f7fbf8;
+}
+body.order-delivery-workspace.revenue-share-report-page
+  .revenue-share-dashboard .m7-policy-deep {
+  display: grid;
+  gap: 13px;
+  padding: 15px;
+  min-width: 0;
+}
+body.order-delivery-workspace.revenue-share-report-page
+  .revenue-share-dashboard .m7-policy-deep > p {
+  margin: 0;
+  padding: 12px;
+  line-height: 1.7;
+  color: #456253;
+  font-size: .78rem;
+  background: #f8fbf9;
+  border-radius: 10px;
+  overflow-wrap: anywhere;
+}
+body.order-delivery-workspace.revenue-share-report-page
+  .revenue-share-dashboard .m7-policy-deep > section {
+  min-width: 0;
+  border: 1px solid #dce8df;
+  border-radius: 10px;
+  padding: 13px;
+  background: #fff;
+}
+body.order-delivery-workspace.revenue-share-report-page
+  .revenue-share-dashboard [data-m7-policy-no-release] {
+  display: block;
+  color: #667668;
+  background: #f5f8f5;
+  padding: 10px 12px;
+  border: 1px solid #e2eae3;
+  border-radius: 10px;
+  margin: 0;
+  font-size: .72rem;
+  line-height: 1.6;
+}
+body.order-delivery-workspace.revenue-share-report-page
+  .revenue-share-dashboard summary:focus-visible,
+body.order-delivery-workspace.revenue-share-report-page
+  .revenue-share-dashboard [data-m7-invoice-list] button:focus-visible,
+body.order-delivery-workspace.revenue-share-report-page
+  .revenue-share-dashboard [data-report-period]:focus-visible {
+  outline: 3px solid #66b588;
+  outline-offset: 3px;
+}
+@media (max-width: 900px) {
+  body.order-delivery-workspace.revenue-share-report-page
+    .revenue-share-dashboard .m7-daily-facts { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  body.order-delivery-workspace.revenue-share-report-page
+    .revenue-share-dashboard .m7-invoice-amounts { grid-template-columns: minmax(0,1fr); }
+}
+@media (max-width: 650px) {
+  body.order-delivery-workspace.revenue-share-report-page
+    .revenue-share-dashboard .m7-invoice-breakdown,
+  body.order-delivery-workspace.revenue-share-report-page
+    .revenue-share-dashboard .m7-invoice-metadata { grid-template-columns: 1fr 1fr; }
+  body.order-delivery-workspace.revenue-share-report-page
+    .revenue-share-dashboard .m7-policy-snapshot { grid-template-columns: minmax(0,1fr); }
+  body.order-delivery-workspace.revenue-share-report-page
+    .revenue-share-dashboard .m7-invoice-card { padding: 13px; }
+  body.order-delivery-workspace.revenue-share-report-page
+    .revenue-share-dashboard .m7-policy-panel { padding: 12px; }
+}
+@media (max-width: 420px) {
+  body.order-delivery-workspace.revenue-share-report-page
+    .revenue-share-dashboard .m7-daily-facts,
+  body.order-delivery-workspace.revenue-share-report-page
+    .revenue-share-dashboard .m7-invoice-breakdown,
+  body.order-delivery-workspace.revenue-share-report-page
+    .revenue-share-dashboard .m7-invoice-metadata { grid-template-columns: minmax(0,1fr); }
+  body.order-delivery-workspace.revenue-share-report-page
+    .revenue-share-dashboard .m7-daily-estimate-card { padding: 11px; }
+}
+
+/* M7 merchant transfer instructions: resolve provider codes to a human-facing
+   payment method; original immutable API source stays unchanged. */
+body.order-delivery-workspace.revenue-share-report-page
+  .revenue-share-dashboard .m7-transfer-details {
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+}
+body.order-delivery-workspace.revenue-share-report-page
+  .revenue-share-dashboard .m7-transfer-title {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid #d7eadc;
+}
+body.order-delivery-workspace.revenue-share-report-page
+  .revenue-share-dashboard .m7-transfer-title > i {
+  display: grid;place-items: center;flex: 0 0 40px;
+  width: 40px;height: 40px;border-radius: 12px;
+  background: #d8f2e1;color: #16844b;font-size: 1.2rem;
+}
+body.order-delivery-workspace.revenue-share-report-page
+  .revenue-share-dashboard .m7-transfer-title > div {display:grid;gap:4px;min-width:0;}
+body.order-delivery-workspace.revenue-share-report-page
+  .revenue-share-dashboard .m7-transfer-title strong {
+  color:#123e27;font-size:.99rem;overflow-wrap:anywhere;
+}
+body.order-delivery-workspace.revenue-share-report-page
+  .revenue-share-dashboard .m7-transfer-title small {
+  color:#657c6e;font-size:.75rem;line-height:1.45;
+}
+body.order-delivery-workspace.revenue-share-report-page
+  .revenue-share-dashboard .m7-transfer-facts {
+  display:grid;grid-template-columns:repeat(2,minmax(0,1fr));
+  gap:10px;margin:0;
+}
+body.order-delivery-workspace.revenue-share-report-page
+  .revenue-share-dashboard .m7-transfer-facts > div {
+  min-width:0;display:grid;align-content:center;gap:5px;
+  padding:13px;background:#fff;border:1px solid #dce9df;
+  border-radius:12px;
+}
+body.order-delivery-workspace.revenue-share-report-page
+  .revenue-share-dashboard .m7-transfer-facts dt {
+  color:#5d7464;font-size:.73rem;font-weight:800;line-height:1.5;
+}
+body.order-delivery-workspace.revenue-share-report-page
+  .revenue-share-dashboard .m7-transfer-facts dd {
+  margin:0;color:#133e28;font-size:1rem;line-height:1.5;
+  font-weight:900;overflow-wrap:anywhere;
+}
+body.order-delivery-workspace.revenue-share-report-page
+  .revenue-share-dashboard .m7-transfer-facts dd small {
+  display:block;margin-top:2px;color:#71827a;font-size:.75rem;font-weight:600;
+}
+body.order-delivery-workspace.revenue-share-report-page
+  .revenue-share-dashboard .m7-transfer-facts .m7-transfer-amount {
+  background:#e5f7eb;border-color:#b0dbbf;
+}
+body.order-delivery-workspace.revenue-share-report-page
+  .revenue-share-dashboard .m7-transfer-facts .m7-transfer-amount dd {
+  color:#0b7340;font-size:1.5rem;
+}
+body.order-delivery-workspace.revenue-share-report-page
+  .revenue-share-dashboard .m7-transfer-details > p {
+  margin:0;color:#4e6b5a;font-size:.77rem;line-height:1.6;
+}
+body.order-delivery-workspace.revenue-share-report-page
+  .revenue-share-dashboard .m7-transfer-details > p.m7-transfer-review {
+  padding:12px;border-radius:10px;border:1px solid #e7c99b;
+  background:#fff9ea;color:#856018;font-weight:750;
+}
+
+/* Actual file-transfer percentage, separately labeled from check/payment.
+   Never fake a percentage for an XHR without known total. */
+body.order-delivery-workspace.revenue-share-report-page
+  .revenue-share-dashboard .m7-merchant-slip-uploader {
+  display:grid;gap:12px;min-width:0;
+  padding:17px;border:1px solid #d7e8da;border-radius:14px;
+  background:#fafdfa;
+}
+body.order-delivery-workspace.revenue-share-report-page
+  .revenue-share-dashboard .m7-merchant-slip-heading {
+  display:flex;align-items:center;gap:12px;min-width:0;
+}
+body.order-delivery-workspace.revenue-share-report-page
+  .revenue-share-dashboard .m7-merchant-slip-heading > i {
+  flex:none;display:grid;place-items:center;width:42px;height:42px;
+  border-radius:12px;background:#e2f6e9;color:#118647;font-size:1.32rem;
+}
+body.order-delivery-workspace.revenue-share-report-page
+  .revenue-share-dashboard .m7-merchant-slip-heading > div {display:grid;gap:5px;min-width:0;}
+body.order-delivery-workspace.revenue-share-report-page
+  .revenue-share-dashboard .m7-merchant-slip-heading strong {color:#183e2b;font-size:.95rem;}
+body.order-delivery-workspace.revenue-share-report-page
+  .revenue-share-dashboard .m7-merchant-slip-heading small {
+  color:#69796d;line-height:1.55;font-size:.74rem;
+}
+body.order-delivery-workspace.revenue-share-report-page
+  .revenue-share-dashboard .m7-merchant-slip-picker {
+  display:flex;position:relative;align-items:center;justify-content:center;
+  gap:10px;min-height:74px;padding:14px;cursor:pointer;
+  background:#fff;border:2px dashed #a5ceb1;border-radius:12px;
+  color:#1a7546;font-size:.85rem;font-weight:800;text-align:center;
+  overflow-wrap:anywhere;
+}
+body.order-delivery-workspace.revenue-share-report-page
+  .revenue-share-dashboard .m7-merchant-slip-picker > i {font-size:1.22rem;flex:none;}
+body.order-delivery-workspace.revenue-share-report-page
+  .revenue-share-dashboard .m7-merchant-slip-picker.is-busy {
+  opacity:.7;cursor:wait;
+}
+body.order-delivery-workspace.revenue-share-report-page
+  .revenue-share-dashboard .m7-merchant-slip-picker input[type=file] {
+  position:absolute;width:1px;height:1px;
+  opacity:0;overflow:hidden;clip-path:inset(50%);
+}
+body.order-delivery-workspace.revenue-share-report-page
+  .revenue-share-dashboard .m7-merchant-slip-picker:focus-within {
+  outline:3px solid #74ba8b;outline-offset:3px;
+}
+/* Local-only receipt preview: nothing is sent until the explicit action. */
+body.order-delivery-workspace.revenue-share-report-page
+  .revenue-share-dashboard .m7-merchant-slip-review {
+  display:grid;grid-template-columns:minmax(0,180px) minmax(0,1fr);
+  align-items:start;gap:16px;padding:14px;
+  border:1px solid #c6e4cf;border-radius:13px;background:#eff9f2;
+}
+body.order-delivery-workspace.revenue-share-report-page
+  .revenue-share-dashboard .m7-merchant-slip-image {
+  display:grid;place-items:center;min-height:180px;border-radius:10px;
+  background:#fff;border:1px solid #d7e8dc;overflow:hidden;
+}
+body.order-delivery-workspace.revenue-share-report-page
+  .revenue-share-dashboard .m7-merchant-slip-image img {
+  display:block;width:100%;max-height:300px;object-fit:contain;
+}
+body.order-delivery-workspace.revenue-share-report-page
+  .revenue-share-dashboard .m7-merchant-slip-review-info {
+  display:grid;gap:9px;min-width:0;
+}
+body.order-delivery-workspace.revenue-share-report-page
+  .revenue-share-dashboard .m7-merchant-slip-review-info > strong {
+  font-size:.9rem;color:#174d30;
+}
+body.order-delivery-workspace.revenue-share-report-page
+  .revenue-share-dashboard .m7-merchant-slip-filename {
+  font-size:.76rem;color:#42634e;overflow-wrap:anywhere;
+}
+body.order-delivery-workspace.revenue-share-report-page
+  .revenue-share-dashboard .m7-merchant-slip-review-info > p {
+  margin:0;color:#586f60;font-size:.8rem;line-height:1.55;
+}
+body.order-delivery-workspace.revenue-share-report-page
+  .revenue-share-dashboard .m7-merchant-slip-actions {
+  display:flex;align-items:center;gap:9px;flex-wrap:wrap;
+}
+body.order-delivery-workspace.revenue-share-report-page
+  .revenue-share-dashboard .m7-merchant-slip-actions button {
+  min-height:42px;padding:10px 16px;border-radius:10px;
+  font-size:.81rem;font-weight:800;
+}
+body.order-delivery-workspace.revenue-share-report-page
+  .revenue-share-dashboard .m7-merchant-slip-submit {
+  background:#129345;color:#fff;border-color:#129345;
+}
+body.order-delivery-workspace.revenue-share-report-page
+  .revenue-share-dashboard .m7-merchant-slip-remove {
+  color:#9e2d2d;background:#fff;border-color:#e1bcbc;
+}
+@media(max-width:620px){
+ body.order-delivery-workspace.revenue-share-report-page
+  .revenue-share-dashboard .m7-merchant-slip-review {
+  grid-template-columns:minmax(0,1fr);padding:10px;
+ }
+ body.order-delivery-workspace.revenue-share-report-page
+  .revenue-share-dashboard .m7-merchant-slip-image {
+  min-height:130px;max-height:260px;
+ }
+ body.order-delivery-workspace.revenue-share-report-page
+  .revenue-share-dashboard .m7-merchant-slip-actions button {
+  flex:1;justify-content:center;
+ }
+}
+body.order-delivery-workspace.revenue-share-report-page
+  .revenue-share-dashboard .m7-merchant-slip-progress {
+  display:grid;gap:8px;padding:13px;
+  border:1px solid #cbe5d2;border-radius:12px;background:#f0f9f3;
+}
+body.order-delivery-workspace.revenue-share-report-page
+  .revenue-share-dashboard .m7-merchant-slip-progress-heading {
+  display:flex;align-items:center;justify-content:space-between;
+  gap:10px;font-size:.8rem;color:#235a36;font-weight:800;
+}
+body.order-delivery-workspace.revenue-share-report-page
+  .revenue-share-dashboard .m7-merchant-slip-progress-heading strong {font-size:1rem;}
+body.order-delivery-workspace.revenue-share-report-page
+  .revenue-share-dashboard .m7-merchant-slip-progress progress {
+  display:block;width:100%;height:10px;border-radius:999px;
+  overflow:hidden;accent-color:#159447;
+}
+body.order-delivery-workspace.revenue-share-report-page
+  .revenue-share-dashboard .m7-merchant-slip-progress small,
+body.order-delivery-workspace.revenue-share-report-page
+  .revenue-share-dashboard .m7-merchant-slip-save-note {
+  margin:0;color:#68796d;font-size:.72rem;line-height:1.6;
+}
+body.order-delivery-workspace.revenue-share-report-page
+  .revenue-share-dashboard .m7-merchant-slip-progress[data-phase=unconfirmed],
+body.order-delivery-workspace.revenue-share-report-page
+  .revenue-share-dashboard .m7-merchant-slip-progress[data-phase=rejected] {
+  background:#fff7ec;border-color:#e9d3b0;
+}
+@media(max-width:620px){
+ body.order-delivery-workspace.revenue-share-report-page
+  .revenue-share-dashboard .m7-transfer-facts {grid-template-columns: minmax(0,1fr);}
+ body.order-delivery-workspace.revenue-share-report-page
+  .revenue-share-dashboard .m7-merchant-slip-uploader {padding:12px;}
+ body.order-delivery-workspace.revenue-share-report-page
+  .revenue-share-dashboard .m7-transfer-facts .m7-transfer-amount dd {font-size:1.3rem;}
+}
+
+/* Closed-day SALES source is real; invoice authority is separate and signed. */
+body.order-delivery-workspace.revenue-share-report-page
+ .revenue-share-dashboard .m7-status-pill.is-issued{
+  color:#155d38;background:#eaf6ee;border-color:#c4e2cd;
+}
+body.order-delivery-workspace.revenue-share-report-page
+ .revenue-share-dashboard .m7-status-pill.is-unissued{
+  color:#835e1c;background:#fff8e8;border-color:#eddcaf;
+}
+body.order-delivery-workspace.revenue-share-report-page
+ .revenue-share-dashboard .m7-daily-source-note{
+  margin:0 16px 17px!important;padding:12px 14px!important;
+  font-size:.77rem;line-height:1.7;color:#3e6550;
+  border:1px solid #d5e9da;border-radius:11px;background:#f3faf5;
+}
+
+
+/* M7 merchant invoice receipt review recovery — 2026-11-07 */
+body.order-delivery-workspace.revenue-share-report-page
+.revenue-share-dashboard .m7-invoice-kind-detail {
+  display: block;
+  font-size: .75rem;
+  font-weight: 600;
+  line-height: 1.45;
+  margin-top: 4px;
+  color: #687c70;
+}
+body.order-delivery-workspace.revenue-share-report-page
+.revenue-share-dashboard .m7-merchant-recheck {
+  display: grid;
+  justify-items: start;
+  gap: 9px;
+  border: 1px solid #e6d2ac;
+  border-radius: 12px;
+  background: #fff8ec;
+  padding: 13px 15px;
+  margin-top: 11px;
+}
+body.order-delivery-workspace.revenue-share-report-page
+.revenue-share-dashboard .m7-merchant-recheck p {
+  color: #70521b;
+  font-size: .82rem;
+  font-weight: 500;
+  line-height: 1.55;
+  margin: 0;
+}
+body.order-delivery-workspace.revenue-share-report-page
+.revenue-share-dashboard .m7-merchant-recheck button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  white-space: normal;
+  min-height: 38px;
+}
+@media (max-width: 560px) {
+  body.order-delivery-workspace.revenue-share-report-page
+  .revenue-share-dashboard .m7-merchant-recheck button {
+    width: 100%;
+  }
+}
+
+
+/* Merchant revenue-sharing workspace · Phase 1 / 2026-11-07
+   Information hierarchy: verified summary -> certified invoices -> optional evidence.
+   Scope EVERY selector to this exact route; do not change SOURCE CSS across pages. */
+body.order-delivery-workspace.revenue-share-report-page .revenue-share-dashboard {
+  display: grid;
+  align-content: start;
+  gap: 16px;
+  padding-bottom: 28px;
+}
+body.order-delivery-workspace.revenue-share-report-page
+.revenue-share-dashboard .revenue-share-hero {
+  padding: 21px 26px;
+  border-radius: 17px;
+  min-height: 124px;
+  background: linear-gradient(112deg,#0d3626 0%,#0c5933 56%,#118a4c 100%);
+}
+body.order-delivery-workspace.revenue-share-report-page
+.revenue-share-dashboard .revenue-share-hero h1 {
+  font-size: clamp(1.45rem,2.7vw,2.05rem);
+  line-height: 1.22;
+  margin: 4px 0 5px;
+}
+body.order-delivery-workspace.revenue-share-report-page
+.revenue-share-dashboard .revenue-share-hero p {
+  font-size: .84rem;
+  line-height: 1.6;
+  max-width: 610px;
+}
+body.order-delivery-workspace.revenue-share-report-page
+.revenue-share-dashboard .report-filter-card {
+  padding: 13px 16px;
+  border-radius: 14px;
+}
+body.order-delivery-workspace.revenue-share-report-page
+.revenue-share-dashboard .report-filter-card .report-section-heading p:not(#revenueShareBillingPeriod):not(#revenueShareFirstRegistered) {
+  display: none;
+}
+body.order-delivery-workspace.revenue-share-report-page
+.revenue-share-dashboard .report-filter-card #revenueShareBillingPeriod,
+body.order-delivery-workspace.revenue-share-report-page
+.revenue-share-dashboard .report-filter-card #revenueShareFirstRegistered {
+  font-size: .69rem;
+  line-height: 1.5;
+  margin: 2px 0;
+}
+body.order-delivery-workspace.revenue-share-report-page
+.revenue-share-dashboard .report-filter-card .report-section-heading h2 {
+  font-size: .87rem;
+  margin-bottom: 3px;
+}
+body.order-delivery-workspace.revenue-share-report-page
+.revenue-share-dashboard .report-filter-card .report-section-heading > strong {
+  color: #286d45;
+}
+body.order-delivery-workspace.revenue-share-report-page
+.revenue-share-dashboard .report-modern-summary {
+  padding: 0;
+  min-width: 0;
+  display: grid;
+  gap: 12px;
+}
+body.order-delivery-workspace.revenue-share-report-page
+.revenue-share-dashboard .report-modern-heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: end;
+  gap: 14px;
+  flex-wrap: wrap;
+  padding: 0 3px;
+}
+body.order-delivery-workspace.revenue-share-report-page
+.revenue-share-dashboard .report-modern-heading > div {display: grid;gap: 2px;min-width:0;}
+body.order-delivery-workspace.revenue-share-report-page
+.revenue-share-dashboard .report-modern-eyebrow {
+  font-size: .66rem;
+  color: #65806e;
+  font-weight: 750;
+  letter-spacing: .04em;
+}
+body.order-delivery-workspace.revenue-share-report-page
+.revenue-share-dashboard .report-modern-heading h2 {
+  margin: 0;
+  color: #153f2b;
+  font-size: 1.16rem;
+  line-height: 1.35;
+}
+body.order-delivery-workspace.revenue-share-report-page
+.revenue-share-dashboard .report-modern-heading p {
+  margin: 0;
+  color: #75857a;
+  font-size: .74rem;
+}
+body.order-delivery-workspace.revenue-share-report-page
+.revenue-share-dashboard .report-modern-payment-link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  flex: 0 0 auto;
+  background: #117b41;
+  color: #fff;
+  border-radius: 11px;
+  min-height: 40px;
+  padding: 8px 14px;
+  text-decoration: none;
+  font-size: .78rem;
+  font-weight: 800;
+  box-shadow: 0 4px 10px rgba(0,87,46,.11);
+}
+body.order-delivery-workspace.revenue-share-report-page
+.revenue-share-dashboard .report-modern-payment-link:hover,
+body.order-delivery-workspace.revenue-share-report-page
+.revenue-share-dashboard .report-modern-payment-link:focus-visible {
+  color: #fff;
+  background: #0b5f34;
+}
+body.order-delivery-workspace.revenue-share-report-page
+.revenue-share-dashboard .report-modern-grid {
+  display: grid;
+  grid-template-columns: repeat(4,minmax(0,1fr));
+  gap: 10px;
+}
+body.order-delivery-workspace.revenue-share-report-page
+.revenue-share-dashboard .report-modern-metric {
+  display: flex;
+  flex-direction: column;
+  align-items: start;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 16px 17px;
+  min-width: 0;
+  min-height: 140px;
+  border: 1px solid #dde9df;
+  border-radius: 15px;
+  background: #fff;
+  box-shadow: 0 4px 17px rgba(25,71,44,.035);
+}
+body.order-delivery-workspace.revenue-share-report-page
+.revenue-share-dashboard .report-modern-metric > span {
+  color: #52715f;
+  font-size: .78rem;
+  font-weight: 750;
+  line-height: 1.4;
+}
+body.order-delivery-workspace.revenue-share-report-page
+.revenue-share-dashboard .report-modern-metric > span small {
+  display: block;
+  font-weight: 500;
+  color: #8a998c;
+  font-size: .69rem;
+}
+body.order-delivery-workspace.revenue-share-report-page
+.revenue-share-dashboard .report-modern-metric > strong {
+  color: #184b31;
+  font-size: clamp(1.25rem,2.5vw,1.65rem);
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+body.order-delivery-workspace.revenue-share-report-page
+.revenue-share-dashboard .report-modern-metric > small {
+  color: #74867a;
+  font-size: .7rem;
+  line-height: 1.4;
+}
+body.order-delivery-workspace.revenue-share-report-page
+.revenue-share-dashboard .report-modern-metric.report-modern-due {
+  background: #eaf8ef;
+  border-color: #adddbd;
+}
+body.order-delivery-workspace.revenue-share-report-page
+.revenue-share-dashboard .report-modern-due > strong { color: #08753a; }
+body.order-delivery-workspace.revenue-share-report-page
+.revenue-share-dashboard .report-modern-progress {
+  height: 5px;
+  width: 100%;
+  background: #e5eee8;
+  border-radius: 10px;
+  overflow: hidden;
+  margin-top: -2px;
+}
+body.order-delivery-workspace.revenue-share-report-page
+.revenue-share-dashboard .report-modern-progress > span {
+  display: block;
+  height: 100%;
+  background: #139750;
+  border-radius: inherit;
+  transition: width .2s ease;
+}
+body.order-delivery-workspace.revenue-share-report-page
+.revenue-share-dashboard #merchantBillingWorkspace {
+  border: 1px solid #d8e8dd;
+  border-radius: 17px;
+  padding: 20px;
+  scroll-margin-top: 105px;
+}
+/* The 4 verified summary figures and the original payable Invoice list
+   share ONE actionable card. It is mounted only by the signed access/ledger
+   gate, never shown as an empty zero-debt dashboard. */
+body.order-delivery-workspace.revenue-share-report-page
+.revenue-share-dashboard #merchantBillingWorkspace.report-finance-consolidated {
+  display: grid;
+  gap: 22px;
+  padding: 19px;
+}
+body.order-delivery-workspace.revenue-share-report-page
+.revenue-share-dashboard #merchantBillingWorkspace.report-finance-consolidated > .report-modern-summary {
+  gap: 15px;
+}
+body.order-delivery-workspace.revenue-share-report-page
+.revenue-share-dashboard #merchantBillingWorkspace .report-finance-invoice-panel {
+  min-width: 0;
+  padding-top: 19px;
+  border-top: 1px solid #dfe9e1;
+  scroll-margin-top: 115px;
+}
+body.order-delivery-workspace.revenue-share-report-page
+.revenue-share-dashboard #merchantBillingWorkspace .report-finance-invoice-panel .report-m7-issued-journal {
+  margin: 0;
+  border-top: 0;
+}
+body.order-delivery-workspace.revenue-share-report-page
+.revenue-share-dashboard #merchantBillingWorkspace > .report-section-heading {
+  margin-bottom: 8px;
+}
+body.order-delivery-workspace.revenue-share-report-page
+.revenue-share-dashboard #merchantBillingWorkspace > .report-section-heading h2 {
+  color: #16452e;
+  font-size: 1.12rem;
+}
+body.order-delivery-workspace.revenue-share-report-page
+.revenue-share-dashboard #merchantBillingWorkspace > .report-section-heading p {
+  font-size: .77rem;
+}
+body.order-delivery-workspace.revenue-share-report-page
+.revenue-share-dashboard .report-billing-intro {
+  background: #f0f9f3;
+  color: #416b50;
+  border: 1px solid #d9e9df;
+  border-radius: 11px;
+  padding: 9px 13px;
+  margin: 0 0 15px;
+  font-size: .77rem;
+  line-height: 1.55;
+}
+body.order-delivery-workspace.revenue-share-report-page
+.revenue-share-dashboard .report-m7-issued-journal {
+  display: grid;
+  gap: 13px;
+  min-width: 0;
+}
+body.order-delivery-workspace.revenue-share-report-page
+.revenue-share-dashboard .report-m7-issued-journal > .report-section-heading {
+  padding: 0 2px;
+}
+body.order-delivery-workspace.revenue-share-report-page
+.revenue-share-dashboard .report-m7-issued-journal > .report-section-heading h3 {font-size:.95rem;}
+body.order-delivery-workspace.revenue-share-report-page
+.revenue-share-dashboard .report-m7-issued-journal > .report-section-heading p {font-size:.73rem;}
+body.order-delivery-workspace.revenue-share-report-page
+.revenue-share-dashboard .m7-invoice-card {
+  gap: 11px;
+  padding: 17px 18px;
+  border-color: #dbe7dd;
+  box-shadow: none;
+}
+body.order-delivery-workspace.revenue-share-report-page
+.revenue-share-dashboard .m7-invoice-amounts {
+  grid-template-columns: minmax(0,1fr);
+  gap: 0;
+}
+body.order-delivery-workspace.revenue-share-report-page
+.revenue-share-dashboard .m7-invoice-amount-primary {
+  padding: 13px 15px;
+  background: #f0f9f3;
+  border: 1px solid #d4ebda;
+  gap: 3px;
+}
+body.order-delivery-workspace.revenue-share-report-page
+.revenue-share-dashboard .m7-invoice-amount-primary > strong {
+  font-size: clamp(1.3rem,2.5vw,1.7rem);
+}
+body.order-delivery-workspace.revenue-share-report-page
+.revenue-share-dashboard .m7-invoice-metadata {
+  border-top: 0;
+  padding-top: 0;
+  gap: 9px;
+}
+body.order-delivery-workspace.revenue-share-report-page
+.revenue-share-dashboard .m7-invoice-metadata > div {
+  padding: 8px 10px;
+  border: 1px solid #edf1ed;
+  border-radius: 10px;
+  background: #fbfcfb;
+}
+body.order-delivery-workspace.revenue-share-report-page
+.revenue-share-dashboard .m7-invoice-card > button {
+  width: fit-content;
+  min-height: 42px;
+  border-radius: 10px;
+  background: #118847;
+  color: #fff;
+  border: 1px solid #0a7b3c;
+  font-weight: 750;
+  justify-self: stretch;
+}
+body.order-delivery-workspace.revenue-share-report-page
+.revenue-share-dashboard .m7-invoice-card > button:hover:not(:disabled) {
+  background: #086b35;
+  color: #fff;
+}
+body.order-delivery-workspace.revenue-share-report-page
+.revenue-share-dashboard .m7-invoice-more {
+  min-width: 0;
+  border-top: 1px solid #eaf0eb;
+  padding: 8px 2px 0;
+}
+body.order-delivery-workspace.revenue-share-report-page
+.revenue-share-dashboard .m7-invoice-more > summary {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  list-style: none;
+  cursor: pointer;
+  color: #627b67;
+  font-size: .74rem;
+  font-weight: 600;
+}
+body.order-delivery-workspace.revenue-share-report-page
+.revenue-share-dashboard .m7-invoice-more > summary::-webkit-details-marker {display:none;}
+body.order-delivery-workspace.revenue-share-report-page
+.revenue-share-dashboard .m7-invoice-more > summary .bi-chevron-down { margin-left:auto;transition:transform .2s; }
+body.order-delivery-workspace.revenue-share-report-page
+.revenue-share-dashboard .m7-invoice-more[open] > summary .bi-chevron-down {transform:rotate(180deg);}
+body.order-delivery-workspace.revenue-share-report-page
+.revenue-share-dashboard .m7-invoice-more .m7-invoice-breakdown {margin:10px 0 0;}
+body.order-delivery-workspace.revenue-share-report-page
+.revenue-share-dashboard .report-billing-evidence,
+body.order-delivery-workspace.revenue-share-report-page
+.revenue-share-dashboard .report-modern-disclosure {
+  min-width: 0;
+  border: 1px solid #dfebe2;
+  border-radius: 14px;
+  background: #fff;
+  overflow: hidden;
+}
+body.order-delivery-workspace.revenue-share-report-page
+.revenue-share-dashboard .report-billing-evidence {
+  margin-top: 15px;
+  background: #fafdfe;
+}
+body.order-delivery-workspace.revenue-share-report-page
+.revenue-share-dashboard .report-modern-disclosure {
+  scroll-margin-top: 100px;
+}
+body.order-delivery-workspace.revenue-share-report-page
+.revenue-share-dashboard .report-billing-evidence > summary,
+body.order-delivery-workspace.revenue-share-report-page
+.revenue-share-dashboard .report-modern-disclosure > summary {
+  list-style: none;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 15px 18px;
+  cursor: pointer;
+  color: #1b5034;
+  font-size: .88rem;
+  font-weight: 800;
+}
+body.order-delivery-workspace.revenue-share-report-page
+.revenue-share-dashboard .report-sales-always-open > .report-modern-disclosure-heading {
+  padding: 15px 18px 13px;
+  color: #1b5034;
+}
+body.order-delivery-workspace.revenue-share-report-page
+.revenue-share-dashboard .report-modern-disclosure-heading-text {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+body.order-delivery-workspace.revenue-share-report-page
+.revenue-share-dashboard .report-modern-disclosure-title-line {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+  margin: 0;
+  font-size: .88rem;
+  line-height: 1.45;
+  font-weight: 800;
+  color: #1b5034;
+}
+body.order-delivery-workspace.revenue-share-report-page
+.revenue-share-dashboard .report-modern-disclosure-title-line > i {
+  flex: 0 0 auto;
+  line-height: 1;
+  font-size: .95rem;
+}
+body.order-delivery-workspace.revenue-share-report-page
+.revenue-share-dashboard .report-modern-disclosure-title-line > span {
+  min-width: 0;
+}
+body.order-delivery-workspace.revenue-share-report-page
+.revenue-share-dashboard .report-modern-disclosure-heading-text > small {
+  display: block;
+  margin: 0;
+  color: #849187;
+  font-size: .71rem;
+  font-weight: 500;
+  line-height: 1.5;
+}
+body.order-delivery-workspace.revenue-share-report-page
+.revenue-share-dashboard .report-modern-disclosure > summary > span {
+  display: grid;
+  gap: 2px;
+}
+body.order-delivery-workspace.revenue-share-report-page
+.revenue-share-dashboard .report-modern-disclosure > summary > span > small {
+  display: block;
+  color: #849187;
+  font-size: .71rem;
+  font-weight: 500;
+}
+body.order-delivery-workspace.revenue-share-report-page
+.revenue-share-dashboard .report-billing-evidence > summary::-webkit-details-marker,
+body.order-delivery-workspace.revenue-share-report-page
+.revenue-share-dashboard .report-modern-disclosure > summary::-webkit-details-marker {display:none;}
+body.order-delivery-workspace.revenue-share-report-page
+.revenue-share-dashboard .report-billing-evidence > summary .bi-chevron-down,
+body.order-delivery-workspace.revenue-share-report-page
+.revenue-share-dashboard .report-modern-disclosure > summary > .bi-chevron-down {
+  margin-left: auto;
+  color: #61806d;
+  transition: transform .2s;
+}
+body.order-delivery-workspace.revenue-share-report-page
+.revenue-share-dashboard .report-billing-evidence[open] > summary .bi-chevron-down,
+body.order-delivery-workspace.revenue-share-report-page
+.revenue-share-dashboard .report-modern-disclosure[open] > summary > .bi-chevron-down {
+  transform: rotate(180deg);
+}
+body.order-delivery-workspace.revenue-share-report-page
+.revenue-share-dashboard .report-modern-disclosure-body {
+  display: grid;
+  gap: 12px;
+  padding: 0 13px 13px;
+}
+body.order-delivery-workspace.revenue-share-report-page
+.revenue-share-dashboard .report-modern-disclosure-body > .card {
+  box-shadow: none;
+  border-radius: 12px;
+}
+body.order-delivery-workspace.revenue-share-report-page
+.revenue-share-dashboard .report-billing-evidence > .report-billing-readiness-grid {
+  padding: 2px 14px 0;
+}
+body.order-delivery-workspace.revenue-share-report-page
+.revenue-share-dashboard .report-billing-evidence > .report-billing-readiness-note {
+  margin: 10px 14px 14px;
+}
+body.order-delivery-workspace.revenue-share-report-page
+.revenue-share-dashboard .report-history-disclosure {
+  margin-top: 0;
+  border-radius: 14px;
+}
+@media(max-width:900px) {
+  body.order-delivery-workspace.revenue-share-report-page
+  .revenue-share-dashboard .report-modern-grid {
+    grid-template-columns: repeat(2,minmax(0,1fr));
+  }
+}
+@media(max-width:620px) {
+  body.order-delivery-workspace.revenue-share-report-page .revenue-share-dashboard {
+    gap: 12px;
+  }
+  body.order-delivery-workspace.revenue-share-report-page
+  .revenue-share-dashboard .revenue-share-hero {
+    padding: 18px;
+    min-height: 0;
+  }
+  body.order-delivery-workspace.revenue-share-report-page
+  .revenue-share-dashboard .revenue-share-hero .report-hero-art {display:none;}
+  body.order-delivery-workspace.revenue-share-report-page
+  .revenue-share-dashboard .report-modern-grid {
+    grid-template-columns: repeat(2,minmax(0,1fr));
+    gap: 8px;
+  }
+  body.order-delivery-workspace.revenue-share-report-page
+  .revenue-share-dashboard .report-modern-metric {
+    min-height: 137px;
+    padding: 13px 11px;
+  }
+  body.order-delivery-workspace.revenue-share-report-page
+  .revenue-share-dashboard .report-modern-metric > strong {
+    font-size: clamp(1.06rem,4vw,1.4rem);
+  }
+  body.order-delivery-workspace.revenue-share-report-page
+  .revenue-share-dashboard .report-modern-heading h2 {font-size:1.04rem;}
+  body.order-delivery-workspace.revenue-share-report-page
+  .revenue-share-dashboard .report-modern-payment-link {
+    width: 100%;
+  }
+  body.order-delivery-workspace.revenue-share-report-page
+  .revenue-share-dashboard #merchantBillingWorkspace {padding:14px;}
+  body.order-delivery-workspace.revenue-share-report-page
+  .revenue-share-dashboard #merchantBillingWorkspace.report-finance-consolidated {gap:16px;padding:13px;}
+  body.order-delivery-workspace.revenue-share-report-page
+  .revenue-share-dashboard #merchantBillingWorkspace .report-finance-invoice-panel {padding-top:14px;}
+  body.order-delivery-workspace.revenue-share-report-page
+  .revenue-share-dashboard .m7-invoice-card {padding:13px 12px;}
+  body.order-delivery-workspace.revenue-share-report-page
+  .revenue-share-dashboard .m7-invoice-metadata {
+    grid-template-columns: repeat(2,minmax(0,1fr));
+  }
+  body.order-delivery-workspace.revenue-share-report-page
+  .revenue-share-dashboard .m7-invoice-card > button {
+    justify-self:stretch;
+    width:100%;
+    white-space:normal;
+  }
+  body.order-delivery-workspace.revenue-share-report-page
+  .revenue-share-dashboard .report-modern-disclosure > summary {padding:13px;}
+  body.order-delivery-workspace.revenue-share-report-page
+  .revenue-share-dashboard .report-sales-always-open > .report-modern-disclosure-heading {
+    padding: 13px;
+  }
+}
+@media(max-width:350px) {
+  body.order-delivery-workspace.revenue-share-report-page
+  .revenue-share-dashboard .report-modern-grid {grid-template-columns:minmax(0,1fr);}
+}
+
+
+/* Revenue Share Phase 2: separate actionable invoices from terminal history.
+   Controls and authorization come exclusively from the original invoice rows. */
+body.order-delivery-workspace.revenue-share-report-page
+.revenue-share-dashboard .m7-invoice-groups {
+  display:grid;
+  gap:13px;
+  min-width:0;
+}
+body.order-delivery-workspace.revenue-share-report-page
+.revenue-share-dashboard .m7-invoice-active-section {
+  display:grid;
+  gap:12px;
+  min-width:0;
+}
+body.order-delivery-workspace.revenue-share-report-page
+.revenue-share-dashboard .m7-invoice-group-heading {
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  flex-wrap:wrap;
+  gap:10px;
+  padding:0 2px;
+}
+body.order-delivery-workspace.revenue-share-report-page
+.revenue-share-dashboard .m7-invoice-group-heading h4 {
+  color:#185338;
+  display:flex;
+  align-items:center;
+  gap:9px;
+  font-size:.93rem;
+  font-weight:800;
+  margin:0;
+}
+body.order-delivery-workspace.revenue-share-report-page
+.revenue-share-dashboard .m7-invoice-group-heading p {
+  font-size:.74rem;
+  color:#7a8b80;
+  line-height:1.4;
+  margin:4px 0 0;
+}
+body.order-delivery-workspace.revenue-share-report-page
+.revenue-share-dashboard .m7-invoice-count {
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  min-width:53px;
+  flex-shrink:0;
+  padding:5px 9px;
+  background:#eaf7ef;
+  color:#17633c;
+  border-radius:30px;
+  font-size:.73rem;
+  font-weight:800;
+  font-variant-numeric:tabular-nums;
+}
+body.order-delivery-workspace.revenue-share-report-page
+.revenue-share-dashboard .m7-invoice-open-empty {
+  color:#577564;
+  background:#f3f9f5;
+  border:1px solid #deeee2;
+  border-radius:10px;
+  margin:0;
+  padding:14px;
+  font-size:.8rem;
+}
+body.order-delivery-workspace.revenue-share-report-page
+.revenue-share-dashboard .m7-invoice-history {
+  border:1px solid #e1eae2;
+  border-radius:13px;
+  background:#fbfcfb;
+  overflow:hidden;
+  min-width:0;
+}
+body.order-delivery-workspace.revenue-share-report-page
+.revenue-share-dashboard .m7-invoice-history > summary {
+  display:flex;
+  align-items:center;
+  gap:9px;
+  cursor:pointer;
+  list-style:none;
+  padding:13px 16px;
+  color:#2a6642;
+  font-size:.82rem;
+  font-weight:800;
+}
+body.order-delivery-workspace.revenue-share-report-page
+.revenue-share-dashboard .m7-invoice-history > summary::-webkit-details-marker {display:none;}
+body.order-delivery-workspace.revenue-share-report-page
+.revenue-share-dashboard .m7-invoice-history > summary > span:first-child {
+  display:flex;
+  flex-direction:column;
+  min-width:0;
+  gap:3px;
+  flex:1;
+}
+body.order-delivery-workspace.revenue-share-report-page
+.revenue-share-dashboard .m7-invoice-history > summary > span:first-child > strong {
+  display:flex;
+  align-items:center;
+  gap:9px;
+  font-size:.82rem;
+  line-height:1.45;
+  font-weight:800;
+}
+body.order-delivery-workspace.revenue-share-report-page
+.revenue-share-dashboard .m7-invoice-history > summary > span:first-child > small {
+  color:#809385;
+  font-weight:500;
+  font-size:.72rem;
+}
+body.order-delivery-workspace.revenue-share-report-page
+.revenue-share-dashboard .m7-invoice-history > summary > .bi-chevron-down {
+  color:#6e8774;
+  transition:transform .2s ease;
+}
+body.order-delivery-workspace.revenue-share-report-page
+.revenue-share-dashboard .m7-invoice-history[open] > summary > .bi-chevron-down {
+  transform:rotate(180deg);
+}
+body.order-delivery-workspace.revenue-share-report-page
+.revenue-share-dashboard .m7-invoice-closed-list {
+  padding:0 12px 12px;
+}
+body.order-delivery-workspace.revenue-share-report-page
+.revenue-share-dashboard .m7-invoice-closed-list .m7-invoice-card {
+  background:#fdfefd;
+  box-shadow:none;
+  border-color:#e5ece7;
+}
+body.order-delivery-workspace.revenue-share-report-page
+.revenue-share-dashboard .m7-invoice-closed-list .m7-invoice-amount-primary {
+  background:#f4f7f5;
+  border-color:#e2ebe5;
+}
+body.order-delivery-workspace.revenue-share-report-page
+.revenue-share-dashboard .m7-invoice-closed-list .m7-invoice-amount-primary > strong {
+  color:#446858;
+}
+body.order-delivery-workspace.revenue-share-report-page
+.revenue-share-dashboard .report-related-grid {
+  grid-template-columns:repeat(2,minmax(0,1fr));
+}
+@media(max-width:620px){
+  body.order-delivery-workspace.revenue-share-report-page
+  .revenue-share-dashboard .m7-invoice-history > summary {padding:12px;gap:7px;}
+  body.order-delivery-workspace.revenue-share-report-page
+  .revenue-share-dashboard .m7-invoice-closed-list {padding:0 8px 8px;}
+  body.order-delivery-workspace.revenue-share-report-page
+  .revenue-share-dashboard .report-related-grid {grid-template-columns:1fr;}
+}
+
+/* Financial states from the certified Invoice, not a fake progress bar. */
+body.order-delivery-workspace.revenue-share-report-page
+ .revenue-share-dashboard .m7-invoice-review-state {
+ display:flex;align-items:flex-start;gap:12px;margin:12px 0;
+ padding:13px 15px;border:1px solid #ead5a4;border-radius:12px;
+ background:#fff9ea;color:#79521b;font-size:.85rem;
+}
+body.order-delivery-workspace.revenue-share-report-page
+ .revenue-share-dashboard .m7-invoice-review-state.is-approved {
+ border-color:#b6dbc4;background:#e9f8ee;color:#176038;
+}
+body.order-delivery-workspace.revenue-share-report-page
+ .revenue-share-dashboard .m7-invoice-review-state.is-rejected {
+ border-color:#f2baba;background:#fff2f2;color:#9d3535;
+}
+body.order-delivery-workspace.revenue-share-report-page
+ .revenue-share-dashboard .m7-invoice-review-state .bi {font-size:1.25rem;line-height:1.2}
+body.order-delivery-workspace.revenue-share-report-page
+ .revenue-share-dashboard .m7-invoice-review-state strong {font-weight:800}
+body.order-delivery-workspace.revenue-share-report-page
+ .revenue-share-dashboard .m7-invoice-review-state p {
+ margin:4px 0 0;line-height:1.55;font-size:.8rem;
+}
+
+/* Merchant-facing report IA cleanup: no finance data removed or overridden.
+   Order visual grid items, not source JSX, so certified-invoice DOM/test
+   contracts stay intact and payment/hold APIs remain unchanged. */
+body.order-delivery-workspace.revenue-share-report-page .revenue-share-dashboard > .revenue-share-hero {order:0}
+body.order-delivery-workspace.revenue-share-report-page .revenue-share-dashboard > #m7InvoiceHoldNotice,
+body.order-delivery-workspace.revenue-share-report-page .revenue-share-dashboard > #revenueShareSuspensionNotice {order:1}
+body.order-delivery-workspace.revenue-share-report-page .revenue-share-dashboard > .report-future-date-notice {order:2}
+body.order-delivery-workspace.revenue-share-report-page .revenue-share-dashboard > #merchantBillingWorkspace {order:7}
+body.order-delivery-workspace.revenue-share-report-page .revenue-share-dashboard > .report-workspace-nav {order:4}
+body.order-delivery-workspace.revenue-share-report-page .revenue-share-dashboard > .report-filter-card {order:5}
+body.order-delivery-workspace.revenue-share-report-page .revenue-share-dashboard > #reportSalesDetails {order:6}
+body.order-delivery-workspace.revenue-share-report-page .revenue-share-dashboard > #reportPaymentHistoryDisclosure {order:7}
+body.order-delivery-workspace.revenue-share-report-page .revenue-share-dashboard > #reportOtherTotals {order:8}
+body.order-delivery-workspace.revenue-share-report-page .revenue-share-dashboard > .report-extra {order:9}
+body.order-delivery-workspace.revenue-share-report-page .revenue-share-dashboard > .report-membership-settings {order:10}
+body.order-delivery-workspace.revenue-share-report-page .revenue-share-dashboard > .report-error {order:11}
+body.order-delivery-workspace.revenue-share-report-page .revenue-share-dashboard > * {min-width:0}
+body.order-delivery-workspace.revenue-share-report-page .revenue-share-dashboard .report-workspace-nav {
+ display:flex;flex-wrap:wrap;gap:9px;padding:2px 0;
+}
+body.order-delivery-workspace.revenue-share-report-page .revenue-share-dashboard .report-workspace-nav-link {
+ display:inline-flex;align-items:center;gap:9px;min-height:42px;
+ padding:10px 15px;border:1px solid #dce8e0;border-radius:12px;
+ background:#fff;color:#21563a;text-decoration:none;font-size:.83rem;font-weight:750;
+ box-shadow:0 2px 7px rgba(16,76,43,.03);transition:background .15s,border-color .15s;
+}
+body.order-delivery-workspace.revenue-share-report-page .revenue-share-dashboard .report-workspace-nav-link:hover,
+body.order-delivery-workspace.revenue-share-report-page .revenue-share-dashboard .report-workspace-nav-link:focus-visible {
+ background:#eef8f1;border-color:#86c99d;
+}
+body.order-delivery-workspace.revenue-share-report-page .revenue-share-dashboard .report-workspace-nav-link.is-payment {
+ background:#e5f6eb;color:#075c30;border-color:#b9ddc6;
+}
+body.order-delivery-workspace.revenue-share-report-page .revenue-share-dashboard .report-workspace-nav-link > .bi-arrow-right {margin-left:7px}
+body.order-delivery-workspace.revenue-share-report-page .revenue-share-dashboard .report-membership-settings {
+ margin-top:4px;border:1px solid #e2eae5;border-radius:14px;background:#f9fbfa;overflow:hidden;
+}
+body.order-delivery-workspace.revenue-share-report-page .revenue-share-dashboard .report-membership-settings > summary {
+ list-style:none;cursor:pointer;display:flex;gap:10px;align-items:center;
+ padding:14px 18px;color:#456352;font-size:.84rem;font-weight:750;
+}
+body.order-delivery-workspace.revenue-share-report-page .revenue-share-dashboard .report-membership-settings > summary::-webkit-details-marker {display:none}
+body.order-delivery-workspace.revenue-share-report-page .revenue-share-dashboard .report-membership-settings > summary > small {font-size:.76rem;font-weight:450;color:#819085;margin-left:auto}
+body.order-delivery-workspace.revenue-share-report-page .revenue-share-dashboard .report-membership-settings > summary > .bi-chevron-down {color:#6d8376;transition:transform .15s}
+body.order-delivery-workspace.revenue-share-report-page .revenue-share-dashboard .report-membership-settings[open] > summary > .bi-chevron-down {transform:rotate(180deg)}
+body.order-delivery-workspace.revenue-share-report-page .revenue-share-dashboard .report-membership-settings-body {
+ padding:18px 20px 20px;border-top:1px solid #e2eae5;display:grid;gap:12px;
+}
+body.order-delivery-workspace.revenue-share-report-page .revenue-share-dashboard .report-membership-settings-body > h3,
+body.order-delivery-workspace.revenue-share-report-page .revenue-share-dashboard .report-membership-settings-body > p {margin:0}
+body.order-delivery-workspace.revenue-share-report-page .revenue-share-dashboard .report-membership-settings-body > label {display:block;line-height:1.55}
+body.order-delivery-workspace.revenue-share-report-page .revenue-share-dashboard .report-membership-settings-body > button {justify-self:start}
+body.order-delivery-workspace.revenue-share-report-page .revenue-share-dashboard .report-history-item {
+ border-color:#e1eae4;border-radius:12px;box-shadow:none;gap:15px;padding:16px 17px;
+ grid-template-columns:minmax(0,1.45fr) minmax(130px,.7fr) minmax(135px,.7fr) auto;
+}
+body.order-delivery-workspace.revenue-share-report-page .revenue-share-dashboard .report-history-main > strong {font-size:.89rem;color:#173d29}
+body.order-delivery-workspace.revenue-share-report-page .revenue-share-dashboard .report-history-main > small {font-size:.75rem;line-height:1.6;color:#6f8074}
+body.order-delivery-workspace.revenue-share-report-page .revenue-share-dashboard .report-history-value > strong {font-size:1rem}
+body.order-delivery-workspace.revenue-share-report-page .revenue-share-dashboard .report-history-value > span:first-child {font-size:.72rem;color:#73867b}
+body.order-delivery-workspace.revenue-share-report-page .revenue-share-dashboard .report-history-actions > .btn {min-width:78px;border-radius:10px}
+body.order-delivery-workspace.revenue-share-report-page .revenue-share-dashboard #merchantBillingWorkspace {scroll-margin-top:95px}
+body.order-delivery-workspace.revenue-share-report-page .revenue-share-dashboard #reportPaymentHistoryDisclosure,
+body.order-delivery-workspace.revenue-share-report-page .revenue-share-dashboard #reportSalesDetails {scroll-margin-top:95px}
+@media(max-width:900px){
+ body.order-delivery-workspace.revenue-share-report-page .revenue-share-dashboard .report-history-item {
+  grid-template-columns:minmax(0,1.5fr) minmax(105px,.8fr) auto;
+ }
+ body.order-delivery-workspace.revenue-share-report-page .revenue-share-dashboard .report-history-item > .report-history-value:nth-of-type(2) {grid-column:3}
+ body.order-delivery-workspace.revenue-share-report-page .revenue-share-dashboard .report-history-actions {grid-column:1/-1;justify-content:flex-end}
+}
+@media(max-width:620px){
+ body.order-delivery-workspace.revenue-share-report-page .revenue-share-dashboard .report-workspace-nav {display:grid;grid-template-columns:1fr 1fr;gap:7px}
+ body.order-delivery-workspace.revenue-share-report-page .revenue-share-dashboard .report-workspace-nav-link {justify-content:center;min-height:44px;font-size:.77rem;padding:9px}
+ body.order-delivery-workspace.revenue-share-report-page .revenue-share-dashboard .report-workspace-nav-link.is-payment {grid-column:1/-1}
+ body.order-delivery-workspace.revenue-share-report-page .revenue-share-dashboard .report-membership-settings > summary {padding:12px;font-size:.78rem;flex-wrap:wrap}
+ body.order-delivery-workspace.revenue-share-report-page .revenue-share-dashboard .report-membership-settings > summary > small {order:4;flex-basis:100%;margin-left:26px}
+ body.order-delivery-workspace.revenue-share-report-page .revenue-share-dashboard .report-history-item {grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;padding:13px}
+ body.order-delivery-workspace.revenue-share-report-page .revenue-share-dashboard .report-history-item > .report-history-main {grid-column:1/-1}
+ body.order-delivery-workspace.revenue-share-report-page .revenue-share-dashboard .report-history-item > .report-history-value:nth-of-type(2) {grid-column:auto}
+ body.order-delivery-workspace.revenue-share-report-page .revenue-share-dashboard .report-history-item > .report-history-actions {grid-column:1/-1;justify-content:stretch}
+}
+body.order-delivery-workspace.revenue-share-report-page .revenue-share-dashboard .report-history-filters {
+ display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-bottom:13px;
+}
+body.order-delivery-workspace.revenue-share-report-page .revenue-share-dashboard .report-history-filters > button {
+ display:inline-flex;align-items:center;gap:7px;min-height:38px;padding:7px 12px;
+ border:1px solid #dde8e0;border-radius:10px;background:#f7faf8;color:#506858;
+ font:inherit;font-size:.78rem;font-weight:700;cursor:pointer;
+}
+body.order-delivery-workspace.revenue-share-report-page .revenue-share-dashboard .report-history-filters > button.is-active {
+ color:#fff;background:#0e8847;border-color:#0e8847;
+}
+body.order-delivery-workspace.revenue-share-report-page .revenue-share-dashboard .report-history-filters > button > span {
+ padding:2px 7px;border-radius:999px;background:#e7eeea;color:#3e6250;
+ font-size:.73rem;
+}
+body.order-delivery-workspace.revenue-share-report-page .revenue-share-dashboard .report-history-filters > button.is-active > span {
+ background:rgba(255,255,255,.2);color:#fff;
+}
+
+/* Issued invoice is an actual outstanding debt: red only for positive
+   signed ledger amount; never turn unverified or zero into a red alarm. */
+body.order-delivery-workspace.revenue-share-report-page
+.revenue-share-dashboard .report-modern-metric.report-modern-due.is-unpaid {
+ background:#fff0f0;border-color:#f4b6b6;
+}
+body.order-delivery-workspace.revenue-share-report-page
+.revenue-share-dashboard .report-modern-metric.report-modern-due.is-unpaid > span,
+body.order-delivery-workspace.revenue-share-report-page
+.revenue-share-dashboard .report-modern-metric.report-modern-due.is-unpaid > strong {color:#b3262a;}
+body.order-delivery-workspace.revenue-share-report-page
+.revenue-share-dashboard .report-modern-metric.report-modern-due.is-unpaid > small {color:#a54b4d;}
+body.order-delivery-workspace.revenue-share-report-page
+.revenue-share-dashboard .report-modern-payment-link,
+body.order-delivery-workspace.revenue-share-report-page
+.revenue-share-dashboard [data-m7-invoice-refresh],
+body.order-delivery-workspace.revenue-share-report-page
+.revenue-share-dashboard [data-m7-show-transfer-account] {display:inline-flex;align-items:center;justify-content:center;gap:8px;}
+body.order-delivery-workspace.revenue-share-report-page
+.revenue-share-dashboard [data-m7-show-transfer-account] > .bi,
+body.order-delivery-workspace.revenue-share-report-page
+.revenue-share-dashboard [data-m7-invoice-refresh] > .bi {font-size:1rem;line-height:1;flex-shrink:0;}
+body.order-delivery-workspace.revenue-share-report-page .revenue-share-dashboard .report-membership-terms {
+ display:grid;gap:12px;color:#345442;
+}
+body.order-delivery-workspace.revenue-share-report-page .revenue-share-dashboard .report-membership-terms > h4 {margin:0;color:#18462e;font-size:.98rem;}
+body.order-delivery-workspace.revenue-share-report-page .revenue-share-dashboard .report-membership-terms-grid {
+ display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px;
+}
+body.order-delivery-workspace.revenue-share-report-page .revenue-share-dashboard .report-membership-terms-grid > div {
+ display:grid;gap:5px;padding:12px 13px;background:#fff;border:1px solid #dfece3;border-radius:11px;
+}
+body.order-delivery-workspace.revenue-share-report-page .revenue-share-dashboard .report-membership-terms-grid span {font-size:.76rem;color:#6c7f72;}
+body.order-delivery-workspace.revenue-share-report-page .revenue-share-dashboard .report-membership-terms-grid strong {font-size:.86rem;color:#194b30;overflow-wrap:anywhere;}
+body.order-delivery-workspace.revenue-share-report-page .revenue-share-dashboard .report-membership-terms ol {
+ margin:0;padding:0 0 0 22px;display:grid;gap:11px;font-size:.84rem;line-height:1.7;
+}
+body.order-delivery-workspace.revenue-share-report-page .revenue-share-dashboard .report-membership-terms li {padding-left:3px;}
+body.order-delivery-workspace.revenue-share-report-page .revenue-share-dashboard .report-membership-terms-note {margin:0;color:#6e8275;font-size:.76rem;}
+@media(max-width:620px){body.order-delivery-workspace.revenue-share-report-page .revenue-share-dashboard .report-membership-terms-grid {grid-template-columns:1fr;}}
+
+/* Compact merchant reporting layout, with permanent Hero shortcuts and
+   certified membership terms directly underneath. */
+body.order-delivery-workspace.revenue-share-report-page .revenue-share-dashboard{gap:9px;row-gap:9px}
+body.order-delivery-workspace.revenue-share-report-page .revenue-share-dashboard > .revenue-share-hero{order:0}
+body.order-delivery-workspace.revenue-share-report-page .revenue-share-dashboard > .report-workspace-nav{order:1;gap:7px;padding:0}
+body.order-delivery-workspace.revenue-share-report-page .revenue-share-dashboard > .report-membership-settings{order:11}
+body.order-delivery-workspace.revenue-share-report-page .revenue-share-dashboard > #m7InvoiceHoldNotice,
+body.order-delivery-workspace.revenue-share-report-page .revenue-share-dashboard > #revenueShareSuspensionNotice{order:4}
+body.order-delivery-workspace.revenue-share-report-page .revenue-share-dashboard > .report-future-date-notice{order:5}
+body.order-delivery-workspace.revenue-share-report-page .revenue-share-dashboard > #merchantBillingWorkspace{order:7}
+body.order-delivery-workspace.revenue-share-report-page .revenue-share-dashboard > .report-filter-card{order:2}
+body.order-delivery-workspace.revenue-share-report-page .revenue-share-dashboard > #reportSalesDetails{order:6}
+body.order-delivery-workspace.revenue-share-report-page .revenue-share-dashboard > #reportPaymentHistoryDisclosure{order:8}
+body.order-delivery-workspace.revenue-share-report-page .revenue-share-dashboard > #reportOtherTotals{order:9}
+body.order-delivery-workspace.revenue-share-report-page .revenue-share-dashboard > .report-extra{order:10}
+body.order-delivery-workspace.revenue-share-report-page .revenue-share-dashboard > .report-error{order:12}
+body.order-delivery-workspace.revenue-share-report-page .revenue-share-dashboard > .report-filter-card,
+body.order-delivery-workspace.revenue-share-report-page .revenue-share-dashboard > #merchantBillingWorkspace{margin-top:0;margin-bottom:0}
+body.order-delivery-workspace.revenue-share-report-page .revenue-share-dashboard .report-workspace-nav-link{min-height:37px;padding:7px 12px;border-radius:10px;gap:7px}
+@media(max-width:620px){body.order-delivery-workspace.revenue-share-report-page .revenue-share-dashboard{gap:8px}}
+
+/* Keep the ORIGINAL membership disclosure (screenshot 3), not an extra card. */
+body.order-delivery-workspace.revenue-share-report-page .revenue-share-dashboard > .report-membership-settings{margin:0;order:11}
+body.order-delivery-workspace.revenue-share-report-page .revenue-share-dashboard .report-membership-settings-body{gap:8px;padding:12px 15px 14px}
+body.order-delivery-workspace.revenue-share-report-page .revenue-share-dashboard .report-membership-terms{gap:8px}
+body.order-delivery-workspace.revenue-share-report-page .revenue-share-dashboard .report-membership-terms-grid{gap:7px}
+body.order-delivery-workspace.revenue-share-report-page .revenue-share-dashboard .report-membership-terms-grid > div{padding:9px 11px;gap:3px}
+body.order-delivery-workspace.revenue-share-report-page .revenue-share-dashboard .report-membership-terms ol{gap:5px;line-height:1.55}
+
+/* Expand/collapse chevrons remain top-right on desktop and phone, even if
+   summary descriptions wrap to a new line. All details on this report. */
+body.order-delivery-workspace.revenue-share-report-page .revenue-share-dashboard details > summary:has(> .bi-chevron-down){
+ position:relative;padding-right:44px;
+}
+body.order-delivery-workspace.revenue-share-report-page .revenue-share-dashboard details > summary > .bi-chevron-down{
+ position:absolute;top:12px;right:14px;margin:0;line-height:1.2;
+ flex:0 0 auto;align-self:flex-start;
+}
+body.order-delivery-workspace.revenue-share-report-page .revenue-share-dashboard .report-membership-settings > summary > small{
+ margin-left:0;min-width:0;
+}
+@media(max-width:620px){
+ body.order-delivery-workspace.revenue-share-report-page .revenue-share-dashboard details > summary:has(> .bi-chevron-down){padding-right:40px;}
+ body.order-delivery-workspace.revenue-share-report-page .revenue-share-dashboard details > summary > .bi-chevron-down{top:11px;right:12px;}
+ body.order-delivery-workspace.revenue-share-report-page .revenue-share-dashboard .report-membership-settings > summary > small{flex-basis:100%;margin-left:26px;}
+}
+
+/* Compact vertical rhythm across card boundaries, not just inside cards.
+   The grid and theme previously stacked margins onto the dashboard gap. */
+body.order-delivery-workspace.revenue-share-report-page .revenue-share-dashboard{
+ row-gap:6px;gap:6px;
+}
+body.order-delivery-workspace.revenue-share-report-page .revenue-share-dashboard > .card,
+body.order-delivery-workspace.revenue-share-report-page .revenue-share-dashboard > .report-modern-disclosure,
+body.order-delivery-workspace.revenue-share-report-page .revenue-share-dashboard > .report-extra,
+body.order-delivery-workspace.revenue-share-report-page .revenue-share-dashboard > .report-membership-settings,
+body.order-delivery-workspace.revenue-share-report-page .revenue-share-dashboard > #merchantBillingWorkspace{
+ margin-block:0;
+}
+body.order-delivery-workspace.revenue-share-report-page .revenue-share-dashboard #merchantBillingWorkspace.report-finance-consolidated{
+ gap:10px;padding:13px;
+}
+body.order-delivery-workspace.revenue-share-report-page .revenue-share-dashboard #merchantBillingWorkspace.report-finance-consolidated > .report-modern-summary{
+ gap:9px;
+}
+body.order-delivery-workspace.revenue-share-report-page .revenue-share-dashboard #merchantBillingWorkspace .report-finance-invoice-panel{
+ padding-top:10px;
+}
+@media(max-width:620px){
+ body.order-delivery-workspace.revenue-share-report-page .revenue-share-dashboard{row-gap:5px;gap:5px;}
+ body.order-delivery-workspace.revenue-share-report-page .revenue-share-dashboard #merchantBillingWorkspace.report-finance-consolidated{gap:9px;padding:11px;}
+}
+
+/* Screenshot adjustment: remove the independent Hero and warning margins
+   that remained in the shared theme even with the dashboard grid gap=6px. */
+body.order-delivery-workspace.revenue-share-report-page .revenue-share-dashboard > .revenue-share-hero,
+body.order-delivery-workspace.revenue-share-report-page .revenue-share-dashboard > .report-workspace-nav,
+body.order-delivery-workspace.revenue-share-report-page .revenue-share-dashboard > #m7InvoiceHoldNotice,
+body.order-delivery-workspace.revenue-share-report-page .revenue-share-dashboard > #revenueShareSuspensionNotice,
+body.order-delivery-workspace.revenue-share-report-page .revenue-share-dashboard > #merchantBillingWorkspace{
+ margin-block:0;
+}
+body.order-delivery-workspace.revenue-share-report-page .revenue-share-dashboard > .revenue-share-hero + .report-workspace-nav{
+ margin-top:0;
+}
+body.order-delivery-workspace.revenue-share-report-page .revenue-share-dashboard{
+ column-gap:5px;row-gap:4px;
+}
+@media(max-width:620px){body.order-delivery-workspace.revenue-share-report-page .revenue-share-dashboard{column-gap:4px;row-gap:4px}}
+
+/* Membership disclosure: royalty-free Bootstrap Icons (MIT) verification
+   emblem, stacked title/description, and chevron fixed in top-right. */
+body.order-delivery-workspace.revenue-share-report-page .revenue-share-dashboard .report-membership-settings > summary{
+ display:flex;align-items:flex-start;gap:10px;padding-right:42px;
+}
+body.order-delivery-workspace.revenue-share-report-page .revenue-share-dashboard .report-membership-settings > summary > .report-membership-verified-icon{
+ color:#1788d5;font-size:1.15rem;line-height:1.25;flex:0 0 auto;margin-top:0;
+}
+body.order-delivery-workspace.revenue-share-report-page .revenue-share-dashboard .report-membership-summary-text{
+ display:flex;flex-direction:column;align-items:flex-start;gap:3px;min-width:0;flex:1;
+}
+body.order-delivery-workspace.revenue-share-report-page .revenue-share-dashboard .report-membership-summary-text > strong{
+ color:#23513a;font-size:.86rem;line-height:1.4;font-weight:750;
+}
+body.order-delivery-workspace.revenue-share-report-page .revenue-share-dashboard .report-membership-summary-text > small{
+ color:#819085;font-size:.74rem;line-height:1.45;font-weight:450;white-space:normal;
+}
+@media(max-width:620px){
+ body.order-delivery-workspace.revenue-share-report-page .revenue-share-dashboard .report-membership-settings > summary{
+  flex-wrap:nowrap;align-items:flex-start;padding-right:40px;
+ }
+ body.order-delivery-workspace.revenue-share-report-page .revenue-share-dashboard .report-membership-summary-text > strong{font-size:.81rem}
+ body.order-delivery-workspace.revenue-share-report-page .revenue-share-dashboard .report-membership-summary-text > small{font-size:.72rem}
+}
+
+/* Verification badge belongs immediately AFTER the heading text, not before it. */
+body.order-delivery-workspace.revenue-share-report-page .revenue-share-dashboard .report-membership-summary-text > strong > .report-membership-verified-icon{
+ display:inline-block;margin-left:7px;vertical-align:-1px;color:#1788d5;font-size:1rem;line-height:1;
+}
+
+/* Restore the original small gear BEFORE the title while retaining the blue verified badge AFTER it. */
+body.order-delivery-workspace.revenue-share-report-page .revenue-share-dashboard .report-membership-settings > summary > .report-membership-original-icon{
+ flex:0 0 auto;font-size:.93rem;line-height:1.4;color:#62816c;margin-top:0;
+}
+
+/* M7 membership terms: compact readable hierarchy and five concise policy rows. */
+body.order-delivery-workspace.revenue-share-report-page .revenue-share-dashboard .report-membership-content-heading{
+ display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;
+}
+body.order-delivery-workspace.revenue-share-report-page .revenue-share-dashboard .report-membership-content-heading h4,
+body.order-delivery-workspace.revenue-share-report-page .revenue-share-dashboard .report-membership-rules h4{
+ margin:0;color:#194c30;font-size:.94rem;font-weight:800;
+}
+body.order-delivery-workspace.revenue-share-report-page .revenue-share-dashboard .report-membership-content-heading p{
+ margin:3px 0 0;font-size:.73rem;color:#738579;
+}
+body.order-delivery-workspace.revenue-share-report-page .revenue-share-dashboard .report-membership-confirmed{
+ display:inline-flex;align-items:center;gap:6px;padding:5px 10px;background:#e8f6ed;border-radius:99px;color:#207b46;font-size:.7rem;font-weight:750;
+}
+body.order-delivery-workspace.revenue-share-report-page .revenue-share-dashboard .report-membership-terms-grid > div{
+ background:#fff;padding:11px 13px;gap:4px;border-radius:10px;
+}
+body.order-delivery-workspace.revenue-share-report-page .revenue-share-dashboard .report-membership-terms-grid strong{font-size:.93rem;font-weight:800;}
+body.order-delivery-workspace.revenue-share-report-page .revenue-share-dashboard .report-membership-cycle{
+ display:flex;align-items:center;flex-wrap:wrap;gap:6px 18px;padding:9px 12px;background:#eff7f1;border:1px solid #daece0;border-radius:10px;font-size:.74rem;color:#547360;
+}
+body.order-delivery-workspace.revenue-share-report-page .revenue-share-dashboard .report-membership-cycle span{display:inline-flex;align-items:center;gap:5px;flex-wrap:wrap;}
+body.order-delivery-workspace.revenue-share-report-page .revenue-share-dashboard .report-membership-cycle strong{color:#28563c;font-weight:750;}
+body.order-delivery-workspace.revenue-share-report-page .revenue-share-dashboard .report-membership-rules{display:grid;gap:8px;padding-top:11px;border-top:1px solid #e1eae4;}
+body.order-delivery-workspace.revenue-share-report-page .revenue-share-dashboard .report-membership-rule-list{
+ display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;list-style:none;margin:0;padding:0;
+}
+body.order-delivery-workspace.revenue-share-report-page .revenue-share-dashboard .report-membership-rule-list > li{
+ display:flex;align-items:flex-start;gap:10px;min-width:0;padding:11px 12px;border:1px solid #e2ebe5;border-radius:11px;background:#fff;
+}
+body.order-delivery-workspace.revenue-share-report-page .revenue-share-dashboard .report-membership-rule-list > li > div{min-width:0;flex:1;}
+body.order-delivery-workspace.revenue-share-report-page .revenue-share-dashboard .report-membership-rule-list > li strong{display:block;color:#234e36;font-size:.8rem;line-height:1.45;}
+body.order-delivery-workspace.revenue-share-report-page .revenue-share-dashboard .report-membership-rule-list > li p{
+ margin:4px 0 0;color:#607768;font-size:.75rem;line-height:1.6;overflow-wrap:anywhere;
+}
+body.order-delivery-workspace.revenue-share-report-page .revenue-share-dashboard .report-membership-rule-icon{
+ width:30px;height:30px;min-width:30px;border-radius:9px;display:inline-flex;align-items:center;justify-content:center;background:#eaf6ed;color:#21804a;font-size:1rem;
+}
+body.order-delivery-workspace.revenue-share-report-page .revenue-share-dashboard .report-membership-rule-list > li:last-child{
+ grid-column:1/-1;background:#f4faf6;
+}
+@media(max-width:740px){
+ body.order-delivery-workspace.revenue-share-report-page .revenue-share-dashboard .report-membership-rule-list{grid-template-columns:1fr;gap:7px;}
+ body.order-delivery-workspace.revenue-share-report-page .revenue-share-dashboard .report-membership-rule-list > li:last-child{grid-column:auto;}
+ body.order-delivery-workspace.revenue-share-report-page .revenue-share-dashboard .report-membership-rule-list > li{padding:10px;}
+}
+
+/* Invoice gross/credit/payment breakdown: compact, legible and responsive. */
+body.order-delivery-workspace.revenue-share-report-page .revenue-share-dashboard .m7-invoice-more{
+ padding:0;border:1px solid #dae9de;border-radius:12px;background:#fbfefc;overflow:hidden;
+}
+body.order-delivery-workspace.revenue-share-report-page .revenue-share-dashboard .m7-invoice-more > summary{
+ display:flex;align-items:flex-start;justify-content:space-between;gap:12px;padding:12px 14px 12px 13px;color:#205139;
+}
+body.order-delivery-workspace.revenue-share-report-page .revenue-share-dashboard .m7-invoice-more-heading{display:flex;align-items:flex-start;gap:10px;min-width:0;}
+body.order-delivery-workspace.revenue-share-report-page .revenue-share-dashboard .m7-invoice-more-heading > i{
+ display:grid;place-items:center;flex:0 0 33px;width:33px;height:33px;border-radius:10px;background:#e7f5eb;color:#178049;font-size:1rem;
+}
+body.order-delivery-workspace.revenue-share-report-page .revenue-share-dashboard .m7-invoice-more-heading > span{display:grid;gap:3px;min-width:0;}
+body.order-delivery-workspace.revenue-share-report-page .revenue-share-dashboard .m7-invoice-more-heading strong{font-size:.83rem;font-weight:800;color:#194c30;}
+body.order-delivery-workspace.revenue-share-report-page .revenue-share-dashboard .m7-invoice-more-heading small{font-size:.72rem;line-height:1.45;color:#738777;}
+body.order-delivery-workspace.revenue-share-report-page .revenue-share-dashboard .m7-invoice-more > summary > .bi-chevron-down{margin-top:6px;flex-shrink:0;}
+body.order-delivery-workspace.revenue-share-report-page .revenue-share-dashboard .m7-invoice-breakdown-body{display:grid;gap:10px;padding:12px;border-top:1px solid #e3efe7;background:#fff;}
+body.order-delivery-workspace.revenue-share-report-page .revenue-share-dashboard .m7-invoice-more .m7-invoice-breakdown{margin:0;align-items:stretch;gap:9px;}
+body.order-delivery-workspace.revenue-share-report-page .revenue-share-dashboard .m7-invoice-more .m7-invoice-breakdown > div{
+ display:grid;align-content:center;gap:6px;min-width:0;border:1px solid #e2ebe5;border-radius:11px;padding:12px;background:#f8fbf9;
+}
+body.order-delivery-workspace.revenue-share-report-page .revenue-share-dashboard .m7-invoice-more .m7-invoice-breakdown > div.is-credit{background:#f3f7ff;border-color:#dce8fb;}
+body.order-delivery-workspace.revenue-share-report-page .revenue-share-dashboard .m7-invoice-more .m7-invoice-breakdown > div.is-paid{background:#f1faf4;border-color:#d6ebdd;}
+body.order-delivery-workspace.revenue-share-report-page .revenue-share-dashboard .m7-invoice-more .m7-invoice-breakdown dt{font-size:.72rem;color:#687d6d;font-weight:650;}
+body.order-delivery-workspace.revenue-share-report-page .revenue-share-dashboard .m7-invoice-more .m7-invoice-breakdown dt i{margin-right:4px;}
+body.order-delivery-workspace.revenue-share-report-page .revenue-share-dashboard .m7-invoice-more .m7-invoice-breakdown dd{margin:0;font-size:1.05rem;color:#1b4931;font-weight:800;}
+body.order-delivery-workspace.revenue-share-report-page .revenue-share-dashboard .m7-invoice-more .m7-invoice-breakdown dd small{font-size:.7rem;font-weight:600;color:#708475;}
+body.order-delivery-workspace.revenue-share-report-page .revenue-share-dashboard .m7-invoice-breakdown-total{display:flex;justify-content:space-between;align-items:center;gap:9px;flex-wrap:wrap;padding:11px 13px;background:#eaf6ef;border-radius:10px;color:#1e6c41;}
+body.order-delivery-workspace.revenue-share-report-page .revenue-share-dashboard .m7-invoice-breakdown-total span{font-size:.77rem;font-weight:700;}
+body.order-delivery-workspace.revenue-share-report-page .revenue-share-dashboard .m7-invoice-breakdown-total span i{margin-right:5px;}
+body.order-delivery-workspace.revenue-share-report-page .revenue-share-dashboard .m7-invoice-breakdown-total strong{font-size:1.15rem;font-weight:850;}
+body.order-delivery-workspace.revenue-share-report-page .revenue-share-dashboard .m7-invoice-breakdown-total strong small{font-size:.76rem;}
+@media(max-width:620px){
+ body.order-delivery-workspace.revenue-share-report-page .revenue-share-dashboard .m7-invoice-more .m7-invoice-breakdown{grid-template-columns:1fr;gap:7px;}
+ body.order-delivery-workspace.revenue-share-report-page .revenue-share-dashboard .m7-invoice-breakdown-body{padding:9px;}
+ body.order-delivery-workspace.revenue-share-report-page .revenue-share-dashboard .m7-invoice-more > summary{padding:10px 12px;}
+}
+
+/* Membership policy: two equal cards on each of the first two rows;
+   the fifth spans the entire final row. Phone cards use one column. */
+body.order-delivery-workspace.revenue-share-report-page .revenue-share-dashboard .report-membership-rule-list{
+ grid-template-columns:repeat(2,minmax(0,1fr));
+ gap:8px;
+ width:100%;
+}
+body.order-delivery-workspace.revenue-share-report-page .revenue-share-dashboard .report-membership-rule-list > li{
+ grid-column:span 1;
+ min-width:0;
+}
+body.order-delivery-workspace.revenue-share-report-page .revenue-share-dashboard .report-membership-rule-list > li:last-child{
+ grid-column:1/-1;
+}
+@media(max-width:620px){
+ body.order-delivery-workspace.revenue-share-report-page .revenue-share-dashboard .report-membership-rule-list{
+  grid-template-columns:minmax(0,1fr);
+  gap:7px;
+ }
+ body.order-delivery-workspace.revenue-share-report-page .revenue-share-dashboard .report-membership-rule-list > li,
+ body.order-delivery-workspace.revenue-share-report-page .revenue-share-dashboard .report-membership-rule-list > li:last-child{
+  grid-column:1/-1;
+ }
+}
+
+/* Reset legacy ordered-list indentation (22px + 3px per item). The newer
+   grid columns already fill 100%, but that inherited padding made all five
+   rule cards visibly narrower and shifted right from the package cards. */
+body.order-delivery-workspace.revenue-share-report-page .revenue-share-dashboard .report-membership-terms ol.report-membership-rule-list{
+ margin:0;
+ padding:0;
+ width:100%;
+ box-sizing:border-box;
+ list-style:none;
+}
+body.order-delivery-workspace.revenue-share-report-page .revenue-share-dashboard .report-membership-terms ol.report-membership-rule-list > li{
+ padding-left:12px;
+ box-sizing:border-box;
+}
+@media(max-width:620px){
+ body.order-delivery-workspace.revenue-share-report-page .revenue-share-dashboard .report-membership-terms ol.report-membership-rule-list > li{
+  padding-left:10px;
+ }
+}
+
+/* M7 merchant payment history: inset the inner details card evenly within
+   its outer disclosure. The former rule targeted .report-history-card only,
+   but the new Stripe history uses .m7-merchant-payment-history-card. */
+body.order-delivery-workspace.revenue-share-report-page .revenue-share-dashboard
+.report-history-disclosure.m7-merchant-payment-history[open] > .m7-merchant-payment-history-card {
+  width:auto;
+  max-width:none;
+  min-width:0;
+  box-sizing:border-box;
+  margin:10px 14px 14px;
+  padding:18px 18px 19px;
+  border:1px solid #deebe2;
+  border-radius:13px;
+  background:#fff;
+}
+@media(max-width:700px){
+  body.order-delivery-workspace.revenue-share-report-page .revenue-share-dashboard
+  .report-history-disclosure.m7-merchant-payment-history[open] > .m7-merchant-payment-history-card {
+    margin:9px 10px 12px;
+    padding:13px 12px 14px;
+    border-radius:11px;
+  }
+}
+
+/* Issued / settled invoices sit below the sales calculation card. Their
+   register is a compact disclosure by default; unpaid invoices never hide. */
+body.order-delivery-workspace.revenue-share-report-page .revenue-share-dashboard #merchantBillingWorkspace.report-settled-invoice-card {
+  position: relative;
+  gap: 0;
+}
+body.order-delivery-workspace.revenue-share-report-page .revenue-share-dashboard #merchantBillingWorkspace.report-settled-invoice-card .report-settled-invoice-heading {
+  /* The chevron anchors to the card, never the inner heading. */
+  position: static;
+  padding: 4px 44px 4px 5px;
+  align-items: flex-start;
+  flex-wrap: nowrap;
+  gap: 12px;
+}
+body.order-delivery-workspace.revenue-share-report-page .revenue-share-dashboard #merchantBillingWorkspace.report-settled-invoice-card .report-settled-invoice-content {
+  width: 100%;
+  min-width: 0;
+}
+body.order-delivery-workspace.revenue-share-report-page .revenue-share-dashboard #merchantBillingWorkspace.report-settled-invoice-card .report-settled-invoice-title-row {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  justify-content: space-between;
+  min-width: 0;
+  width: 100%;
+  gap: 12px;
+}
+body.order-delivery-workspace.revenue-share-report-page .revenue-share-dashboard #merchantBillingWorkspace.report-settled-invoice-card .report-settled-invoice-title-row > h2 {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  margin: 0;
+  flex: 1 1 auto;
+  font-size: .88rem;
+  font-weight: 800;
+  line-height: 1.45;
+}
+body.order-delivery-workspace.revenue-share-report-page .revenue-share-dashboard #merchantBillingWorkspace.report-settled-invoice-card .report-settled-invoice-title-row > h2 > .bi {
+  font-size: .95rem;
+  line-height: 1;
+  flex: 0 0 auto;
+}
+body.order-delivery-workspace.revenue-share-report-page .revenue-share-dashboard #merchantBillingWorkspace.report-settled-invoice-card .report-settled-status-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  gap: 6px;
+  width: fit-content;
+  max-width: 100%;
+  padding: 5px 10px;
+  border: 1px solid #cce7d3;
+  border-radius: 999px;
+  background: #eaf7ee;
+  color: #16763c;
+  font-size: .7rem;
+  font-weight: 750;
+  line-height: 1.3;
+  letter-spacing: 0;
+  white-space: normal;
+}
+body.order-delivery-workspace.revenue-share-report-page .revenue-share-dashboard #merchantBillingWorkspace.report-settled-invoice-card .report-settled-status-badge > .bi {
+  flex: 0 0 auto;
+  font-size: .76rem;
+  line-height: 1;
+}
+/* Icon-only disclosure control, matching the other quiet chevrons.
+   Preserve a usable touch target and accessible button semantics. */
+body.order-delivery-workspace.revenue-share-report-page .revenue-share-dashboard #merchantBillingWorkspace .report-issued-invoice-toggle {
+  position: absolute;
+  top: 0;
+  right: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 36px;
+  width: 36px;
+  height: 36px;
+  min-width: 36px;
+  min-height: 36px;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  color: #739386;
+  font: inherit;
+  font-size: .92rem;
+  cursor: pointer;
+  appearance: none;
+}
+body.order-delivery-workspace.revenue-share-report-page .revenue-share-dashboard #merchantBillingWorkspace .report-issued-invoice-toggle:hover {
+  color: #176339;
+  background: transparent;
+}
+body.order-delivery-workspace.revenue-share-report-page .revenue-share-dashboard #merchantBillingWorkspace .report-issued-invoice-toggle:focus-visible {
+  outline: 2px solid #198754;
+  outline-offset: 2px;
+}
+body.order-delivery-workspace.revenue-share-report-page .revenue-share-dashboard #merchantBillingWorkspace.report-settled-invoice-card .report-finance-invoice-panel {
+  border-top: none;
+  padding-top: 0;
+}
+body.order-delivery-workspace.revenue-share-report-page .revenue-share-dashboard #merchantBillingWorkspace .report-finance-invoice-panel[hidden] {
+  display: none !important;
+}
+@media (max-width: 540px) {
+  body.order-delivery-workspace.revenue-share-report-page .revenue-share-dashboard #merchantBillingWorkspace.report-settled-invoice-card .report-settled-invoice-heading {
+    align-items: flex-start;
+    gap: 8px;
+    padding-right: 42px;
+  }
+  body.order-delivery-workspace.revenue-share-report-page .revenue-share-dashboard #merchantBillingWorkspace.report-settled-invoice-card .report-settled-invoice-title-row {
+    gap: 5px;
+  }
+  body.order-delivery-workspace.revenue-share-report-page .revenue-share-dashboard #merchantBillingWorkspace.report-settled-invoice-card .report-settled-invoice-title-row > h2 {
+    font-size: .82rem;
+    line-height: 1.4;
+    gap: 5px;
+  }
+  body.order-delivery-workspace.revenue-share-report-page .revenue-share-dashboard #merchantBillingWorkspace.report-settled-invoice-card .report-settled-status-badge {
+    padding: 4px 6px;
+    font-size: .57rem;
+    gap: 3px;
+    white-space: nowrap;
+  }
+  body.order-delivery-workspace.revenue-share-report-page .revenue-share-dashboard #merchantBillingWorkspace.report-settled-invoice-card .report-settled-status-badge > .bi {
+    font-size: .68rem;
+  }
+  body.order-delivery-workspace.revenue-share-report-page .revenue-share-dashboard #merchantBillingWorkspace .report-issued-invoice-toggle {
+    flex-basis: 36px;
+    width: 36px;
+    height: 36px;
+  }
+}
+
+/* One filled floating label for every Revenue Share date/month/year control.
+   Caption sits INSIDE the outline, never as a white patch crossing it. */
+body.order-delivery-workspace.revenue-share-report-page .revenue-share-dashboard
+.report-filter-card #reportPeriodControls > label.report-period-field,
+body.order-delivery-workspace.revenue-share-report-page .revenue-share-dashboard
+.report-filter-card #reportPeriodControls .report-custom-period > label.report-period-field {
+  position: relative;
+  display: flex;
+  align-items: stretch;
+  box-sizing: border-box;
+  height: 42px;
+  min-height: 42px;
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  margin: 0;
+  padding: 0;
+  border: 1px solid #cfe3d5;
+  border-radius: 11px;
+  background: #fff;
+  box-shadow: none;
+  color: #204631;
+}
+body.order-delivery-workspace.revenue-share-report-page .revenue-share-dashboard
+.report-filter-card #reportPeriodControls label.report-period-field > .report-period-field-label {
+  position: absolute;
+  z-index: 1;
+  top: 3px;
+  left: 11px;
+  right: 36px;
+  transform: none;
+  display: block;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: #238052;
+  font-size: 10px;
+  font-weight: 750;
+  line-height: 1.2;
+  letter-spacing: 0;
+  white-space: nowrap;
+  pointer-events: none;
+}
+body.order-delivery-workspace.revenue-share-report-page .revenue-share-dashboard
+.report-filter-card #reportPeriodControls label.report-period-field > .report-period-field-control {
+  display: block;
+  flex: 1 1 auto;
+  align-self: stretch;
+  box-sizing: border-box;
+  min-width: 0;
+  width: 100%;
+  max-width: 100%;
+  height: 100%;
+  min-height: 0;
+  margin: 0;
+  padding: 15px 8px 2px 10px;
+  border: 0;
+  border-radius: inherit;
+  outline: 0;
+  background: transparent;
+  box-shadow: none;
+  color: #173b28;
+  font-size: .76rem;
+  font-weight: 650;
+  line-height: 1.25;
+}
+body.order-delivery-workspace.revenue-share-report-page .revenue-share-dashboard
+.report-filter-card #reportPeriodControls label.report-period-field:focus-within {
+  border-color: #148d49;
+  box-shadow: 0 0 0 2px rgb(20 141 73 / 14%);
+}
+body.order-delivery-workspace.revenue-share-report-page .revenue-share-dashboard
+.report-filter-card #reportPeriodControls label.report-period-field:focus-within > .report-period-field-label {
+  color: #096d35;
+}
+/* Two custom dates get individual strokes, no outer double-framed legend. */
+body.order-delivery-workspace.revenue-share-report-page .revenue-share-dashboard
+.report-filter-card #reportPeriodControls .report-custom-period {
+  box-sizing: border-box;
+  align-items: center;
+  min-width: 0;
+  max-width: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+}
+@media (max-width: 540px) {
+  body.order-delivery-workspace.revenue-share-report-page .revenue-share-dashboard
+  .report-filter-card #reportPeriodControls .report-custom-period {
+    width: 100%;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 10px;
+  }
+}
+
+/* Match the native YEAR select: quiet regular-weight captions and values for
+   all five reporting period controls, including Chromium date/month pieces. */
+body.order-delivery-workspace.revenue-share-report-page .revenue-share-dashboard
+.report-filter-card #reportPeriodControls label.report-period-field > .report-period-field-label {
+  font-weight: 450;
+  font-size: 10px;
+}
+body.order-delivery-workspace.revenue-share-report-page .revenue-share-dashboard
+.report-filter-card #reportPeriodControls label.report-period-field > .report-period-field-control,
+body.order-delivery-workspace.revenue-share-report-page .revenue-share-dashboard
+.report-filter-card #reportPeriodControls label.report-period-field > .report-period-field-control::-webkit-datetime-edit,
+body.order-delivery-workspace.revenue-share-report-page .revenue-share-dashboard
+.report-filter-card #reportPeriodControls label.report-period-field > .report-period-field-control::-webkit-datetime-edit-fields-wrapper {
+  font-weight: 450;
+}
+
+/* Finance-data read failure should look like the other production cards, not
+   a second giant Hero heading. Do not show any stale payment totals here. */
+body.order-delivery-workspace.revenue-share-report-page .revenue-share-dashboard .report-read-failure {
+  display: grid;
+  grid-template-columns: 48px minmax(0, 1fr);
+  align-items: start;
+  gap: 14px;
+  padding: 25px 27px;
+  background: #fff;
+  border: 1px solid #dbeae0;
+  border-radius: 17px;
+  box-shadow: var(--report-shadow);
+}
+body.order-delivery-workspace.revenue-share-report-page .revenue-share-dashboard .report-read-failure-icon {
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  border-radius: 14px;
+  background: #fff5e7;
+  color: #b86e13;
+  font-size: 1.38rem;
+}
+body.order-delivery-workspace.revenue-share-report-page .revenue-share-dashboard .report-read-failure-details {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 9px;
+}
+body.order-delivery-workspace.revenue-share-report-page .revenue-share-dashboard .report-read-failure-details h2 {
+  margin: 0;
+  color: #193a27;
+  font-size: clamp(1.02rem, 2vw, 1.22rem);
+  line-height: 1.4;
+  font-weight: 800;
+}
+body.order-delivery-workspace.revenue-share-report-page .revenue-share-dashboard .report-read-failure-details p {
+  max-width: 690px;
+  margin: 0;
+  color: #66766c;
+  font-size: .83rem;
+  line-height: 1.65;
+  overflow-wrap: anywhere;
+}
+body.order-delivery-workspace.revenue-share-report-page .revenue-share-dashboard .report-read-failure-details .report-read-failure-reason {
+  color: #916018;
+  background: #fffaf2;
+  padding: 9px 12px;
+  border: 1px solid #f6e8ce;
+  border-radius: 10px;
+  width: 100%;
+}
+body.order-delivery-workspace.revenue-share-report-page .revenue-share-dashboard .report-read-failure-refresh {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 39px;
+  margin-top: 4px;
+  padding: 9px 16px;
+  border: 0;
+  border-radius: 10px;
+  background: #117943;
+  color: #fff;
+  font-size: .84rem;
+  font-weight: 750;
+}
+body.order-delivery-workspace.revenue-share-report-page .revenue-share-dashboard .report-read-failure-refresh:hover:not(:disabled) {
+  background: #0b6336;
+}
+@media (max-width: 620px) {
+  body.order-delivery-workspace.revenue-share-report-page .revenue-share-dashboard .report-read-failure {
+    grid-template-columns: 38px minmax(0, 1fr);
+    gap: 10px;
+    padding: 17px 14px;
+  }
+  body.order-delivery-workspace.revenue-share-report-page .revenue-share-dashboard .report-read-failure-icon {
+    width: 38px;
+    height: 38px;
+    border-radius: 11px;
+    font-size: 1.12rem;
+  }
+  body.order-delivery-workspace.revenue-share-report-page .revenue-share-dashboard .report-read-failure-details p {
+    font-size: .77rem;
+  }
+}
+
+/* Membership summary matches other report disclosures: icon/title at the
+   card's left edge, explanatory line flush with that same left inset.
+   Keeping the existing <summary> keeps native keyboard toggling intact. */
+body.order-delivery-workspace.revenue-share-report-page .revenue-share-dashboard
+.report-membership-settings > summary {
+  display: grid;
+  grid-template-columns: 17px minmax(0, 1fr);
+  column-gap: 7px;
+  row-gap: 3px;
+  align-items: start;
+  padding: 12px 42px 12px 14px;
+  text-align: left;
+}
+body.order-delivery-workspace.revenue-share-report-page .revenue-share-dashboard
+.report-membership-settings > summary > .report-membership-original-icon {
+  grid-column: 1;
+  grid-row: 1;
+  justify-self: start;
+  align-self: start;
+  margin: 0;
+  line-height: 1.4;
+}
+body.order-delivery-workspace.revenue-share-report-page .revenue-share-dashboard
+.report-membership-settings > summary > .report-membership-summary-text {
+  display: contents;
+}
+body.order-delivery-workspace.revenue-share-report-page .revenue-share-dashboard
+.report-membership-settings > summary > .report-membership-summary-text > strong {
+  grid-column: 2;
+  grid-row: 1;
+  justify-self: start;
+  margin: 0;
+  text-align: left;
+}
+body.order-delivery-workspace.revenue-share-report-page .revenue-share-dashboard
+.report-membership-settings > summary > .report-membership-summary-text > small {
+  grid-column: 1 / -1;
+  grid-row: 2;
+  justify-self: start;
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+  text-align: left;
+}
+@media (max-width: 620px) {
+  body.order-delivery-workspace.revenue-share-report-page .revenue-share-dashboard
+  .report-membership-settings > summary {
+    grid-template-columns: 16px minmax(0, 1fr);
+    padding: 11px 40px 11px 12px;
+  }
+}
+
+
+/* Merchant invoice payment action: desktop only, keep mobile sizing intact. */
+@media (min-width: 769px) {
+  body.order-delivery-workspace.revenue-share-report-page
+  .revenue-share-dashboard .m7-invoice-card > button[data-m7-show-transfer-account] {
+    justify-self: end;
+  }
+}
+
+/* PENGUIN adapter: existing period payment is not an issued-invoice ledger. */
+body.order-delivery-workspace.revenue-share-report-page .revenue-share-dashboard > #merchantLegacyPaymentWorkspace {order:7;margin-block:0;}
+body.order-delivery-workspace.revenue-share-report-page .revenue-share-dashboard > [data-report-loading] {order:5;}

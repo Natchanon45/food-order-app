@@ -1,0 +1,65 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {mkdtemp,writeFile,rm} from "node:fs/promises";
+import {resolve,basename} from "node:path";
+import {createServer} from "vite";
+import react from "@vitejs/plugin-react";
+import {chromium} from "playwright";
+
+test("LUKKAJA report layout renders actual PENGUIN JSX with responsive filters and read-only invoice ledger", async()=>{
+ const root=resolve("react-app");
+ const dir=await mkdtemp(resolve(root,"revenue-share-layout-fixture-"));
+ let vite,browser;
+ try{
+  const write=(file,content)=>writeFile(resolve(dir,file),content);
+  await write("index.html",'<!doctype html><html lang="th"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><body class="order-delivery-workspace revenue-share-report-page"><div id="root"></div><script type="module" src="./fixture.jsx"></script></body></html>');
+  await write("auth.js","const state={status:'ready',profile:{uid:'fixture-user',role:'owner'}};export const useAuth=()=>state;");
+  await write("tenant.js","const state={status:'ready',tenant:{id:'fixture-tenant',createdAt:'2026-06-21',billingCycleAnchorAt:'2026-06-21'}};export const useTenant=()=>state;");
+  await write("i18n.js",`const t=key=>({"revenue_share_report.period.daily":"รายวัน","revenue_share_report.period.monthly":"รายเดือน","revenue_share_report.period.yearly":"รายปี","revenue_share_report.period.custom":"กำหนดเอง","revenue_share_report.period.start":"วันที่เริ่มต้น","revenue_share_report.period.end":"วันที่สิ้นสุด","revenue_share_report.period.date":"วันที่","revenue_share_report.period.month":"เดือน","revenue_share_report.period.year":"ปี","revenue_share_report.period.title":"ช่วงเวลารายงาน","revenue_share_report.period.description":"เลือกรายวัน รายเดือน รายปี หรือกำหนดช่วงเอง","revenue_share_report.hero.title":"ยอดขายและส่วนแบ่ง","revenue_share_report.header.title":"ยอดขายและส่วนแบ่ง","revenue_share_report.header.back":"กลับ"})[key]||key.split(".").pop();const state={t,intlLocale:"th-TH",formatNumber:(n,o)=>new Intl.NumberFormat("th-TH",o).format(n)};export const useI18n=()=>state;`);
+  await write("router.jsx","import React from 'react';export const Link=({to,children,...props})=><a href={to} {...props}>{children}</a>;export const Navigate=()=>null;");
+  await write("hook.js","export const useParityPage=()=>true;");
+  await write("components.jsx","export const PageReadyOverlay=()=>null;export const ParityFooter=()=>null;export const LocaleSwitcher=()=>null;export const UserMenu=()=>null;export const MerchantServiceTerms=()=>null;export const M7StripeTestReservation=()=>null;export const M7FinanceEvidenceHistory=()=>null;");
+  await write("report.js",`export const getRevenueShareAccess=async()=>({enabled:true,billingCycle:"daily",deliveryThreshold:10000,deliveryShareRate:5});export const getRevenueShareReport=async(args)=>{window.__reportArgs=args;return {period:{startDate:"2026-11-21",endDate:"2026-12-20"},summary:{inStoreSales:2348,storefrontOrderSales:2348,posSales:0,deliveryOrderSales:6692,monthlyDeliverySales:6692,deliveryShareBase:0,deliveryShareAmount:0,customerDeliveryFees:100,lalamoveDeliveryCost:50},wallet:{storageReady:true},lalamoveFailures:[]}};export const listRevenueSharePayments=async()=>[];export const getRevenueShareSlipUrl=async()=>{throw Error("Not allowed in fixture")};export const submitRevenueSharePayment=async()=>{throw Error("Not allowed in fixture")};`);
+  await write("ledger.js",`export const listOwnIssuedHybridInvoices=async({expectedTenantId})=>{if(expectedTenantId!=="fixture-tenant")throw Error("wrong tenant");window.__invoiceReads=(window.__invoiceReads||0)+1;return {items:[{id:"fixture-invoice",date:"2026-12-01",amount:590,displayStatus:"paid"}],hasMore:false,cursor:null}};`);
+  await write("fixture.jsx",`import React from "react";import "../public/parity/css/app.css";import "../public/parity/css/revenue-share-report.css";import "../src/ui/react-port-revenue-share-cascade-isolation.css";import {createRoot} from "react-dom/client";import {RevenueShareReportPage} from "@/pages/RevenueShareReportPage";createRoot(document.getElementById("root")).render(<RevenueShareReportPage/>);`);
+  const aliases=[
+    ["@/auth/AuthProvider","auth.js"],["@/tenant/TenantProvider","tenant.js"],["@/i18n/I18nProvider","i18n.js"],["@/hooks/useParityPage","hook.js"],["@/data/revenueShareReportData","report.js"],["@/data/hybridIssuedInvoiceStatusClient","ledger.js"],["react-router-dom","router.jsx"],
+    ...["PageReadyOverlay","ParityFooter","LocaleSwitcher","UserMenu","MerchantServiceTerms","M7StripeTestReservation","M7FinanceEvidenceHistory"].map(name=>["@/components/"+name,"components.jsx"])
+  ].map(([find,file])=>({find,replacement:resolve(dir,file)}));
+  aliases.push({find:"@",replacement:resolve(root,"src")});
+  vite=await createServer({configFile:false,root,cacheDir:resolve(dir,".vite-cache"),plugins:[react()],resolve:{alias:aliases},server:{host:"127.0.0.1",port:0},publicDir:false});
+  await vite.listen();
+  browser=await chromium.launch({channel:"chrome",headless:true});
+  for(const width of [320,390,768,1024,1440,1648]){
+   const page=await browser.newPage({viewport:{width,height:900}});
+   try{
+    await page.route("**/*",r=>new URL(r.request().url()).hostname==="127.0.0.1"?r.continue():r.abort());
+    await page.goto("http://127.0.0.1:"+vite.httpServer.address().port+"/"+basename(dir)+"/index.html");
+    await page.locator("#reportSalesDetails").waitFor();
+    assert.match(await page.locator("#orderSales").innerText(),/6,692\.00/);
+    for(const mode of ["daily","monthly","yearly","custom"]){
+     await page.locator('[data-report-period="'+mode+'"]').click();
+     const control=page.locator('[data-period-control="'+mode+'"]');
+     await control.waitFor({state:"visible"});
+     assert.equal(await page.locator('[data-period-control]:visible').count(),1);
+     assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth)<=width+2,"overflow at "+width+" "+mode);
+    }
+    await page.locator("#reportSalesDetails").waitFor();
+    const geometry=await page.locator("#reportStartDate").evaluate(el=>{const label=el.parentElement.getBoundingClientRect(),caption=el.previousElementSibling.getBoundingClientRect();return {inside:caption.top>=label.top&&caption.bottom<=label.bottom,border:getComputedStyle(el.parentElement).borderTopWidth};});
+    assert.ok(geometry.inside&&geometry.border==="1px","caption inside field at "+width);
+    assert.equal(await page.evaluate(()=>window.__invoiceReads||0),0);
+    await page.getByRole("button",{name:"ขยายทะเบียน Invoice"}).click();
+    await page.getByText("fixture-invoice",{exact:true}).waitFor();
+    assert.match(await page.locator("#merchantInvoiceActions").innerText(),/รอตรวจสอบหลักฐานธนาคาร/);
+    assert.equal(await page.evaluate(()=>window.__invoiceReads),1);
+    assert.equal(await page.locator(".report-settled-status-badge").count(),0);
+    await page.getByRole("button",{name:"ยุบทะเบียน Invoice"}).click();
+    assert.equal(await page.locator("#merchantInvoiceActions").isVisible(),false);
+    await page.locator("#reportOtherTotals > summary").click();
+    assert.equal(await page.locator("#reportRelatedTitle").isVisible(),true);
+    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth)<=width+2,"expanded overflow at "+width);
+    console.log("Responsive report PASS",width);
+   } finally{await page.close();}
+  }
+ }finally{await browser?.close();await vite?.close();await rm(dir,{recursive:true,force:true});}
+});

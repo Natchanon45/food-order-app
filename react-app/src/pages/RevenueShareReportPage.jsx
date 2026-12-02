@@ -1,5 +1,6 @@
 import "@/ui/react-port-revenue-share.css";
 import { M7StripeTestReservation } from "@/components/M7StripeTestReservation";
+import { RevenueShareIssuedInvoiceLedger } from "@/components/RevenueShareIssuedInvoiceLedger";
 import { M7FinanceEvidenceHistory } from "@/components/M7FinanceEvidenceHistory";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, Navigate } from "react-router-dom";
@@ -523,10 +524,16 @@ export function RevenueShareReportPage() {
           <span className="report-hero-symbol" aria-hidden="true"><i className="bi bi-bar-chart-line-fill"></i></span>
           <div className="report-hero-content">
             <h1>{t("revenue_share_report.hero.title")}</h1>
-            <p>{rc("สรุปยอดขายแยกตามช่องทาง ขายที่ร้าน / POS และ Delivery พร้อมคำนวณส่วนแบ่งตามเกณฑ์ที่กำหนด", "Channel sales, in-store / POS and Delivery, with threshold-based revenue sharing")}</p>
+            <p>{rc("ตรวจยอดขาย ส่วนแบ่ง และข้อมูล Invoice ในหน้าเดียว", "View sales, revenue share and invoice information in one place")}</p>
           </div>
           <div className="report-hero-art" aria-hidden="true"><i className="bi bi-receipt"></i><i className="bi bi-bar-chart-fill"></i><i className="bi bi-pie-chart-fill"></i></div>
         </section>
+
+        <nav className="report-workspace-nav" aria-label={rc("ทางลัดรายงานและการชำระเงิน", "Report and payment shortcuts")}>
+          {["owner","admin"].includes(profile?.role) ? <Link to="/reports/hybrid-billing" className="report-workspace-nav-link is-payment"><i className="bi bi-receipt" aria-hidden="true"></i><span>{rc("ใบแจ้งหนี้และชำระเงิน", "Invoices and payments")}</span><i className="bi bi-arrow-right" aria-hidden="true"></i></Link> : null}
+          <a href="#reportPeriodTitle" className="report-workspace-nav-link"><i className="bi bi-bar-chart-line" aria-hidden="true"></i><span>{rc("รายงานยอดขาย", "Sales report")}</span></a>
+          <a href="#reportPaymentHistoryDisclosure" className="report-workspace-nav-link"><i className="bi bi-clock-history" aria-hidden="true"></i><span>{rc("ประวัติการชำระค่าบริการ", "Service payment history")}</span></a>
+        </nav>
 
         {access?.suspended === true ? (
           <section className="report-suspension-notice" id="revenueShareSuspensionNotice" role="alert">
@@ -546,18 +553,19 @@ export function RevenueShareReportPage() {
           </div>
           <div className="report-period-tabs" role="tablist" aria-label={t("revenue_share_report.period.aria")}>
             {[["daily","calendar-day"],["monthly","calendar-month"],["yearly","calendar3"],["custom","calendar-range"]].map(([value, icon]) => (
-              <button key={value} className={period === value ? "active" : ""} type="button" data-report-period={value} aria-selected={period === value ? "true" : "false"} onClick={() => setPeriod(value)}>
+              <button key={value} className={period === value ? "active" : ""} type="button" data-report-period={value} role="tab" aria-controls="reportPeriodControls"
+                aria-selected={period === value ? "true" : "false"} onClick={() => setPeriod(value)}>
                 <i className={`bi bi-${icon}`} aria-hidden="true"></i><span>{t(`revenue_share_report.period.${value}`)}</span>
               </button>
             ))}
           </div>
-          <div className="report-period-controls">
-            <label data-period-control="daily" hidden={period !== "daily"}><span>{t("revenue_share_report.period.date")}</span><input className="input" id="reportDate" type="date" value={date} onChange={e => setDate(e.target.value)} /></label>
-            <label data-period-control="monthly" hidden={period !== "monthly"}><span>{t("revenue_share_report.period.month")}</span><input className="input" id="reportMonth" type="month" value={month} onChange={e => setMonth(e.target.value)} /></label>
-            <label data-period-control="yearly" hidden={period !== "yearly"}><span>{t("revenue_share_report.period.year")}</span><select className="input" id="reportYear" value={year} onChange={e => setYear(Number(e.target.value))}>{yearOptions.map(item => <option key={item} value={item}>{item}</option>)}</select></label>
+          <div className="report-period-controls" id="reportPeriodControls" role="tabpanel" data-lk-no-dynamic>
+            <label className="report-period-field" data-period-control="daily" hidden={period !== "daily"}><span className="report-period-field-label">{t("revenue_share_report.period.date")}</span><input className="input report-period-field-control" id="reportDate" type="date" value={date} onChange={e => setDate(e.target.value)} /></label>
+            <label className="report-period-field" data-period-control="monthly" hidden={period !== "monthly"}><span className="report-period-field-label">{t("revenue_share_report.period.month")}</span><input className="input report-period-field-control" id="reportMonth" type="month" value={month} onChange={e => setMonth(e.target.value)} /></label>
+            <label className="report-period-field" data-period-control="yearly" hidden={period !== "yearly"}><span className="report-period-field-label">{t("revenue_share_report.period.year")}</span><select className="input report-period-field-control" id="reportYear" value={year} onChange={e => setYear(Number(e.target.value))}>{yearOptions.map(item => <option key={item} value={item}>{item}</option>)}</select></label>
             <div className="report-custom-period" data-period-control="custom" hidden={period !== "custom"}>
-              <label><span>{t("revenue_share_report.period.start")}</span><input className="input" id="reportStartDate" type="date" value={startDate} onChange={e => setStartDate(e.target.value)} /></label>
-              <label><span>{t("revenue_share_report.period.end")}</span><input className="input" id="reportEndDate" type="date" value={endDate} onChange={e => setEndDate(e.target.value)} /></label>
+              <label className="report-period-field"><span className="report-period-field-label">{t("revenue_share_report.period.start")}</span><input className="input report-period-field-control" id="reportStartDate" type="date" value={startDate} onChange={e => setStartDate(e.target.value)} /></label>
+              <label className="report-period-field"><span className="report-period-field-label">{t("revenue_share_report.period.end")}</span><input className="input report-period-field-control" id="reportEndDate" type="date" value={endDate} onChange={e => setEndDate(e.target.value)} /></label>
             </div>
           </div>
           <button className="btn report-filter-refresh" id="refreshRevenueShare" type="button" disabled={loading} onClick={() => Promise.all([loadAccess(), loadReport(), loadHistory()])} aria-label={t(loading ? "revenue_share_report.states.loading" : "revenue_share_report.actions.refresh")} title={t("revenue_share_report.actions.refresh")}>
@@ -565,10 +573,22 @@ export function RevenueShareReportPage() {
           </button>
         </section>
 
-        {!reportConfirmed ? <section className="card" role={loading?"status":"alert"} style={{padding:16}}>
+        {!reportConfirmed ? <section className="card" data-report-loading role={loading?"status":"alert"} style={{padding:16}}>
           {loading?t("revenue_share_report.states.loading"):error||t("revenue_share_report.states.load_failed")}
         </section>:null}
-        <div hidden={!reportConfirmed} style={{display:reportConfirmed?"contents":"none"}} data-revenue-report-confirmed={reportConfirmed}>
+        {reportConfirmed ? <>
+        <section className="report-modern-disclosure report-sales-always-open" id="reportSalesDetails"
+          data-report-sales-details aria-labelledby="reportSalesDetailsTitle">
+          <div className="report-modern-disclosure-heading">
+            <div className="report-modern-disclosure-heading-text">
+              <h2 className="report-modern-disclosure-title-line" id="reportSalesDetailsTitle">
+                <i className="bi bi-graph-up-arrow" aria-hidden="true"></i>
+                <span>{rc("รายละเอียดการคำนวณและยอดขายแยกช่องทาง", "Sales breakdown and calculation details")}</span>
+              </h2>
+              <small>{rc("แสดงสูตร เกณฑ์ และยอด POS / Delivery", "Sales thresholds, formulas and POS / Delivery")}</small>
+            </div>
+          </div>
+          <div className="report-modern-disclosure-body">
         <section className="card report-channel-overview" aria-labelledby="reportChannelsTitle">
           <div className="report-section-heading">
             <div>
@@ -598,7 +618,7 @@ export function RevenueShareReportPage() {
 
         <section className="card report-month-progress" aria-labelledby="reportProgressTitle">
           <div className="report-section-heading">
-            <div><h2 id="reportProgressTitle"><i className="bi bi-bullseye" aria-hidden="true"></i> {rc("Progress ยอด Delivery สะสมรอบบิลนี้", "Delivery progress this billing cycle")}</h2>
+            <div><h2 id="reportProgressTitle"><i className="bi bi-bullseye" aria-hidden="true"></i> {rc("ยอด Delivery สะสมรอบบิลนี้", "Delivery total this billing cycle")}</h2>
               <p>{rc("ติดตามยอดสินค้าที่ชำระแล้ว ไม่รวมค่าส่ง", "Tracks paid merchandise excluding delivery fees")} · {monthLabel}</p></div>
             <span className="report-progress-asof"><i className="bi bi-calendar-check" aria-hidden="true"></i>{rc("ข้อมูล ณ วันที่ ", "As of ")}{displayDate(today)}</span>
           </div>
@@ -630,7 +650,7 @@ export function RevenueShareReportPage() {
             <b aria-hidden="true" className="report-equation-operator">×</b>
             <div className="report-share-rate"><span className="report-equation-icon"><i className="bi bi-percent" aria-hidden="true"></i></span><div><span>{rc("อัตราส่วนแบ่ง", "Share rate")}</span><strong>{money(centralRate)} <small>%</small></strong></div></div>
             <b aria-hidden="true" className="report-equation-operator">=</b>
-            <div className="result"><span className="report-equation-icon"><i className="bi bi-wallet2" aria-hidden="true"></i></span><div><span>{rc("ค่าส่วนแบ่งที่ต้องชำระ", "Delivery share payable")}</span><strong id="deliveryShareAmount">{money(summary.deliveryShareAmount)} <small>{rc("บาท", "THB")}</small></strong></div></div>
+            <div className="result"><span className="report-equation-icon"><i className="bi bi-wallet2" aria-hidden="true"></i></span><div><span>{rc("ส่วนแบ่งตามสูตรจากยอดขายที่ชำระแล้ว (ไม่ใช่ Invoice)", "Calculated share from paid sales (not an invoice)")}</span><strong id="deliveryShareAmount">{money(summary.deliveryShareAmount)} <small>{rc("บาท", "THB")}</small></strong></div></div>
           </div>
           <p className="report-rule-note" id="shareExplanation"><i className="bi bi-shield-check" aria-hidden="true"></i>
             {rc("ยอด Delivery " + money(centralThreshold) + " บาทแรกของรอบบิลได้รับยกเว้น คิดส่วนแบ่งเฉพาะยอดสินค้าที่ชำระแล้วส่วนที่เกินเพดาน และเริ่มนับใหม่เมื่อครบรอบสมัคร", "The first " + money(centralThreshold) + " THB in each anniversary billing cycle is exempt. Only paid Delivery merchandise above the threshold is charged; the exemption resets at renewal.")}</p>
@@ -648,16 +668,13 @@ export function RevenueShareReportPage() {
           </details>
         </section>
 
-        <section className="card report-related-amounts" aria-labelledby="reportRelatedTitle">
-          <div className="report-section-heading">
-            <div><h2 id="reportRelatedTitle"><i className="bi bi-stack" aria-hidden="true"></i> {rc("ยอดที่เกี่ยวข้องอื่น", "Other related totals")}</h2>
-              <p>{rc("ค่าจัดส่ง Lalamove หักจากเครดิตล่วงหน้า ไม่ถูกนำมาคิดเป็นยอดโอน Platform ซ้ำ", "Lalamove delivery costs are debited from prepaid credits and never added to Platform share payable")}</p></div>
           </div>
-          <div className="report-related-grid">
-            <article className="report-related-tile"><span className="report-related-icon"><i className="delivery-bike-line-icon" aria-hidden="true"></i></span><div><span>{rc("ค่าจัดส่งที่ลูกค้าชำระ", "Customer delivery fees")}</span><strong id="customerDeliveryFees">{money(summary.customerDeliveryFees)} <small>{rc("บาท", "THB")}</small></strong><small>{rc("รวมจากออร์เดอร์ในช่วงรายงาน", "From selected period orders")}</small></div></article>
-            <article className="report-related-tile"><span className="report-related-icon"><i className="bi bi-box-seam" aria-hidden="true"></i></span><div><span>{rc("ต้นทุน Lalamove", "Lalamove delivery cost")}</span><strong>{money(summary.lalamoveDeliveryCost)} <small>{rc("บาท", "THB")}</small></strong><small>{rc("ไม่ใช่ฐานคิดส่วนแบ่ง", "Not part of revenue share")}</small></div></article>
-            <article className="report-related-tile report-related-platform"><span className="report-related-icon"><i className="bi bi-wallet2" aria-hidden="true"></i></span><div><span>{rc("ยอดที่ต้องโอนให้ Platform", "Platform amount due")}</span><strong id="platformAmountDue">{money(platformSharePayable)} <small>{rc("บาท", "THB")}</small></strong><small>{platformSharePayable <= 0 ? rc("ไม่มีส่วนแบ่งค้างชำระ", "No share payable") : rc("เฉพาะส่วนแบ่งยอดขาย ไม่รวมค่าขนส่งที่ตัดเครดิตแล้ว", "Revenue share only; prepaid delivery is excluded")}</small></div></article>
-          </div>
+        </section>
+
+        <RevenueShareIssuedInvoiceLedger key={actorScope} tenantId={tenant.id} intlLocale={intlLocale} money={money} displayDate={displayDate} />
+
+        <section className="card report-billing-workspace report-finance-consolidated" id="merchantLegacyPaymentWorkspace" aria-label={rc("ชำระส่วนแบ่งตามรอบเดิม", "Existing period payment")}>
+          <div className="report-finance-invoice-panel">
         <section className={"card report-payment-card" + (noAmountDue ? " report-payment-card-zero" : "")} aria-labelledby="reportPaymentTitle">
           <div className="report-section-heading">
             <div><h2 id="reportPaymentTitle"><i className="bi bi-file-earmark-text" aria-hidden="true"></i> {t("revenue_share_report.payment.title")}</h2><p>{t("revenue_share_report.payment.description")}</p></div>
@@ -695,7 +712,34 @@ export function RevenueShareReportPage() {
               : <div className="report-payment-message" id="revenueSharePaymentMessage" role="status" hidden></div>}
         </section>
 
+          </div>
         </section>
+
+        <details className="report-modern-disclosure" id="reportOtherTotals" data-report-other-totals>
+          <summary>
+            <span className="report-modern-disclosure-heading-text">
+              <span className="report-modern-disclosure-title-line">
+                <i className="bi bi-layers" aria-hidden="true"></i>
+                <span>{rc("รายการที่เกี่ยวข้องและค่าจัดส่ง", "Other totals and delivery costs")}</span>
+              </span>
+              <small>{rc("ตรวจสอบค่าขนส่ง Lalamove และยอดที่ไม่รวมในส่วนแบ่ง", "Review Lalamove costs and excluded totals")}</small>
+            </span>
+            <i className="bi bi-chevron-down" aria-hidden="true"></i>
+          </summary>
+          <div className="report-modern-disclosure-body">
+        <section className="card report-related-amounts" aria-labelledby="reportRelatedTitle">
+          <div className="report-section-heading">
+            <div><h2 id="reportRelatedTitle"><i className="bi bi-stack" aria-hidden="true"></i> {rc("ยอดที่เกี่ยวข้องอื่น", "Other related totals")}</h2>
+              <p>{rc("ค่าจัดส่ง Lalamove หักจากเครดิตล่วงหน้า ไม่ถูกนำมาคิดเป็นยอดโอน Platform ซ้ำ", "Lalamove delivery costs are debited from prepaid credits and never added to Platform share payable")}</p></div>
+          </div>
+          <div className="report-related-grid">
+            <article className="report-related-tile"><span className="report-related-icon"><i className="delivery-bike-line-icon" aria-hidden="true"></i></span><div><span>{rc("ค่าจัดส่งที่ลูกค้าชำระ", "Customer delivery fees")}</span><strong id="customerDeliveryFees">{money(summary.customerDeliveryFees)} <small>{rc("บาท", "THB")}</small></strong><small>{rc("รวมจากออร์เดอร์ในช่วงรายงาน", "From selected period orders")}</small></div></article>
+            <article className="report-related-tile"><span className="report-related-icon"><i className="bi bi-box-seam" aria-hidden="true"></i></span><div><span>{rc("ต้นทุน Lalamove", "Lalamove delivery cost")}</span><strong>{money(summary.lalamoveDeliveryCost)} <small>{rc("บาท", "THB")}</small></strong><small>{rc("ไม่ใช่ฐานคิดส่วนแบ่ง", "Not part of revenue share")}</small></div></article>
+            <article className="report-related-tile report-related-platform"><span className="report-related-icon"><i className="bi bi-wallet2" aria-hidden="true"></i></span><div><span>{rc("ยอดส่วนแบ่งตามสูตร", "Calculated revenue share")}</span><strong id="platformAmountDue">{money(platformSharePayable)} <small>{rc("บาท", "THB")}</small></strong><small>{platformSharePayable <= 0 ? rc("ไม่มีส่วนแบ่งตามสูตร", "No calculated share") : rc("เฉพาะส่วนแบ่งยอดขาย ไม่รวมค่าขนส่งที่ตัดเครดิตแล้ว", "Revenue share only; prepaid delivery is excluded")}</small></div></article>
+          </div>
+        </section>
+          </div>
+        </details>
 
         <details className="report-extra">
           <summary><i className="bi bi-wallet2" aria-hidden="true"></i> {rc("รายละเอียด Wallet และ Lalamove (เพิ่มเติม)", "Wallet and Lalamove details (optional)")} <i className="bi bi-chevron-down" aria-hidden="true"></i></summary>
@@ -756,8 +800,8 @@ export function RevenueShareReportPage() {
 
         </details>
 
-        </div>
-        <details className="report-history-disclosure" open={Boolean(payments?.length)}>
+        </> : null}
+        <details className="report-history-disclosure" id="reportPaymentHistoryDisclosure" open={Boolean(payments?.length)}>
           <summary><i className="bi bi-clock-history" aria-hidden="true"></i><span>{t("revenue_share_report.payment.history_title")} {payments?.length ? "(" + payments.length + ")" : ""}</span><i className="bi bi-chevron-down" aria-hidden="true"></i></summary>
         <section className="card report-history-card" aria-labelledby="reportHistoryTitle">
           <div className="report-section-heading">
