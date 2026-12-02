@@ -64,6 +64,7 @@ export function PosCustomerDisplayPage() {
   const [pairingOpen, setPairingOpen] = useState(false);
   const electronic=useQuickOrderPayment(tenant?.id,displayId,Boolean(profile)&&authState.status==="ready"&&tenantState.status==="ready");
   const lockedPayment=electronic.payment;
+  const settledCustomerPayment=lockedPayment?.terminalVerified===true&&lockedPayment.state==="paid";
   const hideLegacyPayment=electronic.active&&(!electronic.ready||Boolean(electronic.error)||electronic.enabled&&electronic.methods.includes(electronic.preference));
   const snapshot=lockedPayment?{
     ...cartSnapshot,displayId,tenantId:tenant?.id,items:lockedPayment.items||[],subtotal:lockedPayment.amount,beforeVat:lockedPayment.amount,
@@ -168,10 +169,10 @@ export function PosCustomerDisplayPage() {
         </div>
       </header>
 
-      <main className={"display-main" + (displayId.startsWith("quick-order-") ? " display-main--quick-order" : "") + (lockedPayment ? " display-main--electronic"+(lockedPayment.method==="stripe_connect"?" display-main--stripe":"") : "")}>
+      <main className={"display-main" + (displayId.startsWith("quick-order-") ? " display-main--quick-order" : "") + (lockedPayment ? " display-main--electronic"+(lockedPayment.method==="stripe_connect"?" display-main--stripe":"")+(settledCustomerPayment?" display-main--settled":"") : "")}>
         <section className="welcome-card">
           <div><div className="customer-label">{t("pos_customer_display.customer.label")}</div><div id="customerName" className="customer-name">{snapshot?.customerDisplayName || snapshot?.customerName || t("pos_customer_display.customer.walk_in")}</div><div id="customerPhone" className="customer-phone">{snapshot?.customerDisplayPhone || ""}</div></div>
-          <div className="promo-box">{t("pos_customer_display.customer.notice")}</div>
+          {!settledCustomerPayment&&<div className="promo-box">{t("pos_customer_display.customer.notice")}</div>}
         </section>
 
         <section className="cart-card">
@@ -195,8 +196,8 @@ export function PosCustomerDisplayPage() {
 
           {lockedPayment?<QuickOrderPaymentPanel payment={lockedPayment} error={electronic.error} money={value=>money(value,formatNumber)} customer/>:
             !hideLegacyPayment?<PosCustomerDisplayPayment snapshot={snapshot} tenantId={tenant.id} displayId={displayId} t={t} formatNumber={formatNumber}/>:null}
-          <div id="displayThanks" className="display-thanks" hidden={snapshot?.status === "paid"}>{t("pos_customer_display.payment.thanks")}</div>
-          <div id="paidState" className="paid-state" hidden={snapshot?.status !== "paid"}>{t("pos_customer_display.payment.thanks")}</div>
+          <div id="displayThanks" className="display-thanks" hidden={snapshot?.status === "paid"&&!settledCustomerPayment}>{t("pos_customer_display.payment.thanks")}</div>
+          <div id="paidState" className="paid-state" hidden={snapshot?.status !== "paid"||settledCustomerPayment}>{t("pos_customer_display.payment.thanks")}</div>
         </section>
       </main>
       <footer className="display-footer"><span></span><span id="updatedAt">{updatedAt ? t("pos_customer_display.status.updated", { time: new Date(updatedAt).toLocaleTimeString("th-TH", {timeZone:"Asia/Bangkok"}) }) : ""}</span></footer>

@@ -22,6 +22,21 @@ export function QuickOrderPaymentPanel({payment,error="",money,customer=false}){
  },[payable,payment?.method,payment?.recipientId,payment?.amount]);
  if(!payment)return null;
  const amount=money(payment.amount)+" บาท",state=payment.state;
+ // The customer confirmation is a terminal, server-verified presentation
+ // only. Keep the cashier panel and all payment decisions unchanged.
+ if(customer&&payment.terminalVerified===true&&state==="paid"){
+  return <section className="quick-electronic-payment quick-electronic-payment--customer quick-electronic-payment--settled" aria-live="polite">
+   <div className="quick-electronic-success">
+    <div className="quick-electronic-success-icon"><i className="bi bi-check-lg" aria-hidden="true"/></div>
+    <strong className="quick-electronic-success-title">ชำระเงินสำเร็จ</strong>
+    <div className="quick-electronic-success-details">
+     <span>เลขที่บิล {payment.billNo}</span>
+     <span><i className={payment.method==="stripe_connect"?"bi bi-credit-card":"bi bi-qr-code"} aria-hidden="true"/> {payment.method==="stripe_connect"?"Stripe (Sandbox)":"PromptPay / โอนเงิน"}</span>
+    </div>
+   </div>
+  </section>;
+ }
+
  const showTimer=payable&&Boolean(qr||payload);
  const countdown=<span className="quick-electronic-countdown"><span>เวลาที่เหลือ</span><strong>{String(Math.floor(remaining/60)).padStart(2,"0")}:{String(remaining%60).padStart(2,"0")}</strong></span>;
 

@@ -11,7 +11,7 @@ test("Stripe counter display renders the short local QR and clears it on payment
  const entry=join(dir,"entry.jsx");
  await writeFile(entry,`import React,{useState} from "react";import {createRoot} from "react-dom/client";import {QuickOrderPaymentPanel} from "@/components/QuickOrderPaymentPanel";import {QuickOrderPaymentDialog} from "@/components/QuickOrderPaymentDialog";
  const base={orderId:"test-order",billNo:"B261202-00001",method:"stripe_connect",environment:"test",state:"checkout_open",payable:true,amount:315,expiresAtMs:Date.now()+60000,checkoutUrl:"https://asia-southeast1-chat-45754.cloudfunctions.net/openQuickOrderPayment?k="+"a".repeat(48)};
- function Fixture(){const [p,setP]=useState(base),[e,setE]=useState("");if(location.hash==="#modal")return <QuickOrderPaymentDialog payment={p} error={e} money={v=>v.toFixed(2)} onAction={action=>{document.body.dataset.action=action;}}/>;return <><button onClick={()=>{setP(base);setE("");}}>reset</button><button onClick={()=>setP({...base,state:"paid",terminalVerified:true,payable:false})}>paid</button><button onClick={()=>setP({...base,method:"promptpay",state:"awaiting",recipientId:"0810000000",recipientName:"Fixture",expiresAtMs:Date.now()+60000})}>promptpay</button><button onClick={()=>setP(p=>({...p,state:"observed",payable:false,noticeObserved:true}))}>observed</button><button onClick={()=>setE("unavailable")}>error</button><button onClick={()=>setP({...base,expiresAtMs:Date.now()-1})}>expired</button><button onClick={()=>setP({...base,checkoutUrl:"https://example.test/"})}>invalid</button><QuickOrderPaymentPanel payment={p} error={e} money={v=>v.toFixed(2)} customer/></>};createRoot(document.getElementById("root")).render(<Fixture/>);`);
+ function Fixture(){const [p,setP]=useState(base),[e,setE]=useState("");if(location.hash==="#modal")return <QuickOrderPaymentDialog payment={p} error={e} money={v=>v.toFixed(2)} onAction={action=>{document.body.dataset.action=action;}}/>;return <><button onClick={()=>{setP(base);setE("");}}>reset</button><button onClick={()=>setP({...base,state:"paid",terminalVerified:true,payable:false})}>paid</button><button onClick={()=>setP({...base,method:"promptpay",state:"paid",terminalVerified:true,payable:false})}>promptpay-paid</button><button onClick={()=>setP({...base,method:"promptpay",state:"awaiting",recipientId:"0810000000",recipientName:"Fixture",expiresAtMs:Date.now()+60000})}>promptpay</button><button onClick={()=>setP(p=>({...p,state:"observed",payable:false,noticeObserved:true}))}>observed</button><button onClick={()=>setE("unavailable")}>error</button><button onClick={()=>setP({...base,expiresAtMs:Date.now()-1})}>expired</button><button onClick={()=>setP({...base,checkoutUrl:"https://example.test/"})}>invalid</button><QuickOrderPaymentPanel payment={p} error={e} money={v=>v.toFixed(2)} customer/></>};createRoot(document.getElementById("root")).render(<Fixture/>);`);
  const output=await build({configFile:false,plugins:[react()],resolve:{alias:{"@":resolve("react-app/src")}},logLevel:"error",define:{"process.env.NODE_ENV":JSON.stringify("production")},build:{write:false,minify:false,lib:{entry,formats:["iife"],name:"POSFixture"}}});
  const bundle=(Array.isArray(output)?output[0]:output).output.find(x=>x.type==="chunk").code;
  browser=await chromium.launch({channel:"chrome",headless:true});
@@ -94,6 +94,31 @@ test("Stripe counter display renders the short local QR and clears it on payment
  }
  const source=await readFile("react-app/src/pages/PosCustomerDisplayPage.jsx","utf8");
  assert.ok(source.indexOf("{!lockedPayment&&<>")<source.indexOf('id="subtotal"')&&source.indexOf("</>}",source.indexOf('id="vatMode"'))<source.indexOf('id="grandTotal"'));
+ // Customer success uses the verified terminal state for both methods.
+ for(const method of ["stripe_connect","promptpay"]){
+  await page.evaluate(method=>{
+   const main=document.querySelector(".display-main");
+   main.classList.toggle("display-main--stripe",method==="stripe_connect");
+   main.classList.add("display-main--settled");
+   main.querySelector(".promo-box")?.remove();
+   [...document.querySelectorAll("#root button")].find(el=>el.textContent===(method==="promptpay"?"promptpay-paid":"paid")).click();
+  },method);
+  await page.locator(".quick-electronic-success").waitFor({state:"visible"});
+  assert.equal(await page.getByText("ชำระเงินสำเร็จ",{exact:true}).count(),1);
+  assert.match(await page.locator(".quick-electronic-success-details").textContent(),method==="stripe_connect"?/Stripe/:/PromptPay/);
+  assert.equal(await page.locator("[data-thai-payment-qr],.quick-electronic-stripe img,.quick-electronic-countdown").count(),0);
+  for(const [width,height] of [[1920,1080],[1920,820],[1649,928],[1649,741],[1440,768],[1366,768],[1280,720]]){
+   await page.setViewportSize({width,height});
+   const r=await page.evaluate(()=>{
+    const rect=s=>document.querySelector(s).getBoundingClientRect();
+    const c=rect(".total-card"),p=rect(".quick-electronic-payment--settled"),s=rect(".quick-electronic-success"),t=rect(".display-thanks"),i=rect(".quick-electronic-success-icon");
+    return {cardBottom:c.bottom,thanksBottom:t.bottom,panelTop:p.top,panelBottom:p.bottom,successTop:s.top,successBottom:s.bottom,iconWidth:i.width,scroll:document.querySelector(".total-card").scrollHeight-document.querySelector(".total-card").clientHeight};
+   });
+   assert.ok(r.iconWidth>=72&&r.successTop>=r.panelTop-1&&r.successBottom<=r.panelBottom+1&&Math.abs((r.successTop-r.panelTop)-(r.panelBottom-r.successBottom))<=3&&r.cardBottom-r.thanksBottom<=16&&r.thanksBottom<=height&&r.scroll<=1,JSON.stringify({method,width,height,...r}));
+   console.log("settled fit",method,width,height);
+  }
+ }
+ if(process.env.PENGUIN_SETTLED_SCREENSHOT){await page.setViewportSize({width:1649,height:741});await page.screenshot({path:process.env.PENGUIN_SETTLED_SCREENSHOT});}
  // Render the actual React component with the shared modal CSS and the
  // cashier route CSS, rather than a hand-written approximation.
  const modalPage=await browser.newPage({viewport:{width:1649,height:741}});
