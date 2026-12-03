@@ -169,3 +169,27 @@ integrity checks, not external signatures; the latest revision is checked,
 not the entire historical chain on every operation. No migration of real
 data or production deployment was performed. The only caller remains
 the emulator-only journal with its project and host isolation guard.
+
+## Native Firebase adoption preflight and legacy pricing compatibility
+Read-only inspection of the actual chat-45754 database on 2026-12-03
+found four non-system tenants (two active), no M7 consent requests,
+a configured central receiver/PromptPay and bank_transfer collection
+selection, confirmed receiver binding but zero currently connected
+Platform PG Connect devices. One existing paid Delivery row did not
+satisfy the strict paid-sales reader. No production documents were changed.
+The production Master pricing record predates monthlySlipQuota. The existing
+subscription pricing/Delivery quota contract defaults that absent field to
+100; consent now uses that exact established default only when the property
+is absent. Explicit malformed quota and missing monetary fields still fail
+closed. Production pricing re-read yields monthly 590, annual 5900, quota 100.
+
+The new Superadmin-only native preflight reads the current owner, consent,
+Master offer, legacy obligation existence, independent hold, central receiver,
+selected rail, current device binding and bounded paid-order snapshot in
+one read-only Firestore transaction. It never accesses the LUKKAJA database,
+never exposes beneficiary details/digest, and cannot certify bank settlement
+or authorize activation. The private beneficiary snapshot digest is bound to
+the canonical configured receiving account and revision, not a Slip2Go key.
+A configured bank rail and paired device do not prove bank settlement.
+The hypothetical start is the current Bangkok date, not an actual adoption.
+No retroactive invoices are issued. The current limit is 5,000 order rows.

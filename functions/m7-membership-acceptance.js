@@ -4,7 +4,7 @@
 const {createHash,randomUUID}=require("node:crypto");
 const {onCall,HttpsError}=require("./managed-email-callable");
 const {getFirestore,FieldValue}=require("firebase-admin/firestore");
-const {PRICING_DOC,calculatePricing}=require("./subscription-pricing-core");
+const {PRICING_DOC,DEFAULT_PRICING,calculatePricing}=require("./subscription-pricing-core");
 const {readThresholdHistory,thresholdForCycle}=require("./delivery-threshold-schedule");
 const {bangkokDateKey}=require("./billing-anniversary");
 const {schedule}=require("./m7-billing-candidates");
@@ -15,6 +15,12 @@ const fail=(code,message)=>{throw new HttpsError(code,message);};
 const digest=value=>createHash("sha256").update(JSON.stringify(value)).digest("hex");
 const number=(v,min,max)=>typeof v==="number"&&Number.isFinite(v)&&v>=min&&v<=max&&Math.abs(v*100-Math.round(v*100))<0.00001;
 function offers(tenantId,raw,day){
+ // Historical Master rows predate the quota field. The established
+ // subscriptionPricing/loadPricing and Delivery quota use 100 in that
+ // case. Only absent quota gets this compatibility default; never
+ // replace explicit invalid values or silently invent a monetary term.
+ if(raw&&typeof raw==="object"&&!Object.hasOwn(raw,"monthlySlipQuota"))
+  raw={...raw,monthlySlipQuota:DEFAULT_PRICING.monthlySlipQuota};
  if(!raw||!number(raw.monthlyPrice,0.01,1000000)||!number(raw.deliveryThreshold,1,1000000000)||
  !number(raw.deliveryShareRate,0,100)||!Number.isInteger(raw.monthlySlipQuota)||raw.monthlySlipQuota<0||raw.monthlySlipQuota>1000000||
  !Number.isInteger(raw.annualMonths)||raw.annualMonths!==12||!["none","amount","percent"].includes(raw.discountType)||

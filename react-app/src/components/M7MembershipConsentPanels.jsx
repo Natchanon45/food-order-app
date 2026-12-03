@@ -1,3 +1,4 @@
+import {M7NativeAdoptionPreflight} from "@/components/M7NativeAdoptionPreflight";
 import {M7PaymentHistoryAudit} from "@/components/M7PaymentHistoryAudit";
 import {useEffect,useState} from "react";
 import {readOwnMembershipConsent,readPlatformMembershipConsent,submitMembershipConsent,rejectMembershipConsent} from "@/data/m7MembershipConsent";
@@ -89,6 +90,7 @@ export function M7PlatformMembershipReview({tenantId}){
     <button type="button" className="btn btn-sm" disabled={busy||note.trim().length<20} onClick={reject}>ปฏิเสธ</button>
     <p role="status">ยังไม่อนุมัติเปิดใช้: ระบบ Invoice, Service Credit และ Hold ต้องพร้อมก่อน</p>
    </>:<p>{state.data?.latest?.status==="rejected"?"คำขอล่าสุดถูกปฏิเสธ":"ยังไม่มีคำขอจาก Owner"}</p>}
+   <M7NativeAdoptionPreflight key={"preflight-"+tenantId} tenantId={tenantId}/>
    <M7PaymentHistoryAudit key={tenantId} tenantId={tenantId}/>
    {message?<p role="status">{message}</p>:null}<button type="button" className="btn btn-sm" disabled={busy} onClick={refresh}><i className="bi bi-arrow-clockwise" aria-hidden="true"/> รีเฟรช</button>
   </div>:null}

@@ -81,3 +81,13 @@ test("review can reject but cannot activate, clear hold, create invoice or grant
  assert.deepEqual(entries.get("tenants/"+tid),before);assert.equal(writes.length,3);
  await rejected(call(superadmin,"review",{...request,action:"reject"}),"failed-precondition");
 });
+
+test("historical master missing quota uses established 100, explicit malformed quota fails",async()=>{
+ const old={...raw};delete old.monthlySlipQuota;
+ assert.deepEqual(offers(tid,old,"2026-12-03"),offers(tid,raw,"2026-12-03"));
+ for(const invalid of [null,"100",-1,1.5])assert.throws(()=>offers(tid,{...raw,monthlySlipQuota:invalid},"2026-12-03"));
+ const {entries,call}=setup();entries.set("platformSettings/subscriptionPricing",old);
+ const result=await call(owner,"own");assert.equal(result.writeEnabled,true);
+ const o=result.offers[0];assert.equal(o.price.monthlySlipQuota,100);
+ assert.equal((await call(owner,"submit",{planCode:o.planCode,offerDigest:o.offerDigest,accepted:true})).latest.status,"pending");
+});

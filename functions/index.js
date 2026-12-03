@@ -559,3 +559,6 @@ exports.reviewPlatformM7MembershipConsent = m7MembershipConsent.reviewPlatformM7
 
 // Read-only historical finance claim inspection, never an activation gate.
 exports.getPlatformM7PaymentHistoryAudit = require("./m7-payment-history-audit").getPlatformM7PaymentHistoryAudit;
+
+// Native Firebase preflight: no approval or financial writer.
+exports.getPlatformM7NativeAdoptionPreflight = require("./m7-native-adoption-preflight").getPlatformM7NativeAdoptionPreflight;
