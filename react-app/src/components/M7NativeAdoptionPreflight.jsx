@@ -12,6 +12,7 @@ function validate(d,tenantId){
  !["bank_transfer","stripe","legacy"].includes(d.receiver?.method)||
  !["configured","promptPayReady","accountConfirmed","bankCollectionReady"].every(k=>typeof d.receiver[k]==="boolean")||
  !count(d.receiver.connectedDevices)||(!d.historyTruncated&&!["rowsRead","invalidPaidRows","excludedBefore","excludedFuture"].every(k=>count(d.sales?.[k]))))throw Error("M7_PREFLIGHT_UNVERIFIED");
+ if(d.salesProvenance!=null&&(!["paidRows","excludedBefore","excludedFuture","testStripe","cashAttested","bankAttested","legacyProviderRecorded","unattributed","invalid","financialReview"].every(k=>count(d.salesProvenance[k]))||typeof d.salesProvenance.historyTruncated!=="boolean"||d.salesProvenance.sourceCertified!==false||d.salesProvenance.canIssueRealInvoice!==false))throw Error("M7_PROVENANCE_UNVERIFIED");
  return d;
 }
 export function M7NativeAdoptionPreflight({tenantId}){
@@ -39,6 +40,14 @@ export function M7NativeAdoptionPreflight({tenantId}){
    {row("ยืนยันบัญชี PG Connect",data.receiver.accountConfirmed)}
    <p>ช่องทาง: {data.receiver.method==="bank_transfer"?"โอนเงิน":data.receiver.method==="stripe"?"Stripe":"ระบบเดิม"} · PG Connect ส่วนกลาง: {data.receiver.connectedDevices} เครื่อง</p>
    {data.historyTruncated?<p>ยอดขายเกินขอบเขตตรวจสอบ 5,000 รายการ</p>:<p>ตรวจออเดอร์ {data.sales.rowsRead} รายการ · ข้อมูลชำระแล้วผิดรูปแบบ {data.sales.invalidPaidRows} รายการ · ก่อนวันเริ่มสมมติ {data.sales.excludedBefore} รายการ</p>}
+   {data.salesProvenance?<div className="report-membership-terms-grid" data-m7-sales-provenance>
+    <div><span>ยอดขาย Delivery ที่บันทึกว่าชำระแล้ว</span><strong>{data.salesProvenance.paidRows} รายการ</strong></div>
+    <div><span>Stripe TEST (ไม่นำไปเรียกเก็บ)</span><strong>{data.salesProvenance.testStripe} รายการ</strong></div>
+    <div><span>Cashier ยืนยันเงินสด / เงินโอน</span><strong>{data.salesProvenance.cashAttested} / {data.salesProvenance.bankAttested}</strong></div>
+    <div><span>ก่อนวันเริ่มเงื่อนไขใหม่</span><strong>{data.salesProvenance.excludedBefore} รายการ</strong></div>
+    <div><span>ต้องตรวจหลักฐานหรือรายการปรับปรุง</span><strong>{data.salesProvenance.unattributed+data.salesProvenance.invalid+data.salesProvenance.financialReview+data.salesProvenance.legacyProviderRecorded} รายการ</strong></div>
+    {data.salesProvenance.historyTruncated?<p>ข้อมูลเกินขอบเขตตรวจสอบหลักฐาน ยังสรุปไม่ได้</p>:null}
+   </div>:null}
    <p>ผลตรวจเบื้องต้น ไม่ใช่การอนุมัติสมาชิกหรือยืนยันเงินเข้า และยังไม่อนุญาตให้เริ่มเรียกเก็บเงิน</p>
   </div>:null}
  </section>;

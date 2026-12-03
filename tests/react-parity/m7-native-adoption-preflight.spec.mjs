@@ -44,7 +44,7 @@ test("actual Firestore preflight: current consent, historical pricing, paid orde
   const r=await inspect(input);
   assert.equal(r.pricingAvailable,true);assert.equal(r.checks.pendingConsent,true);assert.equal(r.checks.currentOffer,true);
   assert.equal(r.receiver.configured,true);assert.equal(r.receiver.accountConfirmed,true);assert.equal(r.receiver.bankCollectionReady,false);
-  assert.equal(r.sales.invalidPaidRows,1);assert.equal(r.sourceCertified,false);assert.equal(r.writesPerformed,false);
+  assert.equal(r.sales.invalidPaidRows,1);assert.equal(r.salesProvenance.paidRows,1);assert.equal(r.salesProvenance.invalid,1);assert.equal(r.sourceCertified,false);assert.equal(r.writesPerformed,false);
   assert.equal((await root.get()).updateTime.isEqual(before),true);
   assert.ok(!JSON.stringify(r).includes(receiver.receiver.accountNumber));assert.ok(!JSON.stringify(r).includes("beneficiaryDigest"));
   await price.update({monthlyPrice:600});await root.update({revenueShareSuspended:true});

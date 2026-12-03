@@ -28,7 +28,7 @@ function witness(item,current,confirmed,now){
 function walletCandidate({witness:w,request:r,hold:h,receiver,collection,activeRef,tenant,settings,wallet,now}){
  if(!w||w.paymentVerified!==false||collection?.configured!==true||collection.selectedMethod!=="bank_transfer"||
   tenant?.active!==true||settings?.accountMode!=="fod_central"||settings.fodCentralApproved!==true||
-  !r||!h||r.status!=="pending"||r.postedToRealWallet===true||h.status!=="reserved"||
+  !r||!h||h.purpose&&h.purpose!=="wallet_topup"||r.purpose&&r.purpose!=="wallet_topup"||r.status!=="pending"||r.postedToRealWallet===true||h.status!=="reserved"||
   r.id!==h.referenceId||r.referenceId!==h.referenceId||r.tenantId!==h.tenantId||activeRef!==r.id||
   r.currency!=="THB"||h.currency!=="THB"||r.amountSatang!==w.amountSatang||h.amountSatang!==w.amountSatang||
   !integer(r.createdAtMs)||!integer(r.expiresAtMs)||r.createdAtMs>=r.expiresAtMs||

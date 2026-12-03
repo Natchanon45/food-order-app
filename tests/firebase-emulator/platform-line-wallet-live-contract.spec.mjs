@@ -32,6 +32,11 @@ test("actual PG Connect HTTP handler: wrong receiver, credit once, cross-device 
  for(const p of [a,b])assert.equal((await http("platformConnectDeviceStatus",p.pairingToken)).code,200);
  const create=(amount,referenceId=randomUUID())=>topup.run({auth:owner,data:{action:"create",amount,referenceId}});
  assert.equal((await topup.run({auth:owner,data:{action:"read"}})).available,true);
+ // A foreign-purpose hold must never be overwritten or credited as Wallet.
+ const hold=db.collection("platformPromptPayWalletAmountHoldsV1").doc("THB-30200");
+ await hold.set({purpose:"m7_invoice",status:"observed",referenceId:randomUUID(),tenantId,
+  currency:"THB",amountSatang:30200,expiresAtMs:Date.now()-1,blockedUntilMs:Date.now()+60000});
+ await assert.rejects(create("302.00"),e=>e.code==="failed-precondition");
  const request=(await create("300.00")).item,id=request.id;
  const payload=(extra={})=>({eventId:"a".repeat(64),source:"line_scb_connect",appPackage:"jp.naver.line.android",amount:"300.00",receiverSuffix:"X-0123",bankDisplayTime:new Date().toISOString(),deviceObservedAt:new Date().toISOString(),...extra});
  const send=(p,item)=>http("platformConnectDeviceNotifications",p.pairingToken,item);

@@ -7,6 +7,7 @@ const receiverPolicy=require("./platform-connect-receiver-policy");
 const {offers}=require("./m7-membership-acceptance")._privateForTests;
 const {bangkokDateKey}=require("./billing-anniversary");
 const {auditRows,MAX_ROWS}=require("./m7-paid-delivery-audit");
+const provenance=require("./m7-native-sales-provenance");
 const {getFirestore}=require("firebase-admin/firestore");
 const {onCall,HttpsError}=require("./managed-email-callable");
 const ID=/^[A-Za-z0-9_-]{3,160}$/;
@@ -68,9 +69,13 @@ async function readSnapshot(tx,db,tenantId,now){
   requestId?tx.get(consent.collection("requests").doc(requestId)):null,
   tx.get(root.collection("orders").limit(MAX_ROWS+1))
  ]);
- return evaluate({tenantId,tenant,owner:owner?.data(),request:request?.data(),pricing:pricing.data(),
+ const orderRows=orders.docs.map(d=>({id:d.id,data:d.data()}));
+ const result=evaluate({tenantId,tenant,owner:owner?.data(),request:request?.data(),pricing:pricing.data(),
   collection:collection.data(),receiverSnap,pairing:pairing.data(),legacy,
-  orderRows:orders.docs.map(d=>({id:d.id,data:d.data()})),now});
+  orderRows,now});
+ const day=bangkokDateKey(now);
+ result.salesProvenance=orderRows.length<=MAX_ROWS?await provenance.inspectRows(tx,db,{tenantId,anchor:day,asOf:day,rows:orderRows}):null;
+ return result;
 }
 async function inspect({db,auth,data,now=new Date()}){
  if(!ID.test(auth?.uid||""))throw new HttpsError("unauthenticated","Sign-in required");

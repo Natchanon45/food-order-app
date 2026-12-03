@@ -268,7 +268,7 @@ exports.platformConnectDeviceNotifications=onRequest(options,async(req,res)=>{
      const hold=holdSnap.data();
      if(!previous.exists){
       let decision=null,targetReqRef,walletRef,topupRef,ledgerRef;
-      if(hold?.status==="reserved"&&/^[A-Za-z0-9_-]{1,128}$/.test(hold.tenantId||"")&&/^[a-f0-9-]{36}$/.test(hold.referenceId||"")){
+      if(hold?.status==="reserved"&&(!hold.purpose||hold.purpose==="wallet_topup")&&/^[A-Za-z0-9_-]{1,128}$/.test(hold.tenantId||"")&&/^[a-f0-9-]{36}$/.test(hold.referenceId||"")){
        const target=db.collection("tenants").doc(hold.tenantId);
        targetReqRef=target.collection("platformPromptPayWalletRequestsV1").doc(hold.referenceId);
        walletRef=target.collection("settings").doc("lalamoveWallet");

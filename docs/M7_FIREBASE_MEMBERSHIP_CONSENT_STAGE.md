@@ -248,3 +248,34 @@ because they use the same central receiver documents. No real payment or
 M7 activation was exercised. M7 still needs a native issued-invoice
 writer and cross-purpose unique candidate/claim reconciliation; Stripe
 live readiness is independent.
+
+## Native QR/Stripe invoice collection acceptance and paid-sale provenance
+The new native collection contract binds a request to the immutable invoice,
+its net amount after Service Credit, beneficiary revision, tenant, and exact
+payment purpose. The guarded emulator journal exercises the existing global
+Wallet amount-hold namespace, LINE witness fingerprint, and Stripe live-intent
+claim namespace. Observed LINE notices are not bank-authenticated settlement;
+only an independent synthetic statement reference completes a fixture QR
+invoice. QR cancellation and expiry preserve the amount buffer and cannot
+modify a replacement hold. Synthetic Stripe session/intent objects must
+match live mode, invoice, account, purpose, amount, and checkout attempt.
+The emulator rejects TEST, wallet-purpose, stale/duplicate or mismatched
+proofs. No actual Stripe API, real QR payload, bank transfer or live invoice
+was created. The Wallet matcher/creator now reject foreign-purpose holds,
+and the existing actual PG Connect handler was regression-tested in the demo.
+The new native invoice payment writer remains unexported and emulator-only;
+production invoice collection, bank verification, refund/dispute handling
+and activation are not enabled.
+
+Superadmin native preflight additionally joins paid Delivery records to
+private cashier cash receipt, PG Connect reconciliation, late-slip review,
+historical provider and Stripe TEST draft records. The COD cash writer
+historically uses server-generated ISO text; attribution checks the matching
+private audit and exact amount rather than trusting an ISO paidAt alone.
+TEST payments with a matching private test draft are reported separately,
+not certified revenue. Missing, conflicting, refunded or unattributed
+records need review. Counts are advisory, not certified balances or amounts
+for issuance; no order or proof identifiers are returned. Up to 5,000 order
+rows and 100 evidence joins; truncation is explicit. Cashier attestation is
+not an independent bank signature. The existing raw paidAt audit is
+intentionally retained separately; it still flags string timestamps.

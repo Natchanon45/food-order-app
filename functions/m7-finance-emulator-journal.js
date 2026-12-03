@@ -177,6 +177,137 @@ function reviewFixtureProof(db,tenantId,key,attemptId,{reviewerUid,action,note,b
   return {created:true,attemptStatus:status};
  });
 }
+// Native collection integration test adapter. Uses the same amount lock as
+// the live Wallet matcher, but only in the isolated demo project. No QR is
+// returned or money requested. LINE observation does not settle the invoice.
+const nativeCollection=require("./m7-native-collection-policy");
+const lineMatch=require("./platform-line-match-policy");
+function reserveFixtureQr(db,tenantId,key,{referenceId,receiver,now}){
+ return transaction(db,tenantId,async(s,tx)=>{
+  const i=getInvoice(s,key);
+  const ref=db.collection("m7EmulatorQrRequests").doc(referenceId);
+  const old=await tx.get(ref);
+  if(old.exists){
+   const r=old.data();
+   check(r.tenantId===tenantId&&r.invoiceKey===key&&r.invoiceDigest===i.immutableDigest&&
+    i.pendingAttemptId===referenceId&&r.status==="pending","QR_REQUEST_CONFLICT");
+   return {created:false,request:r};
+  }
+  const {request,hold}=nativeCollection.qrRequest({invoice:i,referenceId,receiver,now});
+  const holdRef=db.collection("platformPromptPayWalletAmountHoldsV1").doc("THB-"+request.amountSatang);
+  const existing=await tx.get(holdRef);
+  check(!nativeCollection.holdOccupied(existing.data(),now),"QR_AMOUNT_RESERVED");
+  tx.create(ref,{...request,synthetic:true});tx.set(holdRef,{...hold,synthetic:true});
+  i.status="pending_review";i.pendingAttemptId=referenceId;
+  return {created:true,request};
+ });
+}
+function observeFixtureQr(db,tenantId,key,{referenceId,receiver,current,confirmed,notice,now}){
+ return transaction(db,tenantId,async(s,tx)=>{
+  const i=getInvoice(s,key),ref=db.collection("m7EmulatorQrRequests").doc(referenceId);
+  const r=(await tx.get(ref)).data();
+  check(r?.synthetic===true&&r.tenantId===tenantId&&r.invoiceKey===key,"QR_REQUEST_SCOPE");
+  const w=lineMatch.witness(notice,current,confirmed,now);
+  check(w,"QR_WITNESS");
+  const root=db.collection("platformPrivateSettings").doc("connectPairingUatV1");
+  const witnessRef=root.collection("noticeFingerprintsV1").doc(w.fingerprint);
+  const holdRef=db.collection("platformPromptPayWalletAmountHoldsV1").doc("THB-"+r.amountSatang);
+  const [prior,hold]=await Promise.all([tx.get(witnessRef),tx.get(holdRef)]);
+  if(prior.exists){
+   check(prior.data().referenceId===referenceId&&prior.data().invoiceKey===key&&r.status==="observed","QR_WITNESS_REUSED");
+   return {created:false,observed:true,paymentVerified:false};
+  }
+  const match=nativeCollection.invoiceCandidate({witness:w,request:r,hold:hold.data(),invoice:i,receiver,
+   confirmedReceiverRevision:current.revision,collection:{configured:true,selectedMethod:"bank_transfer"},activeRef:i.pendingAttemptId,now});
+  check(match,"QR_MATCH_REJECTED");
+  tx.create(witnessRef,{referenceId,tenantId,invoiceKey:key,trustLevel:w.trustLevel,synthetic:true,paymentVerified:false});
+  tx.update(ref,{status:"observed",noticeFingerprint:w.fingerprint,paymentVerified:false});
+  tx.update(holdRef,{status:"observed"});
+  // Pending review retains the debt and does not release existing holds.
+  return {created:true,observed:true,paymentVerified:false};
+ });
+}
+function closeFixtureQr(db,tenantId,key,{referenceId,now,action}){
+ check(["cancel","expire"].includes(action)&&Number.isSafeInteger(now),"QR_CLOSE_INPUT");
+ return transaction(db,tenantId,async(s,tx)=>{
+  const i=getInvoice(s,key),ref=db.collection("m7EmulatorQrRequests").doc(referenceId);
+  const r=(await tx.get(ref)).data();
+  check(r?.synthetic===true&&r.tenantId===tenantId&&r.invoiceKey===key&&r.invoiceDigest===i.immutableDigest,"QR_REQUEST_SCOPE");
+  const status=action==="cancel"?"canceled":"expired";
+  if(r.status===status)return {created:false,status};
+  check(r.status==="pending"&&i.status==="pending_review"&&i.pendingAttemptId===referenceId&&
+   (action==="cancel"?now<r.expiresAtMs:now>=r.expiresAtMs),"QR_CLOSE_NOT_ALLOWED");
+  const holdRef=db.collection("platformPromptPayWalletAmountHoldsV1").doc("THB-"+r.amountSatang),h=(await tx.get(holdRef)).data();
+  // Never update a replacement reservation after this request expires.
+  if(h?.referenceId===referenceId&&h.purpose===nativeCollection.QR_PURPOSE)
+   tx.update(holdRef,{status,blockedUntilMs:Math.max(h.blockedUntilMs,now+nativeCollection.BUFFER)});
+  tx.update(ref,{status,closedAtMs:now});i.status="issued";delete i.pendingAttemptId;
+  return {created:true,status};
+ });
+}
+function reviewFixtureQr(db,tenantId,key,{referenceId,reviewerUid,bankReference,amountSatang,beneficiaryDigest,note}){
+ check(/^fixture-superadmin-[a-z0-9-]{1,100}$/.test(reviewerUid||"")&&
+  /^fixture-bank-[a-z0-9-]{1,100}$/.test(bankReference||"")&&typeof note==="string"&&note.trim().length>=20&&note.length<=600,"QR_REVIEW_INPUT");
+ return transaction(db,tenantId,async(s,tx)=>{
+  const i=getInvoice(s,key),ref=db.collection("m7EmulatorQrRequests").doc(referenceId);
+  const r=(await tx.get(ref)).data();
+  check(r?.synthetic===true&&r.tenantId===tenantId&&r.invoiceKey===key&&r.invoiceDigest===i.immutableDigest&&
+   r.amountSatang===amountSatang&&r.beneficiaryDigest===beneficiaryDigest&&i.beneficiaryDigest===beneficiaryDigest,"QR_REVIEW_SCOPE");
+  const proofDigest=store.digest([referenceId,reviewerUid,bankReference,amountSatang,beneficiaryDigest,note]);
+  const auditRef=db.collection("m7EmulatorQrReviewEvents").doc(referenceId),audit=await tx.get(auditRef);
+  if(audit.exists){
+   check(audit.data().proofDigest===proofDigest&&r.status==="approved"&&i.status==="paid"&&i.syntheticBankCents===amountSatang,"QR_REVIEW_CONFLICT");
+   return {created:false,invoice:i};
+  }
+  check(r.status==="observed"&&i.status==="pending_review"&&i.pendingAttemptId===referenceId&&
+   i.grossCents-i.appliedCreditCents===amountSatang&&i.syntheticBankCents===0&&SHA.test(r.noticeFingerprint||""),"QR_REVIEW_STALE");
+  const root=db.collection("platformPrivateSettings").doc("connectPairingUatV1");
+  const witness=(await tx.get(root.collection("noticeFingerprintsV1").doc(r.noticeFingerprint))).data();
+  check(witness?.referenceId===referenceId&&witness.tenantId===tenantId&&witness.invoiceKey===key&&witness.paymentVerified===false,"QR_WITNESS_DRIFT");
+  const evidence={transRef:bankReference};
+  const refs=require("./finance-slip-claims").bankReferenceClaimIds(evidence).map(id=>db.collection("financeSlipClaims").doc(id));
+  await checkClaimsInTransaction(tx,[...refs,...legacyClaimRefs(db,evidence)]);
+  const holdRef=db.collection("platformPromptPayWalletAmountHoldsV1").doc("THB-"+amountSatang),h=(await tx.get(holdRef)).data();
+  for(const claim of refs)tx.create(claim,{tenantId,channel:"m7_fixture",recordId:referenceId,synthetic:true,createdAt:FieldValue.serverTimestamp()});
+  if(h?.referenceId===referenceId&&h.purpose===nativeCollection.QR_PURPOSE)tx.update(holdRef,{status:"approved"});
+  tx.create(auditRef,{tenantId,key,referenceId,proofDigest,reviewerUid,synthetic:true,createdAt:FieldValue.serverTimestamp()});
+  tx.update(ref,{status:"approved",proofDigest});
+  i.status="paid";i.syntheticBankCents=amountSatang;delete i.pendingAttemptId;
+  return {created:true,invoice:i};
+ });
+}
+function reserveFixtureStripe(db,tenantId,key,{attemptId,accountId,sessionId}){
+ return transaction(db,tenantId,async(s,tx)=>{
+  const i=getInvoice(s,key),q=nativeCollection.quote(i);
+  check(i.status==="issued"&&/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(attemptId||"")&&
+   /^acct_[A-Za-z0-9]{12,80}$/.test(accountId||"")&&/^cs_live_[A-Za-z0-9]{8,240}$/.test(sessionId||""),"STRIPE_RESERVATION");
+  const ref=db.collection("m7EmulatorStripeAttempts").doc(attemptId);
+  check(!(await tx.get(ref)).exists,"STRIPE_ATTEMPT_REUSED");
+  const row={...q,id:attemptId,accountId,sessionId,purpose:nativeCollection.PURPOSE,mode:"live",status:"checkout_ready",synthetic:true};
+  tx.create(ref,row);i.status="pending_review";i.pendingAttemptId=attemptId;
+  return {attempt:row};
+ });
+}
+function settleFixtureStripe(db,tenantId,key,{attemptId,account,session,intent}){
+ return transaction(db,tenantId,async(s,tx)=>{
+  const i=getInvoice(s,key),ref=db.collection("m7EmulatorStripeAttempts").doc(attemptId);
+  const a=(await tx.get(ref)).data();
+  check(a?.synthetic===true&&a.tenantId===tenantId&&a.invoiceKey===key&&/^pi_[A-Za-z0-9]{8,240}$/.test(intent?.id||""),"STRIPE_SCOPE");
+  // Same claim document read by the current live Wallet writer. Demo only.
+  const claimRef=db.collection("stripeWalletLiveIntentClaims").doc(intent.id),claim=await tx.get(claimRef);
+  if(a.status==="verified"){
+   check(claim.data()?.purpose===nativeCollection.PURPOSE&&claim.data().referenceId===attemptId&&
+    claim.data().tenantId===tenantId&&claim.data().invoiceKey===key&&i.status==="paid"&&
+    i.syntheticBankCents===a.amountSatang&&a.intentId===intent.id,"STRIPE_REPLAY_CONFLICT");
+   return {created:false,invoice:i};
+  }
+  check(!claim.exists&&nativeCollection.stripePayment({invoice:i,attempt:a,session,intent,account}),"STRIPE_PROOF_REJECTED");
+  tx.create(claimRef,{purpose:nativeCollection.PURPOSE,referenceId:attemptId,tenantId,invoiceKey:key,amountSatang:a.amountSatang,synthetic:true});
+  tx.update(ref,{status:"verified",intentId:intent.id});
+  i.syntheticBankCents=a.amountSatang;i.status="paid";delete i.pendingAttemptId;
+  return {created:true,invoice:i};
+ });
+}
 // Source-style independent hold projection; explicit fixture cutoff for every
 // invoice, preserve an already-open hold during pending review.
 function projectFixtureHolds(invoices,approvals,previous,now,separateHold){
@@ -230,4 +361,4 @@ async function inspect(db,tenantId,now){
   .map(i=>({key:i.candidateKey,residualCents:i.grossCents-i.appliedCreditCents,advisoryOnly:true}));
  return result(s,{invoices:s.invoices,holds});
 }
-module.exports={issue,settleFixture,reclassify,inspect,prepareFixtureProof,recordFixtureProvider,reviewFixtureProof,projectFixtureHolds};
+module.exports={issue,settleFixture,reclassify,inspect,prepareFixtureProof,recordFixtureProvider,reviewFixtureProof,projectFixtureHolds,reserveFixtureQr,observeFixtureQr,closeFixtureQr,reviewFixtureQr,reserveFixtureStripe,settleFixtureStripe};

@@ -234,7 +234,7 @@ async function handleWalletTopup(db, auth, input, now = Date.now()) {
       const holdDoc = await tx.get(holdRef);
       tx.update(requestsCol.doc(referenceId), { status: "canceled", canceledAtMs: now });
       tx.delete(activeDocRef);
-      if (holdDoc.exists && holdDoc.data()?.referenceId === referenceId) {
+      if (holdDoc.exists && holdDoc.data()?.referenceId === referenceId && (!holdDoc.data()?.purpose || holdDoc.data().purpose === "wallet_topup")) {
         tx.update(holdRef, { status: "canceled", blockedUntilMs:Math.max(Number(holdDoc.data()?.blockedUntilMs||0),now+AMOUNT_HOLD_BUFFER_MS) });
       }
       return { ok: true, status: "canceled", item: { ...request, status: "canceled" } };
@@ -281,7 +281,7 @@ async function handleWalletTopup(db, auth, input, now = Date.now()) {
       const [holdSnap,priorRequest]=await Promise.all([tx.get(holdRef),tx.get(requestsCol.doc(referenceId))]);
       if(priorRequest.exists)throw new HttpsError("already-exists","TOPUP_REFERENCE_ALREADY_USED");
       const hold = holdSnap.data();
-      if (hold && ["reserved","canceled","approved"].includes(hold.status) && Math.max(Number(hold.expiresAtMs||0),Number(hold.blockedUntilMs||0)) > now) {
+      if (hold && (!["reserved","canceled","approved","observed","expired"].includes(hold.status) || !Number.isSafeInteger(hold.expiresAtMs) || (hold.blockedUntilMs != null && !Number.isSafeInteger(hold.blockedUntilMs)) || Math.max(hold.expiresAtMs,hold.blockedUntilMs||0) > now)) {
         throw new HttpsError("failed-precondition", "TOPUP_AMOUNT_RESERVED");
       }
 
@@ -291,6 +291,7 @@ async function handleWalletTopup(db, auth, input, now = Date.now()) {
       const newRequest = {
         id: referenceId,
         referenceId,
+        purpose: "wallet_topup",
         tenantId,
         amountSatang,
         amount: amountNumber,
@@ -305,6 +306,7 @@ async function handleWalletTopup(db, auth, input, now = Date.now()) {
       tx.set(requestsCol.doc(referenceId), newRequest);
       tx.set(activeDocRef, { referenceId });
       tx.set(holdRef, {
+        purpose: "wallet_topup",
         tenantId,
         referenceId,
         amountSatang,
