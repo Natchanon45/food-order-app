@@ -8,6 +8,7 @@ const {createHash}=require("node:crypto");
 const {ID,SHA,configuredTenant,storeQrRevision,payee}=require("./payment-companion-qr-policy");
 const {receiverRevision}=require("./payment-companion-receiver");
 const {hasCourierReservation,moneyCents}=require("./cashier-safe-order-policy");
+const deliveryReceipt=require("./m7-delivery-receipt-evidence");
 const fail=(code,message)=>{throw new HttpsError(code,message);};
 function input(data){
  if(!data||typeof data!=="object"||Array.isArray(data)||Object.keys(data).sort().join(",")!=="orderId,reason"||
@@ -127,6 +128,7 @@ async function decide(db,request,{readHash=readOriginal,allowedTenant=configured
    const receiverMatches=publicReceiverMatches(order,store)|| (allowedTenant===tenantId&&receiverRevision(store)===order.paymentQrReceiverRevision);
    if(!receiverMatches)fail("failed-precondition","CASHIER_APPROVE_RECEIVER_CHANGED");
    const bankManualReview={status:"approve",reviewedBy:uid,reviewedAtUTC:now,reason,bankReceiptConfirmed:true,slipSHA256:hash,source:"cashier_signed_manual_bank_review"};
+   deliveryReceipt.append(tx,tenant,{tenantId,orderId,order,rail:"cashier_late_qr",actorUid:uid,auditId:decision.id,decidedAt:now});
    tx.create(decision,{tenantId,orderId,status:"approve",reviewedByUid:uid,reviewedByRole:profile.role,reviewedAtUTC:now,reason,slipSha256:hash,amountSatang:moneyCents(order.totalAmount),source:"cashier_signed_manual_bank_review",bankReceiptConfirmed:true,paymentVerified:false,refundRecorded:false,kitchenReleased:true});
    tx.update(ref,{paymentStatus:"paid",slipCheckStatus:"manual_approved",paymentReviewRequired:false,cashierManualBankReceiptAttested:true,bankManualReview,paidAt:FieldValue.serverTimestamp(),paymentReceivedAt:FieldValue.serverTimestamp(),kitchenReleasedAt:FieldValue.serverTimestamp(),updatedAt:FieldValue.serverTimestamp()});
    return {id:orderId,paymentStatus:"paid",bankReceiptConfirmed:true,alreadyApproved:false};

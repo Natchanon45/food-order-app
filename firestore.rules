@@ -397,6 +397,7 @@ service cloud.firestore {
     }
 
     // Stripe TEST wallet: only trusted Cloud Functions access these collections.
+    match /m7NativeBillingControls/{path=**} { allow read, write: if false; }
     match /stripeConnectDeliveryDrafts/{path=**} { allow read, write: if false; }
     match /stripeConnectDeliveryAccounts/{path=**} { allow read, write: if false; }
     match /stripeConnectDeliveryControl/{path=**} { allow read, write: if false; }
@@ -514,6 +515,7 @@ service cloud.firestore {
       // invoice amounts, payment status, period seals or immutable snapshots.
       match /paymentCompanionLateSlipAudit/{orderId} { allow read, write: if false; }
       match /cashierLateSlipRejectionAudit/{orderId} { allow read, write: if false; }
+      match /m7DeliveryReceiptEvidence/{orderId} { allow read, write: if false; }
       match /telegramChannels/{channelId} { allow read, write: if false; }
       match /telegramOutbox/{eventId} { allow read, write: if false; }
       match /hybridBillingPeriods/{cycleId} {

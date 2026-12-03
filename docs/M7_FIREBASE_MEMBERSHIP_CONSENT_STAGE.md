@@ -363,3 +363,41 @@ No live invoice, bank transfer, Stripe API, tenant access, or legacy
 scheduler was changed. The 33-test sequential demo suite verifies
 trial, concurrent retries, clock boundary, paid monthly credit conversion,
 closed-day share, immutable correction detection and unchanged tenant.
+
+## Atomic delivery receipt evidence and legacy cutover fence
+Cashier COD cash receipt, cashier PG Connect reconciliation and late QR
+approval now prepare one immutable server-only Delivery receipt document
+in the same transaction as the original receipt audit and order status.
+The evidence freezes total, shipping, subtotal, goods and refund fields
+at receipt time, with actor/audit linkage and server commit timestamp.
+It deliberately does not claim bank authentication. Malformed financial
+amounts are flagged for review, not replaced by an invented amount.
+The independent receipt scan detects missing, cancelled, refunded or
+changed orders even when they disappear from the current paid-order
+query. Demo candidate generation fails closed on discrepancies.
+Superadmin preflight displays counts only. Historical receipts are not
+backfilled or asserted to be certified. The scanner is bounded to 5,000
+orders and receipts and does not authorize correction or refund payments.
+
+The legacy Revenue Share reconcile/approval/deletion writer and legacy
+Subscription command/expiry scheduler consult a server-only cutover fence.
+A missing control with no native markers retains legacy behavior. Partial
+or malformed native markers/control block the old writer; a consistent
+native control also blocks it. Revenue-share access mirroring rechecks
+fence, independent holds and slug ownership inside a transaction.
+No production control record or migration marker is created by this work.
+The existing legacy read views are not switched to native M7 yet; all
+other legacy writers still require a cutover inventory before activation.
+
+34 sequential demo regression tests passed, plus the actual late QR
+approval/rejection and signed client Firestore Rules suite. The actual COD
+cash receipt callable was exercised on Firestore Emulator; PG Connect
+receipt capture is integrated in code but the existing pilot gate prevents
+that live writer being exercised end-to-end in the demo. Production receipt
+writers and legacy scheduler updates are intentionally not deployed:
+readback of the current deployed Rules returned HTTP 403, and two existing
+bank callables have deployment-specific environment configuration that
+must be preserved. Explicit deny rules are staged, not applied blindly.
+The read-only preflight/Hosting can be released independently. No live
+invoice, credit, refund, tenant access or membership certification is
+authorized by these changes.

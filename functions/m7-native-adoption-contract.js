@@ -38,6 +38,9 @@ function eligibility({tenant,owner,request,offer,preflight,reviewerUid,now}){
  if(preflight?.historyTruncated!==false||preflight?.salesProvenance?.historyTruncated!==false||
     !preflight?.sales||preflight.sales.invalidPaidRows>0||
     ["invalid","unattributed","financialReview","legacyProviderRecorded"].some(k=>preflight?.salesProvenance?.[k]!==0))blockers.push("SALES_REVIEW");
+ if(preflight?.receiptEvidence===null||preflight?.receiptEvidence?.historyTruncated===true||
+    ["invalid","reviewRequired","missingOrder","orderChanged"].some(k=>(preflight?.receiptEvidence?.[k]||0)>0))
+  blockers.push("RECEIPT_REVIEW");
  // Bank pairing is only transport readiness, not settlement authority.
  if(preflight?.receiver?.bankCollectionReady!==true)blockers.push("COLLECTION_NOT_READY");
  if(tenant?.m7PolicyAdoptionEffectiveOn||tenant?.m7AdoptionId)blockers.push("ALREADY_ADOPTED");

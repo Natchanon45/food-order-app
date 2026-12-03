@@ -9,6 +9,7 @@ const {bangkokDateKey}=require("./billing-anniversary");
 const {auditRows,MAX_ROWS}=require("./m7-paid-delivery-audit");
 const provenance=require("./m7-native-sales-provenance");
 const contract=require("./m7-native-adoption-contract");
+const receipts=require("./m7-delivery-receipt-evidence");
 const {getFirestore}=require("firebase-admin/firestore");
 const {onCall,HttpsError}=require("./managed-email-callable");
 const ID=/^[A-Za-z0-9_-]{3,160}$/;
@@ -65,10 +66,11 @@ async function readSnapshot(tx,db,tenantId,now,reviewerUid){
  if(!tenant||tenant.isSystemTenant===true||tenant.slug==="platform-system")throw new HttpsError("not-found","Tenant unavailable");
  const ownerId=ID.test(tenant.ownerUid||"")?tenant.ownerUid:null;
  const requestId=ID.test(c.data()?.latestRequestId||"")?c.data().latestRequestId:null;
- const [owner,request,orders]=await Promise.all([
+ const [owner,request,orders,receiptRows]=await Promise.all([
   ownerId?tx.get(db.collection("users").doc(ownerId)):null,
   requestId?tx.get(consent.collection("requests").doc(requestId)):null,
-  tx.get(root.collection("orders").limit(MAX_ROWS+1))
+  tx.get(root.collection("orders").limit(MAX_ROWS+1)),
+  tx.get(root.collection(receipts.COLLECTION).limit(MAX_ROWS+1))
  ]);
  const orderRows=orders.docs.map(d=>({id:d.id,data:d.data()}));
  const result=evaluate({tenantId,tenant,owner:owner?.data(),request:request?.data(),pricing:pricing.data(),
@@ -76,6 +78,8 @@ async function readSnapshot(tx,db,tenantId,now,reviewerUid){
   orderRows,now});
  const day=bangkokDateKey(now);
  result.salesProvenance=orderRows.length<=MAX_ROWS?await provenance.inspectRows(tx,db,{tenantId,anchor:day,asOf:day,rows:orderRows}):null;
+ result.receiptEvidence=orderRows.length<=MAX_ROWS?receipts.summarize({tenantId,orders:orderRows,
+  receipts:receiptRows.docs.map(d=>({id:d.id,data:d.data()})),limit:MAX_ROWS}):null;
  let offer=null;
  try{offer=offers(tenantId,pricing.data(),day).find(o=>o.planCode===request?.data()?.planCode);}catch{}
  // Same native contract rules as the isolated adoption rehearsal. The

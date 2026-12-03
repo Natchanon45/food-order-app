@@ -3,6 +3,7 @@ const { HttpsError, onCall } = require("./managed-email-callable");
 const { getFirestore, FieldValue } = require("firebase-admin/firestore");
 const deferredPolicy = require("./walkin-finance-policy");
 const {prepareRestaurantBillNumber}=require("./restaurant-bill-number");
+const deliveryReceipt=require("./m7-delivery-receipt-evidence");
 
 const REGION = "asia-southeast1";
 const WALK_IN_ROLES = new Set(["owner", "admin", "manager", "cashier", "super_admin"]);
@@ -940,7 +941,7 @@ exports.cashierRecordCashReceipt=onCall({region:REGION,timeoutSeconds:45,memory:
   const priorAudit=snapshots[0];
   const orders=snapshots.slice(1).map((snap,index)=>{
    if(!snap.exists)missing("CASHIER_CASH_ORDER_NOT_FOUND");
-   return {id:orderIds[index],...snap.data()};
+   return {...snap.data(),id:orderIds[index]};
   });
   if(priorAudit.exists){
    const recorded=priorAudit.data();
@@ -987,6 +988,8 @@ exports.cashierRecordCashReceipt=onCall({region:REGION,timeoutSeconds:45,memory:
     cashierCashConfirmedAt:now,cashierCashConfirmedBy:uid,
     updatedAt:FieldValue.serverTimestamp()};
    if(row.status==="served"||cashierPolicy.isSelfDeliveryCodCash(row)&&row.status==="completed")Object.assign(patch,{status:"paid",completedAt:now});
+   if(row.orderType==="delivery")deliveryReceipt.append(tx,ordersCollection.parent,{tenantId,orderId:row.id,order:row,
+    rail:"cashier_cash",actorUid:uid,auditId:auditRef.id,decidedAt:now});
    receiptPatches.set(row.id,patch);
    tx.update(ordersCollection.doc(row.id),patch);
   });

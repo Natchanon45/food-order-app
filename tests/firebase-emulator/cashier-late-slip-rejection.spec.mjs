@@ -100,6 +100,10 @@ test("signed cashier rejection is atomic, one audit, never paid/refunded, retry 
  assert.equal(paid.paymentStatus,"paid");assert.equal(paid.slipCheckStatus,"manual_approved");
  assert.equal(paid.cashierManualBankReceiptAttested,true);assert.equal(paid.paymentReviewRequired,false);
  assert.ok(paid.kitchenReleasedAt);assert.equal(paid.totalAmount,c.order.totalAmount);
+ const evidence=(await tenant.collection("m7DeliveryReceiptEvidence").doc(c.orderId).get()).data();
+ assert.equal(evidence.snapshot.goodsCents,40000);assert.equal(evidence.rail,"cashier_late_qr");assert.equal(evidence.bankAuthenticated,false);
+ assert.equal((await tenant.collection("m7DeliveryReceiptEvidence").get()).size,1);
+
  await assert.rejects(reject(db,request(c.orderId),publicOptions),/CONFLICT/);
  const d=await fixture("changed-receiver",{paymentQrReceiverRevision:rev,promptPayQRRecipientId:"0812345678"});
  await store.update({promptPayId:"0898765432"});
@@ -118,6 +122,9 @@ test("signed cashier rejection is atomic, one audit, never paid/refunded, retry 
   for(const patch of [{status:"cancelled"},{financialReviewRequired:true},{cancellationSource:"cashier"},{paymentStatus:"paid"}])
    await assert.rejects(updateDoc(row,patch),e=>e.code==="permission-denied");
   await assert.rejects(setDoc(doc(fs,"tenants",tenantId,"cashierLateSlipRejectionAudit",b.orderId),{status:"reject"}),e=>e.code==="permission-denied");
+  await assert.rejects(setDoc(doc(fs,"tenants",tenantId,"m7DeliveryReceiptEvidence",b.orderId),{status:"recorded"}),e=>e.code==="permission-denied");
+  await assert.rejects(deleteDoc(doc(fs,"tenants",tenantId,"m7DeliveryReceiptEvidence",c.orderId)),e=>e.code==="permission-denied");
+
   await assert.rejects(deleteDoc(row),e=>e.code==="permission-denied");
   await tenant.collection("orders").doc("ordinary-"+id).set({tenantId,orderType:"takeaway",status:"pending",paymentStatus:"unpaid"});
   await updateDoc(doc(fs,"tenants",tenantId,"orders","ordinary-"+id),{status:"accepted"});

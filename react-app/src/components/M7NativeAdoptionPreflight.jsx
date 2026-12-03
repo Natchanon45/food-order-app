@@ -3,7 +3,7 @@ import {httpsCallable} from "firebase/functions";
 import {functions} from "@/firebase/client";
 
 const fields={tenantActive:"ร้านเปิดใช้งาน",ownerActive:"บัญชี Owner ถูกต้อง",pendingConsent:"มีคำยอมรับจาก Owner",currentOffer:"ราคาในคำขอตรงกับ Master"};
-const approvalBlockers={TENANT_INACTIVE:"ร้านยังไม่พร้อมใช้งาน",OWNER_REVOKED:"บัญชี Owner ไม่ตรงกับคำขอ",CONSENT_INVALID:"ยังไม่มีคำขอที่ตรวจสอบได้",OFFER_CHANGED:"เงื่อนไขหรือราคาไม่ตรงกับข้อเสนอปัจจุบัน",LEGACY_OBLIGATIONS:"มีทะเบียนภาระทางการเงินเดิมที่ต้องตรวจ",INDEPENDENT_HOLD:"มีเงื่อนไขระงับสิทธิ์อื่น",LEGACY_EXPIRY_REVIEW:"ต้องตรวจวันสิ้นสุดสมาชิกเดิม",SALES_REVIEW:"ข้อมูลยอดขายหรือหลักฐานรับเงินยังไม่ครบ",COLLECTION_NOT_READY:"ช่องทางรับเงิน M7 ยังไม่พร้อม",ALREADY_ADOPTED:"พบข้อมูลการรับเงื่อนไขใหม่เดิม"};
+const approvalBlockers={RECEIPT_REVIEW:"พบทะเบียนรับเงินที่ไม่ตรงกับออเดอร์หรือยังตรวจไม่ครบ",TENANT_INACTIVE:"ร้านยังไม่พร้อมใช้งาน",OWNER_REVOKED:"บัญชี Owner ไม่ตรงกับคำขอ",CONSENT_INVALID:"ยังไม่มีคำขอที่ตรวจสอบได้",OFFER_CHANGED:"เงื่อนไขหรือราคาไม่ตรงกับข้อเสนอปัจจุบัน",LEGACY_OBLIGATIONS:"มีทะเบียนภาระทางการเงินเดิมที่ต้องตรวจ",INDEPENDENT_HOLD:"มีเงื่อนไขระงับสิทธิ์อื่น",LEGACY_EXPIRY_REVIEW:"ต้องตรวจวันสิ้นสุดสมาชิกเดิม",SALES_REVIEW:"ข้อมูลยอดขายหรือหลักฐานรับเงินยังไม่ครบ",COLLECTION_NOT_READY:"ช่องทางรับเงิน M7 ยังไม่พร้อม",ALREADY_ADOPTED:"พบข้อมูลการรับเงื่อนไขใหม่เดิม"};
 const flags=["sourceCertified","activationReady","canIssueRealInvoice","canApplyServiceCredit","canReleaseTenant","writesPerformed"];
 const count=x=>Number.isSafeInteger(x)&&x>=0;
 function validate(d,tenantId){
@@ -17,6 +17,7 @@ function validate(d,tenantId){
  if(d.approvalPrerequisites!=null&&(!Array.isArray(d.approvalPrerequisites.blockers)||
   d.approvalPrerequisites.blockers.some(k=>!Object.hasOwn(approvalBlockers,k))||
   d.approvalPrerequisites.operationalActivationEnabled!==false||d.approvalPrerequisites.realApprovalAllowed!==false))throw Error("M7_APPROVAL_UNVERIFIED");
+ if(d.receiptEvidence!=null&&(!["recorded","matched","invalid","reviewRequired","missingOrder","orderChanged"].every(k=>count(d.receiptEvidence[k]))||typeof d.receiptEvidence.historyTruncated!=="boolean"||d.receiptEvidence.bankAuthenticated!==false))throw Error("M7_RECEIPTS_UNVERIFIED");
  return d;
 }
 export function M7NativeAdoptionPreflight({tenantId}){
@@ -51,6 +52,13 @@ export function M7NativeAdoptionPreflight({tenantId}){
     <div><span>ก่อนวันเริ่มเงื่อนไขใหม่</span><strong>{data.salesProvenance.excludedBefore} รายการ</strong></div>
     <div><span>ต้องตรวจหลักฐานหรือรายการปรับปรุง</span><strong>{data.salesProvenance.unattributed+data.salesProvenance.invalid+data.salesProvenance.financialReview+data.salesProvenance.legacyProviderRecorded} รายการ</strong></div>
     {data.salesProvenance.historyTruncated?<p>ข้อมูลเกินขอบเขตตรวจสอบหลักฐาน ยังสรุปไม่ได้</p>:null}
+   </div>:null}
+   {data.receiptEvidence?<div className="report-membership-terms-grid" data-m7-receipt-evidence>
+    <div><span>ทะเบียนรับเงิน Delivery</span><strong>{data.receiptEvidence.recorded} รายการ</strong></div>
+    <div><span>ยอดตรงกับทะเบียนรับเงิน</span><strong>{data.receiptEvidence.matched} รายการ</strong></div>
+    <div><span>ยอดเปลี่ยน / ออเดอร์หาย / ต้องตรวจ</span><strong>{data.receiptEvidence.orderChanged+data.receiptEvidence.missingOrder+data.receiptEvidence.invalid+data.receiptEvidence.reviewRequired} รายการ</strong></div>
+    {data.receiptEvidence.historyTruncated?<p>ทะเบียนรับเงินเกินขอบเขตตรวจสอบ</p>:null}
+    <p>ทะเบียนนี้บันทึก ณ เวลาที่ Cashier ยืนยันรับเงิน ไม่ใช่หลักฐานยืนยันจากธนาคาร</p>
    </div>:null}
    {data.approvalPrerequisites?<div className="report-membership-terms" data-m7-approval-blockers>
     <h4>เงื่อนไขก่อนอนุมัติสมาชิก</h4>

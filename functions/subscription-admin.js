@@ -3,6 +3,7 @@ const { onDocumentCreated } = require("firebase-functions/v2/firestore");
 const { onSchedule } = require("firebase-functions/v2/scheduler");
 const { getFirestore, FieldValue, Timestamp } = require("firebase-admin/firestore");
 const cmdPolicy = require("./tenant-subscription-command-policy");
+const m7Fence=require("./m7-legacy-cutover-fence");
 
 const DEFAULT_GRACE_DAYS = 3;
 
@@ -111,6 +112,7 @@ exports.updateTenantSubscription = onCall(
         }
         if(!tenantSnap.exists)throw new HttpsError("not-found","Tenant not found");
         const tenant=tenantSnap.data()||{};
+        await m7Fence.assertLegacy(tx,db,tenantRef,tenant);
         let patch;
         try{patch=cmdPolicy.next(tenant,input,new Date());}
         catch(error){throw new HttpsError("failed-precondition",error.code||"SUBSCRIPTION_POLICY_REJECTED");}
@@ -233,6 +235,7 @@ exports.syncExpiredTenants = onSchedule(
         const fresh = await tx.get(tenantDoc.ref);
         if (!fresh.exists) return false;
         const tenant = fresh.data() || {};
+        if(await m7Fence.read(db,tenantDoc.id,tenant,tx)!=="legacy")return false;
         if (tenant.billingPolicyVersion === "hybrid_v1" || tenant.onboardingRequired === true) return false;
         if (revenueShareEnabled(tenant) || tenant.revenueShareSuspended === true) return false;
         if (!tenant.subscriptionExpiresAt) {

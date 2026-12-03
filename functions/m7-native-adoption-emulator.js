@@ -8,6 +8,7 @@ const {offers}=require("./m7-membership-acceptance")._privateForTests;
 const preflight=require("./m7-native-adoption-preflight")._privateForTests;
 const contract=require("./m7-native-adoption-contract");
 const provenance=require("./m7-native-sales-provenance");
+const receipts=require("./m7-delivery-receipt-evidence");
 const {MAX_ROWS}=require("./m7-paid-delivery-audit");
 const {bangkokDateKey}=require("./billing-anniversary");
 const {readCentralReceiver}=require("./platform-receiver-schema");
@@ -61,13 +62,16 @@ async function approve({db,tenantId,auth,requestId,note,confirmed,now=new Date()
 async function sourceInTransaction(tx,db,tenantId,now){
  guard(db,tenantId);
  const r=refs(db,tenantId),asOf=bangkokDateKey(now);
- const [tenant,a,head,orders]=await Promise.all([tx.get(r.tenant),tx.get(r.adoption),tx.get(r.consent),
-  tx.get(r.tenant.collection("orders").limit(MAX_ROWS+1))]);
+ const [tenant,a,head,orders,receiptRows]=await Promise.all([tx.get(r.tenant),tx.get(r.adoption),tx.get(r.consent),
+  tx.get(r.tenant.collection("orders").limit(MAX_ROWS+1)),tx.get(r.tenant.collection(receipts.COLLECTION).limit(MAX_ROWS+1))]);
  const row=a.data(),t=tenant.data();
  check(t?.fixture===true&&row?.synthetic===true&&head.data()?.latestRequestId===row.record.requestId&&orders.size<=MAX_ROWS,"SOURCE_SCOPE");
  const request=(await tx.get(r.consent.collection("requests").doc(row.record.requestId))).data();
  const {anchor}=contract.read({record:row.record,request,tenantId,asOf});
- const sales=await provenance.collectRows(tx,db,{tenantId,anchor,asOf,rows:orders.docs.map(d=>({id:d.id,data:d.data()}))});
+ const rows=orders.docs.map(d=>({id:d.id,data:d.data()}));
+ const evidence=receipts.summarize({tenantId,orders:rows,receipts:receiptRows.docs.map(d=>({id:d.id,data:d.data()}))});
+ check(!evidence.historyTruncated&&evidence.recorded===evidence.matched,"RECEIPT_CORRECTION_REQUIRED");
+ const sales=await provenance.collectRows(tx,db,{tenantId,anchor,asOf,rows});
  check(sales.dailyGoods!==null,"SALES_UNRESOLVED");
  return contract.candidateSource({record:row.record,request,tenantId,asOf,dailyGoods:sales.dailyGoods});
 }

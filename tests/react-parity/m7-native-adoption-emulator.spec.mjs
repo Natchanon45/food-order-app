@@ -69,6 +69,14 @@ test("Owner consent -> independent approval -> frozen terms -> server-read invoi
   await row.set({tenantId,orderType:"delivery",paymentStatus:"paid",status:"paid",paidAt:firstPaid,totalAmount:15000,subtotalAmount:14900,deliveryFee:100});
   await assert.rejects(adoption.preview(db,tenantId,firstPaid),/SALES_UNRESOLVED/);
   await row.delete();
+  const receiptEvidence=require("./m7-delivery-receipt-evidence");
+  const original={tenantId,orderType:"delivery",paymentMethod:"cod",paymentStatus:"unpaid",totalAmount:150,subtotalAmount:120,deliveryFee:30};
+  const receipt=receiptEvidence.build({tenantId,orderId:"removed-order",order:original,rail:"cashier_cash",actorUid:owner,auditId:"fixture-cash",decidedAt:firstPaid.toISOString()});
+  const receiptRef=root.collection(receiptEvidence.COLLECTION).doc("removed-order");
+  await receiptRef.set({...receipt,recordedAt:firstPaid});
+  await assert.rejects(adoption.preview(db,tenantId,firstPaid),/RECEIPT_CORRECTION_REQUIRED/);
+  await receiptRef.delete();
+
   const a=db.collection("m7EmulatorNativeAdoptions").doc(tenantId);
   await a.update({"record.terms.monthlyCents":1});
   await assert.rejects(adoption.preview(db,tenantId,firstPaid),/CONTRACT_DIGEST/);

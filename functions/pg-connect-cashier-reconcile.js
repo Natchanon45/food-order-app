@@ -8,6 +8,7 @@ const receiver=require("./platform-connect-receiver-policy");
 const {hasCourierReservation}=require("./cashier-safe-order-policy");
 const {admitted}=require("./kitchen-order-policy");
 const {enabled}=require("./pg-connect-delivery-admission");
+const deliveryReceipt=require("./m7-delivery-receipt-evidence");
 const NOTE="cashier_checked_actual_store_bank_account";
 const fail=(code,message)=>{throw new HttpsError(code,message);};
 function eligible(o){
@@ -68,6 +69,7 @@ async function reconcile(db,request){
   const review={status:"reconciled",reviewedBy:uid,reviewedAtUTC:new Date().toISOString(),
    bankReceiptConfirmed:true,source:"cashier_confirmed_bank_receipt",notificationId:notice.id,
    confirmationNote:NOTE,alreadyKitchenReleased:true};
+  deliveryReceipt.append(tx,tenant,{tenantId,orderId,order,rail:"cashier_pg_connect",actorUid:uid,auditId:auditRef.id,decidedAt:review.reviewedAtUTC});
   tx.create(auditRef,{...review,tenantId,orderId,amountSatang:notice.amountSatang,reviewedByRole:p.role});
   tx.update(orderRef,{paymentStatus:"paid",paymentReviewRequired:false,cashierManualBankReceiptAttested:true,
    bankManualReview:review,paidAt:FieldValue.serverTimestamp(),paymentReceivedAt:FieldValue.serverTimestamp(),updatedAt:FieldValue.serverTimestamp()});

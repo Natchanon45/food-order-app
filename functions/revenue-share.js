@@ -1,3 +1,4 @@
+const m7Fence=require("./m7-legacy-cutover-fence");
 const { thresholdForCycle } = require("./delivery-threshold-schedule");
 const { HttpsError, onCall } = require("./managed-email-callable");
 const { revenueShareManualReviewAllowed } = require("./finance-manual-review-policy");
@@ -469,6 +470,7 @@ function paymentPayload(snapshot, tenant = null) {
 }
 
 function subscriptionActive(tenant = {}, now = new Date()) {
+  if (m7Fence.independentHold(tenant)) return false;
   if (["suspended", "expired"].includes(String(tenant.subscriptionStatus || "").toLowerCase())
     || String(tenant.suspensionReason || "").trim()) return false;
   const expiry = asDate(tenant.subscriptionExpiresAt);
@@ -480,11 +482,25 @@ function subscriptionActive(tenant = {}, now = new Date()) {
 
 async function mirrorTenantAccess(tenantRef, tenant, patch, tenantOnlyPatch = {}) {
   const db = getFirestore();
-  const slug = String(tenant.slug || "").trim();
-  const batch = db.batch();
-  batch.set(tenantRef, { ...patch, ...tenantOnlyPatch, updatedAt: FieldValue.serverTimestamp() }, { merge: true });
-  if (slug) batch.set(db.collection("tenantSlugs").doc(slug), { ...patch, updatedAt: FieldValue.serverTimestamp() }, { merge: true });
-  await batch.commit();
+  await db.runTransaction(async tx => {
+    const freshSnap=await tx.get(tenantRef),fresh=freshSnap.data();
+    await m7Fence.assertLegacy(tx,db,tenantRef,fresh);
+    // Re-read the independent holds in the transaction: a stale payment
+    // review cannot re-enable an administratively or M7-suspended shop.
+    if (patch.active===true&&m7Fence.independentHold(fresh))
+      throw new HttpsError("failed-precondition","M7_INDEPENDENT_HOLD");
+    const slug=String(fresh.slug||"").trim();
+    if (slug!==String(tenant.slug||"").trim())
+      throw new HttpsError("failed-precondition","REVENUE_SHARE_TENANT_CHANGED");
+    const slugRef=slug?db.collection("tenantSlugs").doc(slug):null;
+    if(slugRef){
+      const index=await tx.get(slugRef);
+      if(!index.exists||index.data()?.tenantId!==tenantRef.id)
+        throw new HttpsError("failed-precondition","REVENUE_SHARE_SLUG_UNVERIFIED");
+    }
+    tx.set(tenantRef,{...patch,...tenantOnlyPatch,updatedAt:FieldValue.serverTimestamp()},{merge:true});
+    if(slugRef)tx.set(slugRef,{...patch,updatedAt:FieldValue.serverTimestamp()},{merge:true});
+  });
 }
 
 function overrideMatches(tenant = {}, startDate, endDate) {
@@ -534,6 +550,8 @@ async function reconcileTenant(tenantId, centralPricing = null) {
   const tenantSnapshot = await tenantRef.get();
   if (!tenantSnapshot.exists) return { state: "tenant_missing", action: "none" };
   let tenant = { id: tenantSnapshot.id, ...tenantSnapshot.data() };
+  const engine=await m7Fence.read(db,tenantId,tenant);
+  if(engine!=="legacy")return {state:engine==="native"?"native_m7":"m7_cutover_review",action:"none"};
   // Evaluate central Premium Delivery settings as well as historical plans.
   // Delivery's 10k exemption resets each anniversary, but the DUE interval
   // is daily. Unrelated expired/manual subscriptions remain independent.
@@ -756,6 +774,7 @@ exports.deleteTenantRevenueSharePayment = onCall({ region: REGION }, async reque
   const db = getFirestore();
   let slipPath = "";
   await db.runTransaction(async transaction => {
+    await m7Fence.assertLegacy(transaction,db,tenantRef);
     const snapshot = await transaction.get(paymentRef);
     if (!snapshot.exists) throw new HttpsError("not-found", "Payment not found");
     const row = snapshot.data() || {};
@@ -909,6 +928,7 @@ exports.reviewRevenueSharePayment = onCall({ region: REGION }, async request => 
   }
   let payment = null;
   await db.runTransaction(async transaction => {
+    await m7Fence.assertLegacy(transaction,db,tenantRef);
     const paymentSnapshot = await transaction.get(paymentRef);
     if (!paymentSnapshot.exists) throw new HttpsError("not-found", "Payment not found");
     if (paymentSnapshot.data().status !== "pending") throw new HttpsError("already-exists", "Payment already reviewed or deleted");
@@ -1013,7 +1033,9 @@ exports.syncRevenueShareTenants = onSchedule({ schedule: "every day 00:20", time
   let checked = 0;
   for (const doc of snapshot.docs) {
     if (!revenueSetting(doc.data(), centralPricing).enabled) continue;
-    await reconcileTenant(doc.id, centralPricing); checked += 1;
+    try{await reconcileTenant(doc.id, centralPricing);checked+=1;}
+    catch(error){if(!["M7_LEGACY_WRITER_BLOCKED","M7_INDEPENDENT_HOLD"].includes(error?.message))throw error;}
+
   }
   console.log("Revenue-share reconciliation completed", { checked });
 });
