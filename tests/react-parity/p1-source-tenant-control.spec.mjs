@@ -25,7 +25,7 @@ test("source Tenant Control layout retains actual PENGUIN approved actions and n
 test("source M7 screen must never present unverified Firestore Revenue Share as certified issued debt", () => {
   assert.doesNotMatch(panel, /laravel|react-pilot|\.\.\/\.\.\/\.\.\/css\//);
   assert.match(panel, /status: enabled && tenantId \? "unverified"/);
-  assert.match(panel, /Firebase ยังไม่มีทะเบียน SQL M7/);
+  assert.match(panel, /ทะเบียนการเงิน M7 ยังไม่ผ่านการรับรอง/);
   assert.match(panel, /ไม่แสดง Invoice, Service Credit หรือ COD Reconciliation/);
   assert.match(panel, /getPlatformTenantSavedPaymentAccount\(\{ tenantId \}\)/);
   assert.match(panel, /TENANT_BANK_ACCOUNT_SOURCE_UNVERIFIED/);

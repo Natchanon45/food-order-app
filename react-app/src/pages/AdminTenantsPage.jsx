@@ -15,7 +15,6 @@ import { storage } from "@/firebase/client";
 import { LocaleSwitcher } from "@/components/LocaleSwitcher";
 import { PageReadyOverlay } from "@/components/PageReadyOverlay";
 import { TenantControlPanel } from "@/components/TenantControlPanel";
-import { M7PlatformMembershipReview } from "@/components/M7MembershipConsentPanels";
 import { TenantSubscriptionControl } from "@/components/TenantSubscriptionControl";
 import { TenantProvisionRecoveryNotice } from "@/components/TenantProvisionRecoveryNotice";
 import { ParityFooter } from "@/components/ParityFooter";
@@ -179,7 +178,6 @@ function TenantMaintenanceControls({
           writeUnconfirmed={subscriptionWriteUnconfirmed}
           checking={subscriptionCheckBusy}
           onCheck={onCheckSubscription} /> : null}
-      <M7PlatformMembershipReview key={tenant.id} tenantId={tenant.id}/>
     </div>
   );
 }
@@ -1538,13 +1536,12 @@ export function AdminTenantsPage() {
             window.setTimeout(() => document.getElementById("tenantShareReviewTitle")?.scrollIntoView({ behavior: "smooth", block: "start" }), 0);
           }}/>
 
-        <M7FinanceEvidenceHistory scope="platform" tenantId={tenantId} refreshVersion={paymentHistoryRevision}/>
-
         {reviewExpanded && <section className="card tenant-share-review-card" aria-labelledby="tenantShareReviewTitle">
           <div className="section-title tenant-share-review-heading">
             <div><h2 id="tenantShareReviewTitle"><i className="bi bi-receipt-cutoff" aria-hidden="true"></i><span>{t("admin_tenants.review.title")}</span></h2><p>{t("admin_tenants.review.description")}</p></div>
             <button id="refreshRevenueShareReview" className="btn btn-sm" type="button" onClick={refreshReviews}><i className="bi bi-arrow-clockwise" aria-hidden="true"></i><span>{t("admin_tenants.review.refresh")}</span></button>
           </div>
+          <M7FinanceEvidenceHistory scope="platform" tenantId={tenantId} refreshVersion={paymentHistoryRevision}/>
           <button className="btn btn-sm" type="button" onClick={()=>setReviewExpanded(false)}><i className="bi bi-x-lg" aria-hidden="true"/> ปิดรายการตรวจสอบเดิม</button>
           <div className="tenant-review-tabs" role="tablist" aria-label={t("admin_tenants.review.filter_aria")}>
             {["pending", "approved", "rejected", "all"].map(key => (

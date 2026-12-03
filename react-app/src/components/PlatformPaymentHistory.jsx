@@ -169,8 +169,8 @@ export function PlatformPaymentHistory({ tenantId, refreshVersion = 0, onOpenRev
     <section className="card m7-platform-payment-history" id="platformPaymentHistoryTitle" data-m7-platform-payment-history data-firebase-payment-history>
       <div className="m7-platform-payment-history-head">
         <div>
-          <h2><i className="bi bi-clock-history" aria-hidden="true" /> ประวัติการชำระส่วนแบ่ง Delivery</h2>
-          <p>รายการที่บันทึกในระบบส่วนแบ่ง Delivery ไม่จำกัดตามช่วงรายงานยอดขาย ส่วนค่าบริการ Hybrid ดูจากทะเบียนหลักฐาน M7 ด้านล่าง</p>
+          <h2><i className="bi bi-clock-history" aria-hidden="true" /> ประวัติการชำระค่าบริการของร้านค้า</h2>
+          <p>รายการที่บันทึกในระบบส่วนแบ่ง Delivery (แสดงประวัติทุกช่วงเวลา ไม่ถูกจำกัดโดยตัวกรองยอดขาย) · ดูหลักฐานค่าบริการอื่นผ่านตรวจสอบรายการ</p>
         </div>
         <div className="m7-platform-payment-history-head-actions">
           {onOpenReview ? <button type="button" className="btn btn-sm" onClick={onOpenReview}>

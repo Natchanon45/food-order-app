@@ -1,3 +1,4 @@
+import { M7PlatformMembershipReview } from "@/components/M7MembershipConsentPanels";
 import "@/ui/react-port-tenant-control-panel.css";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
@@ -99,7 +100,7 @@ function LedgerNotice({ state, refresh, operational }) {
     : state.status === "idle" ? "เปิดรายละเอียดร้านเพื่ออ่านยอดจากทะเบียนจริง"
     : state.status === "loading" ? "กำลังอ่านรายการบัญชีจริง…"
       : state.status === "unverified"
-        ? "Firebase ยังไม่มีทะเบียน SQL M7 ที่รับรองครบถ้วน จึงไม่แสดง Invoice, Service Credit หรือ COD Reconciliation ที่ยังยืนยันไม่ได้เป็นยอดจริง"
+        ? "หลักฐานการสมัคร/ราคาเดิมหรือทะเบียนการเงิน M7 ยังไม่ผ่านการรับรอง จึงไม่แสดง Invoice, Service Credit หรือ COD Reconciliation ที่ยังยืนยันไม่ได้เป็นยอดจริง"
         : "ไม่สามารถอ่านทะเบียนการเงิน M7 ได้ โปรดตรวจสอบข้อมูลต้นฉบับ โดยไม่ถือว่ายอดที่หายไปเป็น 0 บาท";
   return <div className="tenant-control-ledger-notice" role="status">
     <i className="bi bi-info-circle" aria-hidden="true"></i>
@@ -376,7 +377,7 @@ export function TenantControlPanel({
     ["POS", !suspended, "ขายหน้าร้าน"],
     ["Kitchen", !suspended, "จัดการใบสั่งอาหาร"],
     ["Cashier", !suspended, "จัดการบิลและรับชำระ"],
-    ["Reports / Invoice", true, "ยังคงเปิดให้ตรวจยอดค้างและแนบสลิปเมื่อถูกระงับ"],
+    ["Reports / Invoice", true, "ยังคงเปิดให้ตรวจยอดค้างและชำระ Invoice เมื่อถูกระงับ"],
   ], [suspended]);
   const refresh = useCallback(() => { ledger.refresh(); onReload?.(); }, [ledger.refresh, onReload]);
 
@@ -390,16 +391,16 @@ export function TenantControlPanel({
           <span className="tenant-control-slug">/{tenant.slug}</span></div>
       </div>
       <div className="tenant-control-head-actions">
-        <span className={"tenant-control-state " + (suspended ? "suspended" : "active")}
-          data-tenant-effective-status={tenant.id}>
-          <i className={"bi bi-" + (suspended ? "shield-lock" : "check-circle")} aria-hidden="true"></i>{status}
-        </span>
         <button type="button" className="tenant-control-expand-btn" aria-expanded={expanded}
           aria-controls={"tenant-details-" + tenant.id}
           onClick={() => setExpanded(value => !value)}>
           {expanded ? "ย่อรายละเอียด" : "ดูข้อมูลร้านทั้งหมด"}
           <i className={"bi bi-chevron-" + (expanded ? "up" : "down")} aria-hidden="true"></i>
         </button>
+        <span className={"tenant-control-state " + (suspended ? "suspended" : "active")}
+          data-tenant-effective-status={tenant.id}>
+          <i className={"bi bi-" + (suspended ? "shield-lock" : "check-circle")} aria-hidden="true"></i>{status}
+        </span>
       </div>
     </header>
     {(Number(notifications.revenueShare || 0) + Number(notifications.wallet || 0)) > 0 ? (
@@ -443,6 +444,7 @@ export function TenantControlPanel({
     <SummaryCards tenant={tenant} summary={summary} ledger={ledger} operational={operational} locale={locale} suspended={suspended}/>
     {expanded ? <div className="tenant-control-body" id={"tenant-details-" + tenant.id}>
       <FinanceDetails tenant={tenant} ledger={ledger} locale={locale} onReload={onReload}/>
+      <M7PlatformMembershipReview key={tenant.id} tenantId={tenant.id} enabled={expanded}/>
       <Section id="access" icon="shield-check" title="Module Access Status"
         subtitle="แสดงค่าจากทะเบียนร้านเพื่อประกอบการตรวจสอบ ไม่ใช่ผลรับรองการขายจริง">
         <p className="tenant-control-access-disclaimer" role="note">สถานะโมดูลด้านล่างเป็นข้อมูลตามทะเบียนร้าน ต้องตรวจสิทธิ์จริงก่อนสรุปการเปิดหรือระงับ</p>
