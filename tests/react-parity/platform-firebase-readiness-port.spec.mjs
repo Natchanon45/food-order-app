@@ -75,13 +75,19 @@ test("all Firebase settings forms and secret controls are disabled until a succe
 
 test("Firebase callable boundary and server-side super_admin authorization remain unchanged", () => {
   for (const name of [
-    "getPlatformGoogleApis", "updatePlatformGoogleApis", "getPlatformSlipVerification",
-    "updatePlatformSlipVerification", "getPlatformLalamove", "testPlatformLalamove"
+    "getPlatformGoogleApis", "updatePlatformGoogleApis",
+    "getPlatformLalamove", "testPlatformLalamove"
   ]) assert.ok(firebaseAdapters.includes(name), name);
+  // The retired slip callables are no longer active client adapters.
+  assert.doesNotMatch(firebaseAdapters,/getPlatformSlipVerification|updatePlatformSlipVerification/);
+  const receiver=readFileSync("react-app/src/data/platformReceiptReceiver.js","utf8");
+  assert.match(receiver,/getPlatformReceiptReceiver/);
+  assert.match(receiver,/updatePlatformReceiptReceiver/);
+  assert.match(backend,/exports.getPlatformSlipVerification = retiredSlip.getPlatformSlipVerification/);
   assert.match(branding, /getPlatformBranding/);
   assert.match(branding, /updatePlatformBranding/);
   assert.match(backend, /exports\.getPlatformLalamove = onCall\(LALAMOVE_ADMIN_OPTIONS, async request => \{\s+await assertSuperAdmin\(request\.auth\)/);
-  for (const name of ["getPlatformBranding", "getPlatformGoogleApis", "getPlatformSlipVerification"]) {
+  for (const name of ["getPlatformBranding", "getPlatformGoogleApis"]) {
     assert.match(backend, new RegExp(`exports\\.${name} = onCall\\(\\{ region: REGION \\}, async request => \\{\\s+await assertSuperAdmin\\(request\\.auth\\)`));
   }
 });

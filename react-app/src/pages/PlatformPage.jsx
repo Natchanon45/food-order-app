@@ -171,6 +171,7 @@ export function PlatformPage() {
   const { profile } = authState;
   const { t, raw, formatNumber, intlLocale } = useI18n();
   const stylesReady = useParityPage({
+    bodyClass: "platform-control-center-page",
     title: t("platform.meta.title"),
     styles: ["app.css", "icons.css", "platform-control-center.css", "super-admin-header.css"],
     attributes: { "data-roles": "super_admin" },
@@ -662,10 +663,6 @@ export function PlatformPage() {
           {/* Hybrid invoice review route and its existing data are retained; the Platform launch card is temporarily hidden. */}
         </section>
 
-        <ControlCard titleId="platformAndroidDownloadsTitle" icon="bi bi-android2" title="ดาวน์โหลดแอป Android" description="PG Connect และ PG Notify" badge="Android">
-          <AndroidAppDownloads />
-        </ControlCard>
-
         <div id="platformStripeSettings"><BankalertStripePlatformSettings /></div>
 
         <ControlCard titleId="platformBrandingTitle" icon="bi bi-palette" title={t("platform.branding.title")} description={t("platform.branding.description")} badge={t("shared.user_menu.roles.super_admin")} className="platform-branding-card">
@@ -908,6 +905,10 @@ export function PlatformPage() {
               <button className="btn btn-primary" id="savePlatformLalamoveButton" type="submit" disabled={lalamoveBusy || lalamoveLoadError || !lalamoveReadReady}><i className="bi bi-floppy" aria-hidden="true"></i><span>{t("platform.lalamove.save")}</span></button>
             </div>
           </form>
+        </ControlCard>
+
+        <ControlCard titleId="platformAndroidDownloadsTitle" icon="bi bi-android2" title="ดาวน์โหลดแอป Android" description="PG Connect และ PG Notify" badge="Android">
+          <AndroidAppDownloads />
         </ControlCard>
 
         <ControlCard titleId="platformScopeTitle" icon="bi bi-info-circle"
