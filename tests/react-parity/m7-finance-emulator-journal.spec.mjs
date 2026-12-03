@@ -173,3 +173,45 @@ test("M7 provider-first payment and three-way holds: pending does not release; i
   assert.equal((await db.collection("tenants").doc(tenantId).get()).exists,false);
  }finally{await deleteApp(app);}
 });
+
+test("normalized journal: immutable invoice, separate append-only credit events and revision consistency",{skip:process.env.FIRESTORE_EMULATOR_HOST!=="127.0.0.1:8187"},async()=>{
+ const app=initializeApp({projectId:"demo-penguin-m7-journal"},"normalized-integrity");
+ const db=getFirestore(app);
+ const store=require("../../functions/m7-normalized-journal-store");
+ try{
+  const source={...base,tenantId:"fixture-normalized-"+Date.now()};
+  const key=calculate(source).candidates[0].candidateKey;
+  await journal.issue(db,source,key);
+  const root=db.collection("m7EmulatorNormalizedJournals").doc(source.tenantId);
+  const h1=(await root.get()).data();
+  assert.equal(h1.version,store.VERSION);assert.equal(h1.invoiceCount,1);assert.equal(h1.revision,1);
+  assert.equal(Object.hasOwn(h1,"invoices"),false);assert.equal(Object.hasOwn(h1,"events"),false);
+  await journal.issue(db,source,key);assert.equal((await root.get()).data().revision,1);
+  await journal.settleFixture(db,source.tenantId,key,"fixture-receipt-"+source.tenantId,59000);
+  const crossed={...source,asOf:"2026-11-20",dailyGoods:[{date:"2026-11-19",goodsCents:1150000}]};
+  await journal.reclassify(db,crossed,key);
+  const head=(await root.get()).data();
+  assert.equal(head.revision,3);assert.equal(head.eventCount,1);assert.equal(head.balanceCents,59000);
+  const eventRef=root.collection("creditEvents").doc("000000000001");
+  const original=(await eventRef.get()).data();
+  assert.equal(original.event.amountCents,59000);
+  const revs=(await root.collection("revisions").get()).docs.map(d=>d.data());
+  assert.equal(revs.length,3);assert.equal(revs[2].previousAuditDigest,revs[1].auditDigest);
+  assert.equal(revs[2].auditDigest,head.auditDigest);
+  const now=new Date("2026-11-20T00:20:00+07:00");
+  await eventRef.update({"event.amountCents":59001});
+  await assert.rejects(journal.inspect(db,source.tenantId,now),/EVENT_INTEGRITY/);
+  await eventRef.set(original);
+  const invoiceRef=root.collection("invoices").doc(key),invoice=(await invoiceRef.get()).data();
+  await invoiceRef.update({grossCents:1});
+  await assert.rejects(journal.issue(db,crossed,calculate(crossed).candidates[0].candidateKey),/STATE_DIGEST_MISMATCH/);
+  assert.equal((await root.get()).data().revision,3);
+  await invoiceRef.set(invoice);
+  const revRef=root.collection("revisions").doc("000000000003"),rev=(await revRef.get()).data();
+  await revRef.update({balanceCents:0});
+  await assert.rejects(journal.inspect(db,source.tenantId,now),/REVISION_DIGEST_MISMATCH/);
+  await revRef.set(rev);
+  assert.equal((await journal.inspect(db,source.tenantId,now)).balanceCents,59000);
+  assert.equal(store.digest({b:2,a:1}),store.digest({a:1,b:2}));
+ }finally{await deleteApp(app);}
+});

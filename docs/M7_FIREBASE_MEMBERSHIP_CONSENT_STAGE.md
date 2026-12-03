@@ -148,3 +148,24 @@ Production still requires the trusted beneficiary and provider adapter,
 production journal, verified full history, and signed activation/access
 policy. The original Source's hold cutoff semantics and actual approval
 rules must be independently verified before enabling access mutations.
+
+## Normalized journal persistence
+The M7 emulator workflow now uses a separate head document, one document per
+invoice, one append-only document per credit event and one revision document
+per changed transaction. The canonical SHA-256 state digest is insensitive
+to Firestore object-field order. Existing invoice immutable fields cannot
+be rewritten through the repository; credit events can only be appended.
+Every mutation checks the head counts, current state, event digests and
+latest revision and records the changed invoice digests, previous/current
+balance and prior revision digest atomically. Replays do not append a new
+revision. Tamper tests deliberately alter records in the isolated emulator
+and require subsequent accounting operations to reject inconsistent data.
+
+This removes the original single-document growth constraint, but the
+repository still reads a bounded full snapshot (180 invoices / 1000 credit
+events) per operation and serializes mutations through a tenant head. It
+is not yet a high-volume live accounting service. Revision hashes are
+integrity checks, not external signatures; the latest revision is checked,
+not the entire historical chain on every operation. No migration of real
+data or production deployment was performed. The only caller remains
+the emulator-only journal with its project and host isolation guard.

@@ -11,6 +11,7 @@ const {FieldValue}=require("firebase-admin/firestore");
 const {validDateKey}=require("./billing-anniversary");
 const SHA=/^[a-f0-9]{64}$/;
 const VERSION="m7-emulator-journal-v1";
+const store=require("./m7-normalized-journal-store");
 const hash=(...p)=>createHash("sha256").update(JSON.stringify(p)).digest("hex");
 const check=(v,c)=>{if(!v)throw Error("M7_EMULATOR_"+c);};
 function guard(db){
@@ -24,7 +25,7 @@ function validateState(s,tenantId){
  check(s.balanceCents===credit.balance({tenantId,events:s.events}),"BALANCE_DRIFT");
  const seen=new Set();
  for(const i of s.invoices){
-  check(i.tenantId===tenantId&&!seen.has(i.candidateKey)&&i.immutableDigest===hash(i.draft,i.beneficiaryDigest||null),"INVOICE_INTEGRITY");
+  check(i.tenantId===tenantId&&!seen.has(i.candidateKey)&&i.immutableDigest===store.digest([i.draft,i.beneficiaryDigest||null]),"INVOICE_INTEGRITY");
   seen.add(i.candidateKey);
   check(i.candidateKey===i.draft.candidateKey&&i.grossCents===i.draft.grossCents&&i.kind===i.draft.kind&&
   i.cycleStart===i.draft.cycleStartDate,"INVOICE_SOURCE");
@@ -43,14 +44,14 @@ function result(s,extra={}){return {...extra,balanceCents:s.balanceCents,sequenc
  operationalPosting:false,sourceCertified:false,canChangeAccess:false};}
 async function transaction(db,tenantId,mutate){
  guard(db);credit.tenant(tenantId);check(tenantId.startsWith("fixture-"),"FIXTURE_SCOPE");
- const ref=db.collection("m7EmulatorOnlyJournals").doc(tenantId);
+ const ref=db.collection("m7EmulatorNormalizedJournals").doc(tenantId);
  return db.runTransaction(async tx=>{
-  const snap=await tx.get(ref);
-  const state=snap.exists?validateState(snap.data(),tenantId):{version:VERSION,tenantId,synthetic:true,
-   invoices:[],events:[],sequence:0,balanceCents:0};
-  const before=JSON.stringify(state),out=await mutate(state,tx);
+  const loaded=await store.load(tx,ref,tenantId,VERSION);
+  validateState(loaded.state,tenantId);
+  const state=structuredClone(loaded.state);
+  const out=await mutate(state,tx);
   validateState(state,tenantId);
-  if(JSON.stringify(state)!==before)tx.set(ref,state);
+  store.persist(tx,ref,loaded,state);
   return result(state,out);
  });
 }
@@ -62,7 +63,7 @@ function issue(db,source,key){
   const old=s.invoices.find(i=>i.candidateKey===key);
   const beneficiaryDigest=source.fixtureBeneficiaryDigest||null;
   check(beneficiaryDigest===null||SHA.test(beneficiaryDigest),"BENEFICIARY");
-  const immutableDigest=hash(draft,beneficiaryDigest);
+  const immutableDigest=store.digest([draft,beneficiaryDigest]);
   if(old){check(old.immutableDigest===immutableDigest,"CORRECTION_REQUIRED");return {created:false,invoice:old};}
   const i={tenantId:s.tenantId,candidateKey:key,immutableDigest,beneficiaryDigest,draft,kind:draft.kind,cycleStart:draft.cycleStartDate,
    grossCents:draft.grossCents,appliedCreditCents:0,syntheticBankCents:0,status:"issued"};
@@ -219,9 +220,12 @@ function reclassify(db,source,key){
 }
 async function inspect(db,tenantId,now){
  guard(db);credit.tenant(tenantId);check(tenantId.startsWith("fixture-"),"FIXTURE_SCOPE");
- const snap=await db.collection("m7EmulatorOnlyJournals").doc(tenantId).get();
- check(snap.exists,"JOURNAL_MISSING");
- const s=validateState(snap.data(),tenantId);
+ const root=db.collection("m7EmulatorNormalizedJournals").doc(tenantId);
+ const s=await db.runTransaction(async tx=>{
+  const loaded=await store.load(tx,root,tenantId,VERSION);
+  check(loaded.head,"JOURNAL_MISSING");
+  return validateState(loaded.state,tenantId);
+ },{readOnly:true});
  const holds=s.invoices.filter(i=>i.status==="issued"&&i.draft.policySuspendFrom&&holdWindow(i.draft.policySuspendFrom,now))
   .map(i=>({key:i.candidateKey,residualCents:i.grossCents-i.appliedCreditCents,advisoryOnly:true}));
  return result(s,{invoices:s.invoices,holds});
