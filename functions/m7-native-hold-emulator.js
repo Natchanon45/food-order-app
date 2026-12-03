@@ -13,12 +13,13 @@ function guard(db,tenantId){
  ID.test(tenantId||"")&&tenantId.startsWith("fixture-"),"ISOLATION");
 }
 const rootFor=(db,id)=>db.collection("m7EmulatorHoldPolicies").doc(id);
-async function approveDeadline({db,tenantId,auth,invoiceKey,cutoff,key,now=new Date()}){
+async function approveDeadline({db,tenantId,auth,invoiceKey,cutoff,key,now=new Date(),scheduled=false}){
  guard(db,tenantId);check(ID.test(auth?.uid||"")&&SHA.test(invoiceKey||""),"INPUT");
  return db.runTransaction(async tx=>{
   const root=rootFor(db,tenantId),ref=root.collection("approvals").doc(invoiceKey);
   const [actor,tenant,s,prior]=await Promise.all([tx.get(db.collection("users").doc(auth.uid)),
    tx.get(db.collection("tenants").doc(tenantId)),readFixtureState(tx,db,tenantId),tx.get(ref)]);
+  if(scheduled)await require("./m7-native-daily-cycle-emulator").checkCutover(tx,db,tenantId,auth.uid,require("./billing-anniversary").bangkokDateKey(now));
   const u=actor.data(),t=tenant.data();
   check(t?.fixture===true&&u?.active===true&&u.role==="super_admin"&&
    (u.emailVerificationRequired!==true||auth.token?.email_verified===true),"REVIEWER");
@@ -32,12 +33,13 @@ async function approveDeadline({db,tenantId,auth,invoiceKey,cutoff,key,now=new D
   return {created:true,approval:a};
  });
 }
-async function reconcile({db,tenantId,key,now=new Date()}){
+async function reconcile({db,tenantId,key,now=new Date(),scheduledActor=null}){
  guard(db,tenantId);
  return db.runTransaction(async tx=>{
   const root=rootFor(db,tenantId);
-  const [s,t,a,p]=await Promise.all([readFixtureState(tx,db,tenantId),tx.get(db.collection("tenants").doc(tenantId)),
+  const [s,t,a,p]=await Promise.all([readFixtureState(tx,db,tenantId,{allowEmpty:true}),tx.get(db.collection("tenants").doc(tenantId)),
    tx.get(root.collection("approvals").limit(181)),tx.get(root.collection("holds").limit(181))]);
+  if(scheduledActor)await require("./m7-native-daily-cycle-emulator").checkCutover(tx,db,tenantId,scheduledActor,require("./billing-anniversary").bangkokDateKey(now));
   const tenant=t.data();check(tenant?.fixture===true&&a.size<=180&&p.size<=180,"SCOPE");
   const invoices=new Map(s.invoices.map(i=>[i.candidateKey,i]));
   const approvals=new Map(a.docs.map(d=>[d.id,d.data()])),prior=new Map(p.docs.map(d=>[d.id,d.data()]));

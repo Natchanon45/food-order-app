@@ -84,6 +84,62 @@ function issueFromFixtureAdoption(db,tenantId,key,now){
   return issueCandidate(s,source,key);
  });
 }
+// Rehearse one daily issuance pass from the frozen agreement and private
+// sales evidence in the same transaction. Never change an issued amount.
+function issueFixtureDailyCycle(db,tenantId,now,actor){
+ return transaction(db,tenantId,async(s,tx)=>{
+  const source=await require("./m7-native-adoption-emulator").sourceInTransaction(tx,db,tenantId,now);
+  await require("./m7-native-daily-cycle-emulator").checkCutover(tx,db,tenantId,actor,source.asOf);
+  const computed=calculate(source);
+  const daily=computed.candidates.filter(c=>c.kind==="delivery_daily");
+  check(daily.length<=35,"DAILY_CANDIDATE_LIMIT");
+  const candidates=new Map(computed.candidates.map(c=>[c.candidateKey,c]));
+  const corrections=[];
+  for(const i of s.invoices){
+   const draft=candidates.get(i.candidateKey);
+   if(i.kind==="delivery_daily"&&(!draft||store.digest([draft,source.fixtureBeneficiaryDigest])!==i.immutableDigest))
+    corrections.push(i.candidateKey);
+   if(i.kind!=="delivery_daily"&&draft&&store.digest([draft,source.fixtureBeneficiaryDigest])!==i.immutableDigest)
+    corrections.push(i.candidateKey);
+  }
+  // A changed or removed closed-day candidate must never silently disappear
+  // or generate new debt from a disputed source.
+  if(corrections.length)return {created:0,alreadyIssued:0,correctionRequired:corrections.length,blocked:true};
+  const unsupportedAnnual=computed.candidates.some(d=>d.kind==="yearly"&&d.cycleStartDate!==computed.firstPaidDay);
+  if(unsupportedAnnual)return {created:0,alreadyIssued:0,correctionRequired:0,blocked:true,annualReview:true};
+  // Convert settled monthly prepayment before issuing Delivery invoices.
+  // Only current and immediately previous cycle, as in Go Source.
+  const {cycleForDate}=require("./billing-anniversary");
+  const current=cycleForDate(source.anchor,source.asOf);
+  const prevDay=new Date(Date.parse(current.startDate+"T00:00:00Z")-86400000).toISOString().slice(0,10);
+  const allowed=new Set([current.startDate]);
+  if(prevDay>=source.anchor)allowed.add(cycleForDate(source.anchor,prevDay).startDate);
+  const conversions=[];
+  for(const i of s.invoices.filter(i=>i.kind==="monthly"&&allowed.has(i.cycleStart)).sort((a,b)=>a.cycleStart.localeCompare(b.cycleStart))){
+   const rows=source.dailyGoods.filter(d=>d.date>=i.cycleStart&&d.date<=i.draft.cycleEndDate&&d.date<source.asOf).sort((a,b)=>a.date.localeCompare(b.date));
+   let total=0;const prefix=[];
+   for(const d of rows){total+=d.goodsCents;check(Number.isSafeInteger(total),"SALES_OVERFLOW");prefix.push(d);if(total>source.thresholdCents)break;}
+   if(total<=source.thresholdCents)continue;
+   if(i.status==="waived")continue;
+   if(!["paid","settled_credit"].includes(i.status))return {created:0,alreadyIssued:0,correctionRequired:0,blocked:true,monthlyReview:true};
+   check(i.draft.priceDigest===source.priceDigest&&i.grossCents===source.monthlyCents,"CONVERSION_SOURCE");
+   conversions.push({i,total,prefix});
+  }
+  for(const {i,total,prefix} of conversions){
+   const next=credit.reclassifyMonthly(ledger(s),{tenantId:s.tenantId,cycleStart:i.cycleStart,paidMonthlyInvoiceKey:i.candidateKey,
+    monthlyGrossCents:i.grossCents,paidByBankCents:i.syntheticBankCents,cycleDeliveryGoodsCents:total,
+    thresholdCents:source.thresholdCents,monthlyInvoiceFullyPaid:true,bankPaymentVerified:i.syntheticBankCents>0,approvedPriceSnapshot:true});
+   sync(s,next);i.status="waived";
+   i.conversionDigest=store.digest(["daily-cycle-closed-threshold-v1",source.priceDigest,i.candidateKey,source.thresholdCents,prefix]);
+  }
+  let created=0,alreadyIssued=0;
+  for(const d of computed.candidates){
+   const r=issueCandidate(s,source,d.candidateKey);
+   if(r.created)created++;else alreadyIssued++;
+  }
+  return {created,alreadyIssued,convertedMonthly:conversions.length,correctionRequired:0,blocked:false};
+ });
+}
 // Exclusively synthetic receipt, global claim prevents reuse across fixtures.
 function settleFixture(db,tenantId,key,receiptId,amountCents){
  check(/^fixture-receipt-[a-z0-9-]{1,100}$/.test(receiptId||""),"SYNTHETIC_RECEIPT_REQUIRED");
@@ -358,11 +414,11 @@ function reclassify(db,source,key){
   sync(s,next);i.status="waived";i.conversionDigest=conversionDigest;return {created:true,invoice:i};
  });
 }
-async function readFixtureState(tx,db,tenantId){
+async function readFixtureState(tx,db,tenantId,{allowEmpty=false}={}){
  guard(db);credit.tenant(tenantId);check(tenantId.startsWith("fixture-"),"FIXTURE_SCOPE");
  const root=db.collection("m7EmulatorNormalizedJournals").doc(tenantId);
  const loaded=await store.load(tx,root,tenantId,VERSION);
- check(loaded.head,"JOURNAL_MISSING");
+ check(loaded.head||allowEmpty,"JOURNAL_MISSING");
  return validateState(loaded.state,tenantId);
 }
 async function inspect(db,tenantId,now){
@@ -370,4 +426,4 @@ async function inspect(db,tenantId,now){
   .map(i=>({key:i.candidateKey,residualCents:i.grossCents-i.appliedCreditCents,advisoryOnly:true}));
  return result(s,{invoices:s.invoices,holds});
 }
-module.exports={readFixtureState,issue,issueFromFixtureAdoption,settleFixture,reclassify,inspect,prepareFixtureProof,recordFixtureProvider,reviewFixtureProof,projectFixtureHolds,reserveFixtureQr,observeFixtureQr,closeFixtureQr,reviewFixtureQr,reserveFixtureStripe,settleFixtureStripe};
+module.exports={readFixtureState,issue,issueFromFixtureAdoption,issueFixtureDailyCycle,settleFixture,reclassify,inspect,prepareFixtureProof,recordFixtureProvider,reviewFixtureProof,projectFixtureHolds,reserveFixtureQr,observeFixtureQr,closeFixtureQr,reviewFixtureQr,reserveFixtureStripe,settleFixtureStripe};

@@ -327,3 +327,39 @@ refund/chargeback ledger; full access/expiry verification and legacy
 scheduler cutover remain incomplete. Existing revenue-share scheduler
 is unchanged. Regression test fixtures use distinct payment amounts
 because the shared amount-hold namespace correctly rejects collisions.
+
+## Daily cycle orchestration rehearsal
+Based on source m7_local_daily_cycle_automation.go and
+platform_m7_operational_issuance.go at 6d4ac1f. The private demo-only
+orchestrator evaluates Bangkok 00:00/00:20, reads the approved frozen
+agreement and paid-sale evidence in the issuance transaction, and requires
+an explicit fixture cutover record with the adoption/contract digest and
+legacy scheduler exclusion assertion. The same fixture authorization is
+rechecked inside issuance and scheduled hold transactions. This is an
+asserted fixture ownership gate, NOT an implemented production legacy
+scheduler exclusion. No Cloud Scheduler job or tenant-access writer exists.
+
+Each daily issuance pass compares all existing daily invoices against
+recomputed closed-day candidates. A removed or changed candidate blocks
+new issuance rather than rewriting an immutable invoice. New invoices are
+atomic per tenant; concurrent retry preserves invoice keys and credit
+events. The current/previous paid monthly prepayment is reclassified
+before new Delivery invoice offsets when closed goods exceed the cap.
+The conversion uses the prefix ending at the first threshold crossing.
+Unpaid or partially paid monthly waiver requires separate review and
+blocks the pass; the Go automatic unpaid waiver and refund/correction
+workflow are not implemented here. Later yearly renewals also require
+review; first-year issuance only is automated in this rehearsal.
+
+After 00:20 the demo scheduler approves eligible outstanding invoice
+deadlines and reconciles signed holds; before then it does not approve new
+holds. The receipt per run is diagnostic and never skips retry. Issuance
+and hold processing are separate transactions, not one atomic scheduler
+run; failures remain blocked. Missing approval on even a settled invoice
+is conservatively flagged by the current reconciliation adapter, requiring
+future refinement before real access changes. Existing limits (35 daily
+candidates, 100 hold approvals per pass, journal/source bounds) remain.
+No live invoice, bank transfer, Stripe API, tenant access, or legacy
+scheduler was changed. The 33-test sequential demo suite verifies
+trial, concurrent retries, clock boundary, paid monthly credit conversion,
+closed-day share, immutable correction detection and unchanged tenant.
