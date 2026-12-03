@@ -69,27 +69,25 @@ test("source-like post-confirm QR on customer success: server clock, no double Q
     assert.ok(layout.height>=150);
     assert.equal(layout.inputOpacity,"0");
     await page.getByLabel("แนบสลิปต้นฉบับ").setInputFiles({name:"original.png",mimeType:"image/png",buffer:Buffer.from("original untrusted image", "utf8")});
-    await page.getByRole("progressbar",{name:"ความคืบหน้าอัปโหลดสลิป"}).waitFor();
+    await page.locator('[role="progressbar"][aria-valuenow="100"]').waitFor({timeout:20000});
     assert.equal(await page.getByRole("progressbar",{name:"ความคืบหน้าอัปโหลดสลิป"}).getAttribute("aria-valuenow"),"100");
     await page.getByRole("button",{name:"ลบภาพสลิปที่เลือก"}).waitFor();
     await page.getByRole("button",{name:"ยืนยันส่งสลิปที่อัปโหลดแล้วเพื่อตรวจสอบ"}).click();
-    await page.getByText("รับสลิปต้นฉบับเพื่อรอตรวจสอบแล้ว ยังไม่ถือว่าชำระเงินสำเร็จ").waitFor();
+    await page.getByText("แนบสลิปแล้ว รอแคชเชียร์ตรวจสอบยอดเงินจริง กรุณาอย่าโอนเงินซ้ำ").waitFor();
     assert.equal(await page.evaluate(()=>sessionStorage.getItem("penguin:companion-qr-cap:qr-tenant-12345:order-reference-12345")),null);
    }finally{await page.close();}
   }
  }finally{await browser?.close();await server?.close();await rm(dir,{recursive:true,force:true});}
 });
-test("checkout mode is source-scoped to Lalamove and default pay-first remains in JSX",async()=>{
+test("QR is order-first for self and Lalamove; legacy slip-first verification is retired",async()=>{
  const page=await readFile("react-app/src/pages/DeliveryPage.jsx","utf8");
  const server=await readFile("functions/public-delivery-submit.js","utf8");
- assert.match(page,/const confirmedQrFlow=companionQrEnabled&&usesLalamove&&paymentMethod==="promptpay"&&/);
- assert.match(page,/!paymentLocked&&/);
- assert.match(page,/!freeShippingApplied&&freeGiftIds.size===0/);
- assert.match(page,/publicCompanionQrAvailability\(\{tenantId:tenant.id\}\)/);
+ assert.match(page,/const confirmedQrFlow=companionQrEnabled&&paymentMethod==="promptpay"/);
+ assert.match(page,/companionQrAvailability.provider===\(usesLalamove\?"lalamove":"self"\)/);
  assert.match(page,/paymentQrMode:"confirmed_order_5m"/);
- assert.match(page,/await verifyDeliveryPaymentSlip\(/);
+ assert.doesNotMatch(page,/await verifyDeliveryPaymentSlip\(/);
  assert.match(server,/const wantsQr=order.paymentQrMode==="confirmed_order_5m"/);
- assert.match(server,/qr\.verifyQuotation\(/);
- assert.match(server,/qr\.verifyCatalog\(/);
+ assert.match(server,/qr\.verifyPublicQrOrder\(/);
+ assert.match(server,/LEGACY_SLIP_PAYMENT_RETIRED/);
  assert.match(server,/paymentStatus: order.paymentMethod === "promptpay" \? "pending_verification" : "unpaid"/);
 });

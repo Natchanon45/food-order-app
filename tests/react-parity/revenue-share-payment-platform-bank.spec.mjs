@@ -7,27 +7,15 @@ const platform = fs.readFileSync("react-app/src/pages/PlatformPage.jsx", "utf8")
 const component = fs.readFileSync("react-app/src/components/PlatformReceiverBankSelect.jsx", "utf8");
 const locale = JSON.parse(fs.readFileSync("react-app/src/i18n/parity-translations.json", "utf8"));
 
-test("Zero-balance periods explain why slips cannot be submitted", () => {
-  // A stale API response may still include a prepaid Lalamove debit gap in
-  // platformAmountDue. Only earned revenue share may enable a payment slip.
-  assert.match(report, /const platformSharePayable = Math\.round\(Math\.max\(0, Number\(summary\.deliveryShareAmount \|\| 0\)\) \* 100\) \/ 100/);
+test("Zero and nonzero report balances cannot initiate retired slip-only payment", () => {
   assert.match(report, /const noAmountDue = reportConfirmed && !loading && billingSummaryReady && paymentSharePayable <= 0/);
-  assert.match(report, /const platformSharePayable = Math\.round\(Math\.max\(0, Number\(summary\.deliveryShareAmount \|\| 0\)\) \* 100\) \/ 100/);
-  assert.match(report, /report\.billingSummary\?\.deliveryShareAmount/);
-  assert.match(report, /const canSubmit = reportConfirmed && access\?\.enabled === true && !loading && billingSummaryReady/);
-  assert.doesNotMatch(report, /const noAmountDue = !loading && Number\(summary\.platformAmountDue/);
-  assert.match(report, /id="platformAmountDue">\{money\(platformSharePayable\)\}/);
-  assert.match(report, /id="paymentAmountDue">\{money\(paymentSharePayable\)\}/);
-  assert.match(report, /&& !noAmountDue && cycleMatches && !uploading/);
-  assert.match(report, /noAmountDue \? t\("revenue_share_report\.payment\.no_amount_due"\)/);
-  assert.match(report, /if \(!canSubmit\) \{/);
-  assert.match(report, /disabled=\{!canSubmit\} onChange=\{onSlipChange\}/);
-  assert.match(report, /id="submitRevenueShareSlip" type="submit" disabled=\{!canSubmit\}/);
+  assert.match(report, /const canSubmit = false/);
+  assert.match(report, /id="platformAmountDue"/);
+  assert.match(report, /id="paymentAmountDue"/);
+  assert.match(report, /data-platform-payment-rails/);
+  assert.doesNotMatch(report, /id="submitRevenueShareSlip"/);
   assert.match(report, /paymentUnavailableMessage \? <div/);
-  assert.match(report, /aria-describedby="revenueSharePaymentMessage"/);
-  assert.match(report, /submitRevenueSharePayment\(tenant\.id, periodPayload, slip\)/);
 });
-
 test("Platform receiver selection uses a paginated, keyboard accessible searchable combobox", () => {
   assert.match(platform, /<PlatformReceiverBankSelect/);
   assert.match(platform, /id="platformReceiptReceiverAccountType"/);

@@ -21,7 +21,7 @@ function useConsent(tenantId,platform,enabled){
 const money=n=>new Intl.NumberFormat("th-TH",{minimumFractionDigits:2,maximumFractionDigits:2}).format(n);
 function OfferDetails({offer}){
  const p=offer.price;
- return <p>แพ็กเกจ {offer.planCode==="yearly"?"รายปี":"รายเดือน"} · ค่าบริการ {money(offer.planCode==="yearly"?p.annualPrice:p.monthlyPrice)} บาท/{offer.planCode==="yearly"?"ปี":"เดือน"} · เพดาน Delivery {money(p.deliveryThreshold)} บาท · ส่วนแบ่ง {money(p.deliveryShareRate)}% · โควตาตรวจสลิป {p.monthlySlipQuota} ครั้ง/รอบ</p>;
+ return <p>แพ็กเกจ {offer.planCode==="yearly"?"รายปี":"รายเดือน"} · ค่าบริการ {money(offer.planCode==="yearly"?p.annualPrice:p.monthlyPrice)} บาท/{offer.planCode==="yearly"?"ปี":"เดือน"} · เพดาน Delivery {money(p.deliveryThreshold)} บาท · ส่วนแบ่ง {money(p.deliveryShareRate)}% · QR Payment / Stripe</p>;
 }
 function ProposedSchedule({schedule}){
  if(!schedule)return null;

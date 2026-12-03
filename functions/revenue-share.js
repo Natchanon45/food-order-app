@@ -6,7 +6,6 @@ const { getFirestore, FieldValue } = require("firebase-admin/firestore");
 const { getStorage } = require("firebase-admin/storage");
 const { createHash } = require("node:crypto");
 const { claimRefs, legacyClaimRefs, checkClaimsInTransaction, createClaimsInTransaction } = require("./finance-slip-claims");
-const { inspectSlip } = require("./slip-verification");
 const { loadPricing, calculatePricing } = require("./subscription-pricing-core");
 const {
   normalizeBusinessType,
@@ -439,29 +438,6 @@ function detectSlipAmount(text = "") {
   return { amount: best?.value ?? null, ranked: ranked.slice(0, 20) };
 }
 
-async function inspectRevenueShareSlip(file, mime, expectedAmount, premiumDelivery = false) {
-  const [buffer] = await file.download();
-  // Local browser Demo is absolutely forbidden from calling a real Slip2Go,
-  // Vision or banking endpoint, even if an operator configured a secret in
-  // demo Firestore. Fail closed to manual Super Admin review instead.
-  if (process.env.HYBRID_DEMO_FUNCTIONS_ONLY === "1"
-    && ["127.0.0.1", "localhost"].some(host =>
-      String(process.env.FIRESTORE_EMULATOR_HOST || "").startsWith(host + ":"))
-    && [process.env.GCLOUD_PROJECT, process.env.GCP_PROJECT]
-      .filter(Boolean).every(id => id === "demo-penguin-hybrid")) {
-    return { provider: "slip2go", status: "config_required",
-      reason: "demo_local_slip2go_disabled", amountMatched: false,
-      receiverValidated: false, expectedAmount };
-  }
-  // Premium Delivery requires strict receiver + Slip2Go transaction verification.
-  // Service/config outages queue HUMAN review, never auto-confirm payment.
-  return inspectSlip(buffer, mime, String(file.name || "slip"), expectedAmount,
-    premiumDelivery ? {
-      providerOverride: "slip2go", allowConfiguredFallback: true,
-      requireVerifiedReceiver: true,
-    } : {});
-}
-
 function normalizedOcr(row = {}) {
   return row.ocr && typeof row.ocr === "object" ? { ...row.ocr } : null;
 }
@@ -770,152 +746,7 @@ exports.listTenantRevenueSharePayments = onCall({ region: REGION }, async reques
 
 // Preserve the existing deployed Vision secret binding during the threshold rollout.
 // No key value is read by this declaration; the verifier retains its existing configuration path.
-exports.submitTenantRevenueSharePayment = onCall({ region: REGION, timeoutSeconds: 60, memory: "512MiB", secrets: ["GOOGLE_VISION_API_KEY"] }, async request => {
-  const { profile, tenantRef, tenant } = await assertTenantAdmin(request.auth);
-  const setting = revenueSetting(tenant, await loadPricing(getFirestore()));
-  if (!setting.enabled) throw new HttpsError("failed-precondition", "Revenue share is disabled");
-  const period = periodFromData(request.data || {}, tenant);
-  if (period.type !== setting.billingCycle) throw new HttpsError("failed-precondition", `Billing cycle is ${setting.billingCycle}`);
-  const existing = await latestPaymentForPeriod(tenantRef, period.startDate, period.endDate);
-  if (existing && ["pending", "approved"].includes(existing.data().status)) throw new HttpsError("already-exists", "This period already has a pending or approved payment");
-  const id = String(request.data?.paymentId || "").trim();
-  if (!/^[a-zA-Z0-9_-]{16,80}$/.test(id)) throw new HttpsError("invalid-argument", "Invalid payment ID");
-  const slipPath = String(request.data?.slipPath || "");
-  const prefix = `tenants/${tenant.id}/revenue-share-slips/${id}/`;
-  if (!slipPath.startsWith(prefix)) throw new HttpsError("invalid-argument", "Invalid slip path");
-  const file = getStorage().bucket().file(slipPath);
-  const [exists] = await file.exists();
-  if (!exists) throw new HttpsError("not-found", "Slip file not found");
-  const [metadata] = await file.getMetadata();
-  const size = Number(metadata.size || 0), mime = String(metadata.contentType || "").toLowerCase();
-  if (size <= 0 || size > MAX_SLIP_SIZE || !ALLOWED_MIME.has(mime)) throw new HttpsError("invalid-argument", "Slip file is invalid");
-  const summary = await summaryForTenant(tenant.id, period, setting);
-  // A prepaid Lalamove debit gap is never an invoice. Reject outdated clients
-  // attempting to upload a payment slip when no actual revenue share is due.
-  if (!(summary.platformAmountDue > 0)) {
-    throw new HttpsError("failed-precondition", "REVENUE_SHARE_NO_AMOUNT_DUE");
-  }
-  const ref = tenantRef.collection("revenueSharePayments").doc(id);
-  if ((await ref.get()).exists) throw new HttpsError("already-exists", "Payment ID already exists");
-  const [slipBytes] = await file.download();
-  if (!Buffer.isBuffer(slipBytes) || slipBytes.length !== size) {
-    throw new HttpsError("failed-precondition", "REVENUE_SHARE_SLIP_BYTES_INVALID");
-  }
-  const slipSha256 = createHash("sha256").update(slipBytes).digest("hex");
-  const verification = await inspectRevenueShareSlip(file, mime,
-    summary.platformAmountDue, setting.premiumDeliveryShare);
-  const verificationStatus = String(verification?.status || "manual_review");
-  const verificationReason = String(verification?.reason || "");
-  const deleteUploadedSlip = async () => {
-    try { await file.delete(); } catch (error) {
-      if (Number(error?.code) !== 404) console.warn("REVENUE_SHARE_SLIP_CLEANUP_FAILED", slipPath, error?.message || error);
-    }
-  };
-  if (verificationStatus === "config_required" && !setting.premiumDeliveryShare) {
-    await deleteUploadedSlip();
-    throw new HttpsError(
-      "failed-precondition",
-      verificationReason.startsWith("google_") ? "GOOGLE_VISION_API_KEY_REQUIRED" : "SLIP2GO_CONFIG_REQUIRED",
-    );
-  }
-  if (verificationStatus === "config_invalid" && !setting.premiumDeliveryShare) {
-    await deleteUploadedSlip();
-    throw new HttpsError(
-      "failed-precondition",
-      verificationReason.startsWith("google_") ? "GOOGLE_VISION_API_KEY_INVALID" : "SLIP2GO_CONFIG_INVALID",
-    );
-  }
-  if (verificationStatus === "duplicate") {
-    await deleteUploadedSlip();
-    throw new HttpsError("already-exists", "SLIP2GO_DUPLICATE_SLIP");
-  }
-
-  const referenceId = String(verification?.referenceId || "").trim();
-  const transRef = String(verification?.transRef || "").trim();
-  if (await duplicateSlipReferenceExists(referenceId, transRef)) {
-    await deleteUploadedSlip();
-    throw new HttpsError("already-exists", "SLIP2GO_DUPLICATE_SLIP");
-  }
-
-  const verificationProvider = String(verification?.provider || "google_vision");
-  const autoApproved = verificationProvider === "slip2go"
-    && verificationStatus === "matched"
-    && verification?.amountMatched === true
-    && (!setting.premiumDeliveryShare || verification?.receiverValidated === true)
-    && Boolean(referenceId || transRef);
-
-  const sharedClaims = claimRefs(getFirestore(), { sha256: slipSha256, referenceId, transRef });
-  const paymentRecord = {
-    id,
-    tenantId: tenant.id,
-    periodType: period.type,
-    periodLabel: period.label,
-    periodStart: period.startDate,
-    periodEnd: period.endDate,
-    orderSales: summary.orderSales,
-    posSales: summary.posSales,
-    combinedSales: summary.combinedSales,
-    customerDeliveryFees: summary.customerDeliveryFees,
-    lalamoveDeliveryCost: summary.lalamoveDeliveryCost,
-    lalamoveWalletCoveredCost: summary.lalamoveWalletCoveredCost,
-    lalamoveOutstandingCost: summary.lalamoveOutstandingCost,
-    deliverySubsidy: summary.deliverySubsidy,
-    revenueShareRate: setting.rate,
-    revenueShareAmount: summary.revenueShare,
-    platformAmountDue: summary.platformAmountDue,
-    revenueShareRecipientName: setting.recipientName,
-    slipPath,
-    slipName: String(request.data?.slipName || metadata.name || "slip").slice(0, 255),
-    slipMime: mime,
-    slipSize: size,
-    slipVerificationProvider: verificationProvider,
-    slipVerificationStatus: verificationStatus,
-    slip2GoReferenceId: referenceId,
-    slip2GoTransRef: transRef,
-    slip2GoCheckedAt: verificationProvider.includes("slip2go") ? FieldValue.serverTimestamp() : null,
-    ocr: verification,
-    status: autoApproved ? "approved" : "pending",
-    reviewNote: autoApproved ? "Auto-approved by Slip2Go" : "",
-    submittedBy: profile.uid,
-    reviewedBy: autoApproved ? "system:slip2go" : "",
-    reviewedAt: autoApproved ? FieldValue.serverTimestamp() : null,
-    createdAt: FieldValue.serverTimestamp(),
-    updatedAt: FieldValue.serverTimestamp()
-  };
-  await getFirestore().runTransaction(async transaction => {
-    // Existing payment and global claims MUST be read before any creates.
-    const paymentSnap = await transaction.get(ref);
-    if (paymentSnap.exists) throw new HttpsError("already-exists", "Payment ID already exists");
-    await checkClaimsInTransaction(transaction, [...sharedClaims, ...legacyClaimRefs(getFirestore(), { sha256: slipSha256, referenceId, transRef })]);
-    transaction.create(ref, paymentRecord);
-    createClaimsInTransaction(transaction, sharedClaims, {
-      channel: "revenue_share", tenantId: tenant.id, recordId: id,
-    }, FieldValue.serverTimestamp());
-  });
-
-  let tenantAccess = null;
-  if (
-    autoApproved
-    && tenant.revenueShareSuspended === true
-    && tenant.revenueShareSuspendedPeriodStart === period.startDate
-    && tenant.revenueShareSuspendedPeriodEnd === period.endDate
-    && subscriptionActive(tenant)
-  ) {
-    await mirrorTenantAccess(tenantRef, tenant, {
-      active: true,
-      revenueShareSuspended: false,
-      revenueShareSuspendedAt: FieldValue.delete(),
-      revenueShareSuspendedPeriodType: FieldValue.delete(),
-      revenueShareSuspendedPeriodStart: FieldValue.delete(),
-      revenueShareSuspendedPeriodEnd: FieldValue.delete(),
-      revenueShareSuspensionReason: FieldValue.delete(),
-    });
-    tenantAccess = { active: true, revenueShareSuspended: false };
-  }
-
-  const saved = await ref.get();
-  return { item: paymentPayload(saved), autoApproved, tenantAccess };
-});
+exports.submitTenantRevenueSharePayment = require("./retired-slip-payment").submitTenantRevenueSharePayment;
 
 exports.deleteTenantRevenueSharePayment = onCall({ region: REGION }, async request => {
   const { profile, tenantRef, tenant } = await assertTenantAdmin(request.auth);

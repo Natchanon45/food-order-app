@@ -193,3 +193,24 @@ the canonical configured receiving account and revision, not a Slip2Go key.
 A configured bank rail and paired device do not prove bank settlement.
 The hypothetical start is the current Bangkok date, not an actual adoption.
 No retroactive invoices are issued. The current limit is 5,000 order rows.
+
+## Retire the legacy external slip verification rail
+Owner direction: online payments use order-first QR Payment (PG Connect)
+or Stripe only, matching the current LUKKAJA direction. Stop new legacy
+Slip2Go/Google Vision payment verification, settings and connection tests.
+The six retired callables fail closed even for cached browsers. Public
+Delivery rejects new slip-first PromptPay orders; confirmed-order QR and
+existing Stripe paths are retained, and original-slip uploads after QR
+expiry remain unverified evidence for independent review. No change to
+offline cash/COD settings. Historical financial records, claims and review
+routes are retained. Stored historical quota fields remain compatible but
+are no longer advertised as an active payment entitlement.
+
+The old report slip-only submission and wallet slip-only intake are retired.
+The report shows the balance and explains that M7 invoice QR/Stripe checkout
+is not enabled; do not send money against the provisional report. Existing
+QR/Stripe wallet components retain their independent readiness gates.
+No test Stripe payment or device notice becomes real bank settlement.
+No real M7 invoice, credit posting, hold release or membership certification
+is enabled by retiring Slip2Go. Production payment rollout must complete
+the native invoice-bound QR and Stripe settlement paths first.

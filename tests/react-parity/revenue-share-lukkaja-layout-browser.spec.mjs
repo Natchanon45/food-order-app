@@ -113,7 +113,7 @@ test("LUKKAJA report layout renders actual PENGUIN JSX with responsive filters a
     assert.equal(await page.locator(".report-membership-settings-body").isVisible(),true);
     assert.equal(await page.locator(".report-membership-terms-grid > div").count(),5);
     assert.equal(await page.locator(".report-membership-rule-list > li").count(),5);
-    await page.getByText("100 ครั้ง/รอบ",{exact:true}).waitFor();
+    await page.locator(".report-membership-terms-grid").getByText("QR Payment / Stripe",{exact:true}).waitFor();
     assert.match(await page.locator(".report-membership-terms-grid").innerText(),/590\.00/);
     const consent=page.locator("[data-m7-owner-consent]");
     const submit=consent.getByRole("button",{name:"ส่งคำขอให้ Superadmin อนุมัติ"});
@@ -133,7 +133,8 @@ test("LUKKAJA report layout renders actual PENGUIN JSX with responsive filters a
     await page.locator('[data-report-period="daily"]').click();
     await page.locator("#merchantLegacyPaymentWorkspace").waitFor();
     assert.match(await page.locator("#paymentAmountDue").innerText(),/75\.00/);
-    assert.equal(await page.locator("#submitRevenueShareSlip").isEnabled(),true);
+    assert.equal(await page.locator("#submitRevenueShareSlip").count(),0);
+    assert.match(await page.locator("[data-platform-payment-rails]").innerText(),/QR Payment และ Stripe/);
     assert.equal(await page.locator("#merchantBillingWorkspace").count(),1);
     assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth)<=width+2,"payable overflow at "+width);
     console.log("Responsive report PASS",width);

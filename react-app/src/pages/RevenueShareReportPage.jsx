@@ -290,8 +290,7 @@ export function RevenueShareReportPage() {
     : platformSharePayable;
   const reportConfirmed=access?.enabled===true && reportReadyScope===reportScope;
   const noAmountDue = reportConfirmed && !loading && billingSummaryReady && paymentSharePayable <= 0;
-  const canSubmit = reportConfirmed && access?.enabled === true && !loading && billingSummaryReady
-    && !noAmountDue && cycleMatches && !uploading;
+  const canSubmit = false; // Retired legacy slip-only payment rail.
   const paymentUnavailableMessage = !cycleMatches
     ? t("revenue_share_report.payment.cycle_mismatch", { cycle: cycleLabel })
     : !billingSummaryReady ? t("revenue_share_report.states.load_failed")
@@ -681,26 +680,10 @@ export function RevenueShareReportPage() {
           </div>
           {noAmountDue ? <div className="report-payment-zero"><i className="bi bi-check-circle" aria-hidden="true"></i><span>{rc("ยังไม่มียอดต้องชำระในช่วงนี้ จึงไม่ต้องแนบสลิป", "No amount due for this period; no payment slip is required.")}</span></div> : null}
           {!noAmountDue ? <>
-          <form id="revenueSharePaymentForm" className="report-payment-form" onSubmit={submitPayment}>
-            <div className="report-slip-field">
-              <span>{t("revenue_share_report.payment.slip")}</span>
-              <input id="revenueShareSlip" name="slip" type="file" accept="image/jpeg,image/png,image/webp,application/pdf" disabled={!canSubmit} onChange={onSlipChange} />
-              <label className={"report-slip-picker" + (!canSubmit ? " is-disabled" : "")} htmlFor="revenueShareSlip"><i className="bi bi-paperclip" aria-hidden="true"></i><strong>{t("revenue_share_report.payment.choose_file")}</strong><small id="revenueShareSlipName">{slip?.name || t("revenue_share_report.payment.no_file")}</small></label>
-              {slipError ? <small className="report-slip-error" id="revenueShareSlipError" role="alert">{slipError}</small> : <small className="report-slip-error" id="revenueShareSlipError" role="alert" hidden></small>}
-              <small>{t("revenue_share_report.payment.slip_help")}</small>
-              <div className="report-slip-selected" id="revenueShareSlipSelected" hidden={!slip}>
-                <div className="report-slip-selected-meta"><i className="bi bi-file-earmark-check" aria-hidden="true"></i><div><strong id="revenueShareSelectedName">{slip?.name || "-"}</strong><small id="revenueShareSelectedSize">{slip ? fileSize(slip.size) : "-"}</small></div></div>
-                <div className="report-slip-selected-actions">
-                  <button className="btn btn-sm" id="previewRevenueShareSlip" type="button" onClick={previewSelectedSlip}><i className="bi bi-eye" aria-hidden="true"></i><span>{t("revenue_share_report.actions.preview_selected")}</span></button>
-                  <button className="btn btn-danger btn-sm" id="removeRevenueShareSlip" type="button" onClick={clearSlip}><i className="bi bi-trash" aria-hidden="true"></i><span>{t("revenue_share_report.actions.remove_selected")}</span></button>
-                </div>
-              </div>
-            </div>
-            <button className="btn btn-primary report-submit-slip" id="submitRevenueShareSlip" type="submit" disabled={!canSubmit} aria-describedby="revenueSharePaymentMessage" title={paymentUnavailableMessage || undefined}>
-              {uploading ? <span className="tenant-button-spinner" aria-hidden="true"></span> : <i className="bi bi-cloud-arrow-up" aria-hidden="true"></i>}
-              <span>{t(uploading ? "revenue_share_report.states.uploading" : "revenue_share_report.actions.submit_slip")}</span>
-            </button>
-          </form>
+          <div className="report-payment-message" data-platform-payment-rails role="status">
+            <strong>{rc("ช่องทางรับชำระค่าบริการ: QR Payment และ Stripe","Platform payment channels: QR Payment and Stripe")}</strong>
+            <p>{rc("ระบบรับชำระ Invoice ของ M7 ยังไม่เปิดใช้งาน กรุณาอย่าโอนเงินตามยอดรายงานนี้จนกว่าจะมี Invoice และช่องทางชำระที่ระบบยืนยัน","M7 invoice checkout is not yet enabled. Do not transfer the report amount until an issued invoice and a confirmed payment channel are available.")}</p>
+          </div>
           </> : null}
           {paymentUnavailableMessage ? <div className={"report-payment-message" + (!cycleMatches ? " error" : "")} id="revenueSharePaymentMessage" role="status">{paymentUnavailableMessage}</div>
             : paymentMessage ? <div className={`report-payment-message${paymentMessageError ? " error" : ""}`} id="revenueSharePaymentMessage" role="status">{paymentMessage}</div>

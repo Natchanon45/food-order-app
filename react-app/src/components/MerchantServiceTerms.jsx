@@ -29,8 +29,6 @@ export function MerchantServiceTerms({
   const rateText = money(rate, locale);
   const monthlyText = money(monthly, locale);
   const annualText = money(annual, locale);
-  const quotaText=Number.isSafeInteger(config?.monthlySlipQuota)
-    ? money(config.monthlySlipQuota,locale) : "—";
   const isReport = context === "report";
 
   return (
@@ -59,16 +57,16 @@ export function MerchantServiceTerms({
           ? <>แพ็กเกจ <strong>รายปี</strong>: หลังทดลองใช้ฟรี 1 เดือน จ่ายค่าสมาชิกครอบคลุม 12 เดือน และเมื่อ Delivery เกินเพดานจะคิดส่วนแบ่งจากส่วนเกินเพิ่มเป็นรายวัน โดยไม่เปลี่ยนค่าสมาชิกรายปีเป็นเครดิต</>
           : <><strong>Annual plan</strong>: After the first free month, the paid plan covers 12 months. Delivery share is additionally charged daily only on the excess above the threshold; the yearly fee is not converted to credit.</>}</li>
         <li>{th
-          ? <>เงื่อนไขแพ็กเกจกำหนดตรวจสลิปผ่านระบบฟรี <strong>{quotaText} รายการต่อรอบบิล</strong> และเมื่อยอด Delivery <strong>ถึง {thresholdText} บาท</strong> จะได้สิทธิ์ไม่จำกัดรายการในรอบนั้น</>
-          : <>Package terms provide <strong>{quotaText} system receipt checks per cycle</strong>, becoming unlimited for the cycle when Delivery sales <strong>reach {thresholdText} THB</strong>.</>}</li>
+          ? "ช่องทางชำระเงินออนไลน์คือ QR Payment และ Stripe ตามสถานะความพร้อมของแต่ละช่องทาง"
+          : "Online payment channels are QR Payment and Stripe, subject to channel availability."}</li>
         <li>{th
           ? "เมื่อมีส่วนแบ่งที่ต้องชำระ กำหนดสรุปยอดรายวันและระงับการใช้งานในวันถัดจากวันครบกำหนดที่ยังไม่ชำระ ตามเงื่อนไขการเรียกเก็บที่ประกาศ"
           : "Once share is payable, the stated policy calls for daily billing and suspension the day after an unpaid due date."}</li>
       </ul>
       <p className="merchant-service-terms-status">
         {th
-          ? "หมายเหตุ: เงื่อนไขรายเดือนและรายปีข้างต้นเป็นนโยบายแพ็กเกจ ส่วนการทดลองใช้งานใน Firebase ปัจจุบันยังนับ 30 วัน รายงานยอดส่วนแบ่งเป็นข้อมูลตรวจสอบเบื้องต้น ระบบเรียกเก็บเงินจริง การระงับอัตโนมัติ และการบังคับใช้โควตาตรวจสลิปผ่านระบบ ยังต้องยืนยันความพร้อมของบริการ ไม่ถือว่าเปิดใช้งานเพียงเพราะแสดงเงื่อนไขนี้"
-          : "Note: The monthly and annual terms above describe the package policy. Firebase currently uses a 30-day trial. Revenue Share reporting is provisional. Live settlement, automatic suspension and system receipt verification quota enforcement are not confirmed active merely by displaying these terms."}
+          ? "หมายเหตุ: เงื่อนไขรายเดือนและรายปีข้างต้นเป็นนโยบายแพ็กเกจ ส่วนการทดลองใช้งานใน Firebase ปัจจุบันยังนับ 30 วัน รายงานยอดส่วนแบ่งเป็นข้อมูลตรวจสอบเบื้องต้น ระบบเรียกเก็บเงินจริง และการระงับอัตโนมัติ ยังต้องยืนยันความพร้อมของบริการ ไม่ถือว่าเปิดใช้งานเพียงเพราะแสดงเงื่อนไขนี้"
+          : "Note: The monthly and annual terms above describe the package policy. Firebase currently uses a 30-day trial. Revenue Share reporting is provisional. Live settlement, and automatic suspension are not confirmed active merely by displaying these terms."}
       </p>
     </section>
   );

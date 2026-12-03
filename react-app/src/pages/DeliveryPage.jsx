@@ -18,7 +18,7 @@ import {
   PublicCartList, PublicMenuCatalog, PublicStorefrontFooter, PublicStorefrontHeader, showStorefrontToast,
 } from "@/components/PublicStorefront";
 import {
-  checkDeliveryStoreIsOpen, createPublicDeliveryOrder, deliveryFreeGiftActive, loadPublicStorefront, normalizeDeliveryFreeGift,
+  createPublicDeliveryOrder, deliveryFreeGiftActive, loadPublicStorefront, normalizeDeliveryFreeGift,
   preparePublicOrderId, resolvePublicTenant, uploadPublicPaymentSlip, watchPublicStoreSettings,
 } from "@/data/publicStorefrontData";
 import {
@@ -47,7 +47,6 @@ const computeDeliveryRoute = httpsCallable(functions, "computeDeliveryRoute");
 const quotePublicLalamoveDelivery = httpsCallable(functions, "quotePublicLalamoveDelivery");
 const publicNotificationAvailability = httpsCallable(functions, "getPublicDeliveryNotificationAvailability");
 const publicCompanionQrAvailability = httpsCallable(functions, "getPublicCompanionQrAvailability");
-const verifyDeliveryPaymentSlip = httpsCallable(functions, "verifyDeliveryPaymentSlip", { timeout: 70000 });
 function normalizePhone(value) {
   return String(value || "").replace(/\D/g, "");
 }
@@ -864,53 +863,6 @@ export function DeliveryPage() {
       showStorefrontToast("ยังไม่สามารถยืนยันการเปิด QR ชำระเงินของร้านได้ กรุณาลองตรวจสอบอีกครั้ง", "error");
       return;
     }
-    // Confirmed-QR and COD orders are checked authoritatively in the
-    // creation transaction. Only the legacy pre-payment rail needs a
-    // separate server check before locking or verifying a slip.
-    if(paymentMethod==="promptpay" && !createBeforeSlip){
-      try { await checkDeliveryStoreIsOpen(tenant); }
-      catch (error) {
-        showStorefrontToast(t("delivery.opening_hours.order_unavailable"), "error");
-        return;
-      }
-    }
-    if (notificationFirstFlow) {
-      const confirmed=await sweetConfirm(
-        "สร้างคำสั่งซื้อทดสอบโดยไม่ต้องแนบสลิป ระบบจะไม่รับเงินจริงหรือส่งเข้าครัว",
-        {title:"ยืนยันคำสั่งซื้อ",confirmText:"สร้างออเดอร์",cancelText:"กลับ",type:"warning"});
-      if(!confirmed)return;
-    }
-    if (paymentMethod === "promptpay" && !createBeforeSlip && !paymentLocked) {
-      setLockedTotal({
-        subtotal, deliveryFee, deliveryDiscountAmount, deliveryDiscountLabel, total,
-        recipientId: String(settings.promptPayId || "").replace(/\D/g, ""),
-        recipientName: String(settings.promptPayName
-          || settings.promptPayAccountName || settings.shopName || "").trim(),
-      });
-      setPaymentLocked(true);
-      showStorefrontToast(t("delivery.checkout.payment_lock.locked_done", { total: money(total) }));
-      window.requestAnimationFrame(() => {
-        document.getElementById("promptPaySection")?.scrollIntoView({ behavior: "smooth", block: "center" });
-      });
-      return;
-    }
-    // Source payment-receiver guard: reject changing the bank account after
-    // the QR was locked; never reuse a proof for another receiver.
-    if (paymentMethod === "promptpay" && paymentLocked && !createBeforeSlip
-      && String(lockedTotal?.recipientId || "") !==
-        String(settings.promptPayId || "").replace(/\D/g, "")) {
-      showStorefrontToast("บัญชีพร้อมเพย์ของร้านมีการเปลี่ยนแปลง กรุณาติดต่อร้านก่อนชำระซ้ำ", "error");
-      return;
-    }
-    if (paymentMethod === "promptpay" && !createBeforeSlip &&
-      (!slipFile || slipUploadPhase !== "finished" ||
-        stagedCheckoutSlipRef.current?.file !== slipFile ||
-        !stagedCheckoutSlipRef.current?.path)) {
-      showStorefrontToast(slipUploadPhase === "uploading"
-        ? "กำลังอัปโหลดสลิป กรุณารอจนแสดง 100% ก่อนยืนยันคำสั่งซื้อ"
-        : t("delivery.checkout.payment.slip_required_toast"), "error");
-      return;
-    }
     const orderId = preparePublicOrderId(tenant, paymentMethod==="stripe_connect"?"delivery-stripe":"delivery");
     if(paymentMethod==="stripe_connect"&&hasStripeCheckout(tenant.id,orderId)){
       navigate("/s/"+encodeURIComponent(tenant.slug||slug)+"/delivery/success?order="+encodeURIComponent(orderId),{replace:true});
@@ -950,87 +902,9 @@ export function DeliveryPage() {
           console.info("DELIVERY_LALAMOVE_QUOTE_REFRESH_RESULT", latest.reason);
         }
       }
-      const slip = paymentMethod === "promptpay" && !createBeforeSlip
-        ? (stagedCheckoutSlipRef.current || { path: "" }) : { path: "" };
-      if (paymentMethod === "promptpay" && !createBeforeSlip &&
-        (slip.file !== slipFile || slip.orderId !== orderId || !slip.path)) {
-        throw Error("DELIVERY_SLIP_STAGE_NOT_CONFIRMED");
-      }
-      let slipCheckStatus = "";
-      if (paymentMethod === "promptpay" && !createBeforeSlip) {
-        const response = await verifyDeliveryPaymentSlip({
-          tenantId: tenant.id, orderId, slipPath: slip.path, amount: total,
-          deliveryFee, items: cart.map(item => ({ id: item.id, qty: item.qty })),
-          deliveryProvider: usesLalamove ? "lalamove" : "self",
-          latitude: deliveryLocation.latitude, longitude: deliveryLocation.longitude,
-          quotationId: usesLalamove ? String(checkoutQuote?.quotationId || "") : "",
-          zoneId: selectedZone.id,
-        });
-        const result = response?.data || {};
-        slipCheckStatus = String(result.status || "");
-        const slipErrors = {
-          duplicate: "slip_duplicate",
-          mismatch: "slip_mismatch",
-          receiver_mismatch: "slip_receiver_mismatch",
-          invalid: "slip_invalid",
-        };
-        if (slipErrors[slipCheckStatus]) {
-          const reason = String(result.reason || "");
-          const errorKey = reason === "slip2go_date_mismatch"
-            ? "slip_date_invalid" : slipErrors[slipCheckStatus];
-          showStorefrontToast(t("delivery.checkout.payment." + errorKey), "error");
-          return;
-        }
-        if (!["matched", "manual_review"].includes(slipCheckStatus)) {
-          throw new Error("DELIVERY_SLIP_CHECK_INCOMPLETE");
-        }
-        if (slipCheckStatus === "manual_review") {
-          // A no-provider-check quota failure or an uncertain prior check
-          // cannot be treated as a cashier-approved bank transfer. Stop
-          // before creating an order with an unreviewable payment proof.
-          const blockedReason = String(result.reason || "");
-          const quotaBlocked = blockedReason === "merchant_slip_quota_exhausted";
-          const uncertain = [
-            "merchant_quota_outcome_uncertain", "prior_provider_check_unresolved",
-            "prior_matched_proof_must_be_confirmed",
-          ].includes(blockedReason);
-          const noVerification = result.manualReviewEligible !== true || [
-            "merchant_slip_quota_evidence_unavailable",
-            "merchant_quota_pricing_unavailable",
-            "merchant_quota_activation_missing",
-            "slip2go_config_required", "slip2go_config_invalid",
-            "provider_key_invalid", "slip2go_request_rate_limit",
-            "delivery_fee_requires_cashier_review",
-            "merchant_promptpay_receiver_not_supported",
-          ].includes(blockedReason);
-          if (quotaBlocked || uncertain || noVerification) {
-            const alertKey = quotaBlocked ? "slip_merchant_quota_exhausted"
-              : uncertain ? "slip_provider_outcome_uncertain"
-                : "slip_provider_unavailable_no_approval";
-            showStorefrontToast(t("delivery.checkout.payment." + alertKey), "error");
-            return;
-          }
-          // The reason comes from a trusted callable. Avoid claiming the
-          // service is offline when a slip is old, a quotation expired, or
-          // the PENGUIN platform has no verification credentials.
-          const manualReasons = {
-            slip2go_config_required: "slip_manual_config",
-            slip2go_config_invalid: "slip_manual_config",
-            slip2go_package_expired: "slip_manual_package_expired",
-            merchant_promptpay_receiver_not_supported: "slip_manual_receiver",
-            slip2go_date_mismatch: "slip_manual_old",
-            delivery_fee_requires_cashier_review: "slip_manual_fee",
-            slip2go_quota_exhausted: "slip_manual_quota",
-            slip2go_rate_limited: "slip_manual_quota",
-            slip2go_fallback_vision: "slip_manual_fallback",
-            slip2go_found_unverified: "slip_manual_unverified",
-            slip2go_condition_request_invalid: "slip_manual_condition_request",
-          };
-          const reasonKey = manualReasons[String(result.reason || "")] || "slip_manual";
-          showStorefrontToast(t("delivery.checkout.payment." + reasonKey),
-            reasonKey === "slip_manual_old" ? "error" : "info");
-        }
-      }
+      // QR is issued only after the authoritative order is created.
+      const slip = {path:""};
+      const slipCheckStatus = "";
       const paidItems = cart.map(({ id, name, price, qty, note: itemNote }) => ({
         menuId: id, name, price: Number(price || 0), qty: Number(qty || 0), note: itemNote || "", cancelled: false,
       }));

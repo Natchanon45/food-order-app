@@ -303,6 +303,8 @@ exports.submitPublicDeliveryOrder = onCall(
   { region: REGION, timeoutSeconds: 35, memory: "256MiB", cpu: "gcf_gen1", concurrency: 1, maxInstances: 3 },
   async request => {
     const { tenantId, id, order } = validateSubmission(request.data);
+    if (order.paymentMethod === "promptpay" && order.paymentQrMode !== "confirmed_order_5m")
+      throw new HttpsError("failed-precondition", "LEGACY_SLIP_PAYMENT_RETIRED");
     return createDeliveryOrderWithGuard(getFirestore(), tenantId, id, order);
   }
 );

@@ -16,9 +16,6 @@ async function call(name, payload = {}) {
 export const loadPlatformGoogleApis = () => call("getPlatformGoogleApis");
 export const savePlatformGoogleApis = payload => call("updatePlatformGoogleApis", payload);
 
-export const loadPlatformSlipVerification = () => call("getPlatformSlipVerification");
-export const savePlatformSlipVerification = payload => call("updatePlatformSlipVerification", payload);
-export const testPlatformSlipVerification = () => call("testPlatformSlipVerification");
 
 export const loadPlatformLalamove = () => call("getPlatformLalamove");
 export const savePlatformLalamove = payload => call("updatePlatformLalamove", payload);

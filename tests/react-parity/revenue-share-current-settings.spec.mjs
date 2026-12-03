@@ -60,13 +60,14 @@ test("Prepaid Lalamove wallet discrepancy is diagnostic only, never billed to Pl
   assert.match(report, /id="platformAmountDue"/);
   assert.match(server, /const lalamoveOutstandingCost = roundMoney\(Math\.max\(0, lalamoveDeliveryCost - lalamoveWalletCoveredCost\)\)/);
   assert.match(server, /const platformAmountDue = setting\.enabled \? revenueShare : 0/);
-  assert.match(server, /if \(!\(summary\.platformAmountDue > 0\)\)/);
+  assert.match(server, /require\("\.\/retired-slip-payment"\)\.submitTenantRevenueSharePayment/);
   assert.match(server, /REVENUE_SHARE_NO_AMOUNT_DUE/);
   assert.doesNotMatch(report, /hasLegacyDeliveryDebt|รวมต้นทุน Lalamove ที่ยังไม่หัก Wallet/);
   assert.match(report, /ไม่ใช่ Invoice/);
   assert.match(report, /noAmountDue \? <div className="report-payment-zero"/);
   assert.match(report, /!noAmountDue \? <>/);
-  assert.match(report, /id="submitRevenueShareSlip"/);
+  assert.doesNotMatch(report, /id="submitRevenueShareSlip"/);
+  assert.match(report, /data-platform-payment-rails/);
   assert.match(history, /id="revenueSharePaymentHistory"/);
   // Even if old order rows omit their wallet debit stamps, no second charge.
   const billedShare = 0;
@@ -78,7 +79,7 @@ test("Prepaid Lalamove wallet discrepancy is diagnostic only, never billed to Pl
   assert.match(report, /const noAmountDue = reportConfirmed && !loading && billingSummaryReady && paymentSharePayable <= 0/);
   assert.match(report, /const platformSharePayable = Math\.round\(Math\.max\(0, Number\(summary\.deliveryShareAmount \|\| 0\)\) \* 100\) \/ 100/);
   assert.match(report, /report\.billingSummary\?\.deliveryShareAmount/);
-  assert.match(report, /const canSubmit = reportConfirmed && access\?\.enabled === true && !loading && billingSummaryReady/);
+  assert.match(report, /const canSubmit = false/);
   assert.match(report, /id="platformAmountDue">\{money\(platformSharePayable\)\}/);
   assert.match(report, /id="paymentAmountDue">\{money\(paymentSharePayable\)\}/);
   assert.doesNotMatch(report, /money\(summary\.platformAmountDue\)/);
@@ -93,7 +94,8 @@ test("Report keeps the period picker, payment review/history, and keeps Wallet/L
   assert.match(report, /<details className="report-extra">/);
   assert.match(report, /<section className="card report-wallet-card"/);
   assert.match(report, /<\/details>/);
-  assert.match(report, /id="submitRevenueShareSlip"/);
+  assert.doesNotMatch(report, /id="submitRevenueShareSlip"/);
+  assert.match(report, /data-platform-payment-rails/);
   assert.match(history, /id="revenueSharePaymentHistory"/);
   assert.match(css, /\.report-rules-grid\{display:grid/);
   assert.equal(css, sourceCss, "built parity CSS must match canonical React source");

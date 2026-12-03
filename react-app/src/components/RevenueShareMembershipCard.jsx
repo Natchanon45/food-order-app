@@ -1,23 +1,11 @@
 import {M7OwnerMembershipConsent} from "@/components/M7MembershipConsentPanels";
-import {useEffect,useState} from "react";
-import {httpsCallable} from "firebase/functions";
-import {functions} from "@/firebase/client";
+import {useState} from "react";
 
 // LUKKAJA M7PolicyAcceptancePanels: merchant membership presentation.
 // Consent is captured separately; financial activation is not certified.
 export function RevenueShareMembershipCard({tenant,isOwner,access,billingCycleRange,firstRegisteredDate,intlLocale,money}) {
   const rc=(th,en)=>intlLocale.startsWith("th")?th:en;
   const [open,setOpen]=useState(false);
-  const [quota,setQuota]=useState(null);
-  useEffect(()=>{
-    if(!open)return;
-    let active=true;
-    httpsCallable(functions,"getPublicSubscriptionPricing")({}).then(({data})=>{
-      const value=data?.config?.monthlySlipQuota;
-      if(active)setQuota(data?.ok===true&&Number.isSafeInteger(value)&&value>=0?value:null);
-    }).catch(()=>{if(active)setQuota(null);});
-    return()=>{active=false;};
-  },[open]);
   const valid=value=>typeof value==="number"&&Number.isFinite(value)&&value>=0;
   const amount=value=>valid(value)?money(value)+" "+rc("บาท","THB"):"—";
   const plan=tenant.planCode==="monthly"?rc("รายเดือน","Monthly"):["yearly","annual"].includes(tenant.planCode)?rc("รายปี","Yearly"):rc("รอยืนยันแพ็กเกจ","Package unconfirmed");
@@ -42,7 +30,7 @@ export function RevenueShareMembershipCard({tenant,isOwner,access,billingCycleRa
           <div><span>{rc("ค่าบริการรายเดือน","Monthly service fee")}</span><strong>{amount(access?.premiumMonthlyPrice)}</strong><small>{rc("ราคาส่วนกลาง","Central pricing")}</small></div>
           <div><span>{rc("เพดานยอด Delivery","Delivery threshold")}</span><strong>{amount(access?.deliveryThreshold)}</strong></div>
           <div><span>{rc("อัตราส่วนแบ่ง Delivery","Delivery share rate")}</span><strong>{valid(access?.deliveryShareRate)?money(access.deliveryShareRate)+"%":"—"}</strong></div>
-          <div><span>{rc("โควตาตรวจสลิป","Slip quota")}</span><strong>{quota===null?"—":quota+" "+rc("ครั้ง/รอบ","per cycle")}</strong><small>{rc("โควตาตามราคาส่วนกลาง · ไม่ใช่ยอดคงเหลือของร้าน","Central quota, not the shop remaining entitlement")}</small></div>
+          <div><span>{rc("ช่องทางชำระเงิน","Payment channels")}</span><strong>QR Payment / Stripe</strong><small>{rc("ตามสถานะความพร้อมของช่องทาง","Subject to channel availability")}</small></div>
         </div>
         <div className="report-membership-cycle" aria-label={rc("วันเริ่มสิทธิ์และรอบ Delivery","Activation and Delivery cycle")}>
           <span><i className="bi bi-calendar-check" aria-hidden="true"/> {rc("สมัคร/เปิดใช้งานครั้งแรก","First registration")} <strong>{firstRegisteredDate||"—"}</strong></span>
