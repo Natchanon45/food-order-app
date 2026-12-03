@@ -8,6 +8,7 @@ const {offers}=require("./m7-membership-acceptance")._privateForTests;
 const {bangkokDateKey}=require("./billing-anniversary");
 const {auditRows,MAX_ROWS}=require("./m7-paid-delivery-audit");
 const provenance=require("./m7-native-sales-provenance");
+const contract=require("./m7-native-adoption-contract");
 const {getFirestore}=require("firebase-admin/firestore");
 const {onCall,HttpsError}=require("./managed-email-callable");
 const ID=/^[A-Za-z0-9_-]{3,160}$/;
@@ -52,7 +53,7 @@ function evaluate({tenantId,tenant,owner,request,pricing,collection,receiverSnap
     bankCollectionReady:p.bankCollectionReady},sales,historyTruncated:sales===null,
   sourceCertified:false,activationReady:false,canIssueRealInvoice:false,canApplyServiceCredit:false,canReleaseTenant:false,writesPerformed:false};
 }
-async function readSnapshot(tx,db,tenantId,now){
+async function readSnapshot(tx,db,tenantId,now,reviewerUid){
  const root=db.collection("tenants").doc(tenantId),priv=db.collection("platformPrivateSettings");
  const consent=db.collection("m7MembershipConsent").doc(tenantId);
  const [shop,c,pricing,collection,receiverSnap,pairing,...legacy]=await Promise.all([
@@ -75,6 +76,15 @@ async function readSnapshot(tx,db,tenantId,now){
   orderRows,now});
  const day=bangkokDateKey(now);
  result.salesProvenance=orderRows.length<=MAX_ROWS?await provenance.inspectRows(tx,db,{tenantId,anchor:day,asOf:day,rows:orderRows}):null;
+ let offer=null;
+ try{offer=offers(tenantId,pricing.data(),day).find(o=>o.planCode===request?.data()?.planCode);}catch{}
+ // Same native contract rules as the isolated adoption rehearsal. The
+ // operational gate remains explicitly closed even if the shop passes.
+ result.approvalPrerequisites={
+  blockers:contract.eligibility({tenant,owner:owner?.data(),request:request?.data(),offer,preflight:result,reviewerUid,now}),
+  operationalActivationEnabled:false,realApprovalAllowed:false
+ };
+
  return result;
 }
 async function inspect({db,auth,data,now=new Date()}){
@@ -84,7 +94,7 @@ async function inspect({db,auth,data,now=new Date()}){
   const actor=(await tx.get(db.collection("users").doc(auth.uid))).data();
   if(actor?.active!==true||actor.role!=="super_admin"||
    actor.emailVerificationRequired===true&&auth.token?.email_verified!==true)throw new HttpsError("permission-denied","Superadmin required");
-  return readSnapshot(tx,db,data.tenantId,now);
+  return readSnapshot(tx,db,data.tenantId,now,auth.uid);
  },{readOnly:true});
 }
 exports.getPlatformM7NativeAdoptionPreflight=onCall({region:"asia-southeast1",timeoutSeconds:60,memory:"512MiB",maxInstances:2},r=>inspect({db:getFirestore(),auth:r.auth,data:r.data}));

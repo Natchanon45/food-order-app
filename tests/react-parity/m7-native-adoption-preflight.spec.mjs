@@ -33,7 +33,7 @@ test("actual Firestore preflight: current consent, historical pricing, paid orde
    db.collection("users").doc(uid).set({active:true,role:"super_admin"}),
    db.collection("users").doc(owner).set({active:true,role:"owner",tenantId}),
    price.set(pricing),priv.doc("receiptReceiver").set(receiver),priv.doc("paymentCollection").set({configured:true,selectedMethod:"bank_transfer"}),
-   consent.set({latestRequestId:"fixture-request"}),consent.collection("requests").doc("fixture-request").set({...offer,ownerUid:owner,status:"pending"}),
+   consent.set({latestRequestId:"fixture-request"}),consent.collection("requests").doc("fixture-request").set({...offer,requestId:"fixture-request",ownerUid:owner,status:"pending"}),
    root.collection("orders").doc("bad").set({orderType:"delivery",paymentStatus:"paid",status:"completed",totalAmount:100})]);
   const snap=await priv.doc("receiptReceiver").get();
   await priv.doc("connectPairingUatV1").set({receiverBinding:{revision:receiverPolicy.receiver(snap,"platform").revision,confirmed:true},devices:[]});
@@ -44,11 +44,11 @@ test("actual Firestore preflight: current consent, historical pricing, paid orde
   const r=await inspect(input);
   assert.equal(r.pricingAvailable,true);assert.equal(r.checks.pendingConsent,true);assert.equal(r.checks.currentOffer,true);
   assert.equal(r.receiver.configured,true);assert.equal(r.receiver.accountConfirmed,true);assert.equal(r.receiver.bankCollectionReady,false);
-  assert.equal(r.sales.invalidPaidRows,1);assert.equal(r.salesProvenance.paidRows,1);assert.equal(r.salesProvenance.invalid,1);assert.equal(r.sourceCertified,false);assert.equal(r.writesPerformed,false);
+  assert.equal(r.approvalPrerequisites.realApprovalAllowed,false);assert.ok(r.approvalPrerequisites.blockers.includes("SALES_REVIEW"));assert.ok(r.approvalPrerequisites.blockers.includes("COLLECTION_NOT_READY"));assert.ok(!r.approvalPrerequisites.blockers.includes("OFFER_CHANGED"));assert.equal(r.sales.invalidPaidRows,1);assert.equal(r.salesProvenance.paidRows,1);assert.equal(r.salesProvenance.invalid,1);assert.equal(r.sourceCertified,false);assert.equal(r.writesPerformed,false);
   assert.equal((await root.get()).updateTime.isEqual(before),true);
   assert.ok(!JSON.stringify(r).includes(receiver.receiver.accountNumber));assert.ok(!JSON.stringify(r).includes("beneficiaryDigest"));
   await price.update({monthlyPrice:600});await root.update({revenueShareSuspended:true});
   await root.collection("hybridBillingInvoices").doc("legacy").set({status:"issued"});
-  const changed=await inspect(input);assert.equal(changed.checks.currentOffer,false);assert.equal(changed.checks.separateHold,true);assert.equal(changed.checks.legacyObligationReviewRequired,true);
+  const changed=await inspect(input);assert.ok(changed.approvalPrerequisites.blockers.includes("OFFER_CHANGED"));assert.ok(changed.approvalPrerequisites.blockers.includes("LEGACY_OBLIGATIONS"));assert.equal(changed.checks.currentOffer,false);assert.equal(changed.checks.separateHold,true);assert.equal(changed.checks.legacyObligationReviewRequired,true);
  }finally{await deleteApp(app);}
 });

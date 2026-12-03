@@ -3,6 +3,7 @@ import {httpsCallable} from "firebase/functions";
 import {functions} from "@/firebase/client";
 
 const fields={tenantActive:"ร้านเปิดใช้งาน",ownerActive:"บัญชี Owner ถูกต้อง",pendingConsent:"มีคำยอมรับจาก Owner",currentOffer:"ราคาในคำขอตรงกับ Master"};
+const approvalBlockers={TENANT_INACTIVE:"ร้านยังไม่พร้อมใช้งาน",OWNER_REVOKED:"บัญชี Owner ไม่ตรงกับคำขอ",CONSENT_INVALID:"ยังไม่มีคำขอที่ตรวจสอบได้",OFFER_CHANGED:"เงื่อนไขหรือราคาไม่ตรงกับข้อเสนอปัจจุบัน",LEGACY_OBLIGATIONS:"มีทะเบียนภาระทางการเงินเดิมที่ต้องตรวจ",INDEPENDENT_HOLD:"มีเงื่อนไขระงับสิทธิ์อื่น",LEGACY_EXPIRY_REVIEW:"ต้องตรวจวันสิ้นสุดสมาชิกเดิม",SALES_REVIEW:"ข้อมูลยอดขายหรือหลักฐานรับเงินยังไม่ครบ",COLLECTION_NOT_READY:"ช่องทางรับเงิน M7 ยังไม่พร้อม",ALREADY_ADOPTED:"พบข้อมูลการรับเงื่อนไขใหม่เดิม"};
 const flags=["sourceCertified","activationReady","canIssueRealInvoice","canApplyServiceCredit","canReleaseTenant","writesPerformed"];
 const count=x=>Number.isSafeInteger(x)&&x>=0;
 function validate(d,tenantId){
@@ -13,6 +14,9 @@ function validate(d,tenantId){
  !["configured","promptPayReady","accountConfirmed","bankCollectionReady"].every(k=>typeof d.receiver[k]==="boolean")||
  !count(d.receiver.connectedDevices)||(!d.historyTruncated&&!["rowsRead","invalidPaidRows","excludedBefore","excludedFuture"].every(k=>count(d.sales?.[k]))))throw Error("M7_PREFLIGHT_UNVERIFIED");
  if(d.salesProvenance!=null&&(!["paidRows","excludedBefore","excludedFuture","testStripe","cashAttested","bankAttested","legacyProviderRecorded","unattributed","invalid","financialReview"].every(k=>count(d.salesProvenance[k]))||typeof d.salesProvenance.historyTruncated!=="boolean"||d.salesProvenance.sourceCertified!==false||d.salesProvenance.canIssueRealInvoice!==false))throw Error("M7_PROVENANCE_UNVERIFIED");
+ if(d.approvalPrerequisites!=null&&(!Array.isArray(d.approvalPrerequisites.blockers)||
+  d.approvalPrerequisites.blockers.some(k=>!Object.hasOwn(approvalBlockers,k))||
+  d.approvalPrerequisites.operationalActivationEnabled!==false||d.approvalPrerequisites.realApprovalAllowed!==false))throw Error("M7_APPROVAL_UNVERIFIED");
  return d;
 }
 export function M7NativeAdoptionPreflight({tenantId}){
@@ -47,6 +51,11 @@ export function M7NativeAdoptionPreflight({tenantId}){
     <div><span>ก่อนวันเริ่มเงื่อนไขใหม่</span><strong>{data.salesProvenance.excludedBefore} รายการ</strong></div>
     <div><span>ต้องตรวจหลักฐานหรือรายการปรับปรุง</span><strong>{data.salesProvenance.unattributed+data.salesProvenance.invalid+data.salesProvenance.financialReview+data.salesProvenance.legacyProviderRecorded} รายการ</strong></div>
     {data.salesProvenance.historyTruncated?<p>ข้อมูลเกินขอบเขตตรวจสอบหลักฐาน ยังสรุปไม่ได้</p>:null}
+   </div>:null}
+   {data.approvalPrerequisites?<div className="report-membership-terms" data-m7-approval-blockers>
+    <h4>เงื่อนไขก่อนอนุมัติสมาชิก</h4>
+    {data.approvalPrerequisites.blockers.length?data.approvalPrerequisites.blockers.map(k=><div key={k} style={{display:"flex",alignItems:"flex-start",gap:8}}><i className="bi bi-exclamation-circle" aria-hidden="true"/><span>{approvalBlockers[k]}</span></div>):<p>ผ่านเงื่อนไขตรวจสอบร้านเบื้องต้น</p>}
+    <p>ระบบออก Invoice และรับชำระ M7 จริงยังไม่เปิดใช้งาน จึงยังอนุมัติสมาชิกไม่ได้</p>
    </div>:null}
    <p>ผลตรวจเบื้องต้น ไม่ใช่การอนุมัติสมาชิกหรือยืนยันเงินเข้า และยังไม่อนุญาตให้เริ่มเรียกเก็บเงิน</p>
   </div>:null}

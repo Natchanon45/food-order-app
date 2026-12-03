@@ -279,3 +279,31 @@ for issuance; no order or proof identifiers are returned. Up to 5,000 order
 rows and 100 evidence joins; truncation is explicit. Cashier attestation is
 not an independent bank signature. The existing raw paidAt audit is
 intentionally retained separately; it still flags string timestamps.
+
+## Native adoption contract and atomic candidate issuance rehearsal
+The new adoption contract freezes the exact Owner-accepted Master offer,
+integer-satang terms, approval-day Bangkok anchor, independent reviewer and
+beneficiary digest. The demo-only adapter consumes the real consent API
+data shape and re-reads the current offer, owner, legacy obligations, independent
+holds, expiry, receiving account and order evidence inside its approval
+transaction. Duplicate requests replay the same immutable contract. It
+updates only the fixture consent and adoption records, never tenant access,
+activation dates, subscription or legacy billing configuration.
+
+After adoption, the demo journal can issue a candidate by reading the
+frozen contract, approved consent, paid-sale evidence and journal in one
+Firestore transaction. A changed Master price does not reprice the signed
+contract. Only attributed cash or merchant-attested bank records contribute
+to the provisional goods total; Stripe TEST is excluded and unresolved
+records block candidate creation. This is not independent bank or closed
+sales certification. The existing diagnostic raw timestamp audit is
+conservative and can still require review even when an ISO cash timestamp
+has a matching audit. The source reader remains bounded, and no fixture
+approval or candidate is usable in Production.
+
+Production Superadmin preflight reports the same prerequisite blocker codes
+and an explicit disabled operational activation gate. The actual approval
+callable remains fail-closed. Before any real adoption, the production
+financial writer, full correction/refund handling, scheduler cutover from
+legacy billing, hold enforcement and independent settlement must be
+completed. No real shop was approved, billed, reactivated or certified.

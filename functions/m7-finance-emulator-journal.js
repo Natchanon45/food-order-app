@@ -56,10 +56,9 @@ async function transaction(db,tenantId,mutate){
  });
 }
 function getInvoice(s,key){const i=s.invoices.find(v=>v.candidateKey===key);check(i,"INVOICE_MISSING");return i;}
-function issue(db,source,key){
+function issueCandidate(s,source,key){
  const computed=calculate(source),draft=computed.candidates.find(c=>c.candidateKey===key);
  check(draft,"CANDIDATE_MISSING");
- return transaction(db,source.tenantId,s=>{
   const old=s.invoices.find(i=>i.candidateKey===key);
   const beneficiaryDigest=source.fixtureBeneficiaryDigest||null;
   check(beneficiaryDigest===null||SHA.test(beneficiaryDigest),"BENEFICIARY");
@@ -73,6 +72,16 @@ function issue(db,source,key){
    sync(s,offset.ledger);i.appliedCreditCents=offset.appliedCents;if(offset.fullyCoveredByCredit)i.status="settled_credit";
   }
   s.invoices.push(i);return {created:true,invoice:i};
+}
+function issue(db,source,key){
+ return transaction(db,source.tenantId,s=>issueCandidate(s,source,key));
+}
+// All adopted terms, sales evidence and journal rows read in the SAME
+// Firestore transaction; caller supplies only tenant, candidate and clock.
+function issueFromFixtureAdoption(db,tenantId,key,now){
+ return transaction(db,tenantId,async(s,tx)=>{
+  const source=await require("./m7-native-adoption-emulator").sourceInTransaction(tx,db,tenantId,now);
+  return issueCandidate(s,source,key);
  });
 }
 // Exclusively synthetic receipt, global claim prevents reuse across fixtures.
@@ -361,4 +370,4 @@ async function inspect(db,tenantId,now){
   .map(i=>({key:i.candidateKey,residualCents:i.grossCents-i.appliedCreditCents,advisoryOnly:true}));
  return result(s,{invoices:s.invoices,holds});
 }
-module.exports={issue,settleFixture,reclassify,inspect,prepareFixtureProof,recordFixtureProvider,reviewFixtureProof,projectFixtureHolds,reserveFixtureQr,observeFixtureQr,closeFixtureQr,reviewFixtureQr,reserveFixtureStripe,settleFixtureStripe};
+module.exports={issue,issueFromFixtureAdoption,settleFixture,reclassify,inspect,prepareFixtureProof,recordFixtureProvider,reviewFixtureProof,projectFixtureHolds,reserveFixtureQr,observeFixtureQr,closeFixtureQr,reviewFixtureQr,reserveFixtureStripe,settleFixtureStripe};

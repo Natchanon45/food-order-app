@@ -59,8 +59,8 @@ function classify({tenantId,id,order:o,anchor,asOf,cash=[],cashTruncated=false,r
     legacyReview.reviewedBy===o.paymentReviewedByUid)))return "legacyProviderRecorded";
  return "unattributed";
 }
-async function inspectRows(tx,db,{tenantId,anchor,asOf,rows}){
- const out=counts(),root=db.collection("tenants").doc(tenantId);
+async function collectRows(tx,db,{tenantId,anchor,asOf,rows}){
+ const out=counts(),daily=new Map(),root=db.collection("tenants").doc(tenantId);
  const relevant=rows.filter(({data:o})=>o?.orderType==="delivery"&&o.paymentStatus==="paid"&&!canceled.has(String(o.status||"").toLowerCase()));
  out.paidRows=relevant.length;
  // Avoid unbounded per-order joins. Historic correctly dated rows need no
@@ -69,7 +69,7 @@ async function inspectRows(tx,db,{tenantId,anchor,asOf,rows}){
   const ms=epoch(o.paidAt);return o.stripeEnvironment==="test"||!Number.isFinite(ms)||bangkokDateKey(new Date(ms))>=anchor&&bangkokDateKey(new Date(ms))<=asOf;
  });
  const needed=new Set(needs.map(r=>r.id));
- if(needs.length>LIMIT)return {...out,historyTruncated:true,sourceCertified:false,canIssueRealInvoice:false};
+ if(needs.length>LIMIT)return {report:{...out,historyTruncated:true,sourceCertified:false,canIssueRealInvoice:false},dailyGoods:null};
  for(const {id,data:order} of relevant){
   let evidence={};
   if(needed.has(id)){
@@ -81,7 +81,16 @@ async function inspectRows(tx,db,{tenantId,anchor,asOf,rows}){
   }
   const category=classify({tenantId,id,order,anchor,asOf,...evidence});
   if(category!=="ignore")out[category]++;
+  if(["cashAttested","bankAttested"].includes(category)){
+   const sale=paidDeliverySale({...order,paidAt:new Date(epoch(order.paidAt))});
+   const sum=(daily.get(sale.date)||0)+Math.round(sale.amount*100);
+   if(!Number.isSafeInteger(sum)||sum<0)throw Error("M7_SALES_OVERFLOW");
+   daily.set(sale.date,sum);
+  }
  }
- return {...out,historyTruncated:false,sourceCertified:false,canIssueRealInvoice:false};
+ const report={...out,historyTruncated:false,sourceCertified:false,canIssueRealInvoice:false};
+ const blocked=["invalid","unattributed","financialReview","legacyProviderRecorded"].some(k=>out[k]>0);
+ return {report,dailyGoods:blocked?null:[...daily].sort(([a],[b])=>a.localeCompare(b)).map(([date,goodsCents])=>({date,goodsCents}))};
 }
-module.exports={classify,inspectRows,LIMIT};
+async function inspectRows(tx,db,input){return (await collectRows(tx,db,input)).report;}
+module.exports={classify,inspectRows,collectRows,LIMIT};
