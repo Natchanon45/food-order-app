@@ -556,3 +556,6 @@ exports.getOwnM7MembershipConsent = m7MembershipConsent.getOwnM7MembershipConsen
 exports.getPlatformM7MembershipConsent = m7MembershipConsent.getPlatformM7MembershipConsent;
 exports.submitOwnM7MembershipConsent = m7MembershipConsent.submitOwnM7MembershipConsent;
 exports.reviewPlatformM7MembershipConsent = m7MembershipConsent.reviewPlatformM7MembershipConsent;
+
+// Read-only historical finance claim inspection, never an activation gate.
+exports.getPlatformM7PaymentHistoryAudit = require("./m7-payment-history-audit").getPlatformM7PaymentHistoryAudit;

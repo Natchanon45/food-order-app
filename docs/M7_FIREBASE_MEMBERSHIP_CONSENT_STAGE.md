@@ -105,3 +105,22 @@ issuance, credit posting, certification or hold release is authorized.
 Two pre-existing static Delivery UI tests still refer to removed JSX
 patterns (Cashier manual review marker and old select-based COD control).
 They were not changed or treated as passing.
+
+## Historical payment readiness audit
+The new getPlatformM7PaymentHistoryAudit callable is read-only, authenticated,
+active Superadmin only. It inspects one tenant in a Firestore read-only
+transaction, with bounded scans (100 records per channel, 1200 own claims).
+It compares known file and bank claim IDs with the global shared registry,
+counts missing/conflicting claims and duplicate aliases within the sample,
+and reports orphan claims relative to the sampled records. Truncation is
+explicit; the scan is not chronological and is not a full historical
+reconciliation. Legacy rows without original file hashes cannot independently
+prove matching bytes. Missing claims are diagnostic, not proof of fraud.
+Merchant PG Connect notices and cashier attestations are counted separately;
+they do not establish Platform bank cash. Stripe wallet payments and M7 Stripe
+TEST reservations are not M7 invoice settlements. No raw bank reference,
+slip path, claim ID or other tenant identity is returned.
+The Superadmin membership panel invokes the audit only on demand.
+This callable cannot create or settle an invoice, apply credit, release a
+hold or certify membership. The live payment writers from 601dc4b8 remain
+undeployed; deploy only this audit and the corresponding Hosting assets.
