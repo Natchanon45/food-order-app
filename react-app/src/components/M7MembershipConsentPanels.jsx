@@ -34,39 +34,6 @@ function ProposedSchedule({schedule}){
   <p className="report-membership-terms-note">ตัวอย่างเท่านั้น ยังไม่มีการอนุมัติ เรียกเก็บ หรือออก Invoice</p>
  </div>;
 }
-export function M7OwnerMembershipConsent({tenantId,isOwner,enabled,initialPlan}){
- const {state,refresh}=useConsent(tenantId,false,enabled);
- const [plan,setPlan]=useState(initialPlan==="yearly"||initialPlan==="annual"?"yearly":"monthly");
- const [checked,setChecked]=useState(false);
- const [busy,setBusy]=useState(false),[message,setMessage]=useState("");
- const data=state.data,latest=data?.latest,offer=data?.offers.find(x=>x.planCode===plan);
- const disabled=busy||!isOwner||data?.writeEnabled!==true||latest?.status==="pending"||!offer||!checked;
- useEffect(()=>setChecked(false),[offer?.offerDigest]);
- async function submit(){
-  if(disabled)return;
-  setBusy(true);setMessage("");
-  try{await submitMembershipConsent(tenantId,offer);setMessage("ส่งคำขอแล้ว รอ Superadmin ตรวจสอบ ยังไม่มีการคิดเงินหรือย้ายสิทธิ์");}
-  catch{setMessage("ไม่สามารถยืนยันผลจากระบบได้ กรุณาตรวจสอบสถานะล่าสุดก่อนทำรายการอีกครั้ง");}
-  finally{setBusy(false);setChecked(false);refresh();}
- }
- if(!enabled)return null;
- return <section className="report-membership-terms" data-m7-owner-consent={tenantId}>
-  <h4>ยอมรับเงื่อนไขสมาชิกใหม่</h4>
-  {state.phase==="loading"||state.phase==="idle"?<p role="status">กำลังตรวจสถานะสมาชิก…</p>:state.phase==="error"?<p role="alert">ยังอ่านข้อมูลการสมัครสมาชิกไม่ได้</p>:latest?.status==="pending"?<>
-   <p role="status">ส่งคำขอแล้ว รอการอนุมัติของ Superadmin</p><OfferDetails offer={latest}/><ProposedSchedule schedule={data.proposedSchedule}/>
-   <p className="report-membership-terms-note">ยังไม่เริ่มรอบบิลใหม่ จนกว่าระบบ Invoice และการจำกัดสิทธิ์พร้อม</p>
-  </>:!isOwner?<p>เจ้าของร้านเป็นผู้ส่งคำขอปรับเงื่อนไขสมาชิก</p>:<>
-   {latest?.status==="rejected"?<p role="status">คำขอก่อนหน้าถูกปฏิเสธ กรุณาตรวจเงื่อนไขก่อนส่งใหม่{latest.reviewNote?" · "+latest.reviewNote:""}</p>:null}
-   <label className="report-period-field"><span>เลือกแพ็กเกจ</span><select className="input" value={plan} onChange={e=>{setPlan(e.target.value);setChecked(false);}} disabled={busy}><option value="monthly">รายเดือน</option><option value="yearly">รายปี</option></select></label>
-   {offer?<><OfferDetails offer={offer}/><p>เริ่มทดลองใช้ฟรีเดือนแรกเมื่อระบบอนุมัติเปิดใช้เงื่อนไขใหม่ ไม่เรียกเก็บย้อนหลัง หากราคา Master เปลี่ยน ต้องยอมรับเงื่อนไขใหม่อีกครั้ง</p></>:<p>ยังไม่มีราคา Master ที่ตรวจสอบได้</p>}
-   <label><input type="checkbox" checked={checked} disabled={busy||!data?.writeEnabled||!offer} onChange={e=>setChecked(e.target.checked)}/> ข้าพเจ้าเป็นเจ้าของร้านและยอมรับราคาและเงื่อนไขการเริ่มสมาชิกใหม่ตามที่แสดง โดยไม่เรียกเก็บย้อนหลัง</label>
-   <button type="button" className="btn btn-primary" disabled={disabled} onClick={submit}><i className="bi bi-send" aria-hidden="true"/> ส่งคำขอให้ Superadmin อนุมัติ</button>
-   {data?.writeEnabled!==true?<p>ระบบยังไม่เปิดรับคำยอมรับเงื่อนไขสำหรับบัญชีนี้</p>:null}
-  </>}
-  {message?<p role="status">{message}</p>:null}
-  <button type="button" className="btn btn-sm" disabled={busy} onClick={refresh}><i className="bi bi-arrow-clockwise" aria-hidden="true"/> ตรวจสถานะล่าสุด</button>
- </section>;
-}
 export function M7PlatformMembershipReview({tenantId}){
  const [open,setOpen]=useState(false);
  const {state,refresh}=useConsent(tenantId,true,open);
