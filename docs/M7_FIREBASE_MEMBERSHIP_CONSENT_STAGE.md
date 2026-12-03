@@ -307,3 +307,23 @@ callable remains fail-closed. Before any real adoption, the production
 financial writer, full correction/refund handling, scheduler cutover from
 legacy billing, hold enforcement and independent settlement must be
 completed. No real shop was approved, billed, reactivated or certified.
+
+## Independently signed hold deadlines and persisted reconciliation
+Ported the deadline approval and operational hold projection semantics from
+LUKKAJA m7_operational_hold_approval.go at 6d4ac1f. The HMAC binds tenant,
+invoice key, immutable invoice digest, kind, due date, cutoff and reviewer.
+New discretionary deadlines are bounded by today and +30 days; fixed
+Delivery deadlines cannot be changed. The isolated emulator adapter checks
+a real fixture Superadmin profile, verifies signatures before projecting
+holds, persists one hold per invoice, and appends revision events on
+financial state changes. Missing approvals cannot authorize release.
+Pending payment remains unpaid at the approved 00:20 Bangkok cutoff.
+Payment resolves its own obligation only; independent suspension flags
+still block the advisory release projection. Replays do not duplicate events.
+The signing key is generated for the test, not a Production key. No
+Production endpoint, scheduler or tenant access write is exposed. The
+correctionPending branch is a pure policy test, not yet an integrated
+refund/chargeback ledger; full access/expiry verification and legacy
+scheduler cutover remain incomplete. Existing revenue-share scheduler
+is unchanged. Regression test fixtures use distinct payment amounts
+because the shared amount-hold namespace correctly rejects collisions.

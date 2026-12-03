@@ -358,16 +358,16 @@ function reclassify(db,source,key){
   sync(s,next);i.status="waived";i.conversionDigest=conversionDigest;return {created:true,invoice:i};
  });
 }
-async function inspect(db,tenantId,now){
+async function readFixtureState(tx,db,tenantId){
  guard(db);credit.tenant(tenantId);check(tenantId.startsWith("fixture-"),"FIXTURE_SCOPE");
  const root=db.collection("m7EmulatorNormalizedJournals").doc(tenantId);
- const s=await db.runTransaction(async tx=>{
-  const loaded=await store.load(tx,root,tenantId,VERSION);
-  check(loaded.head,"JOURNAL_MISSING");
-  return validateState(loaded.state,tenantId);
- },{readOnly:true});
- const holds=s.invoices.filter(i=>i.status==="issued"&&i.draft.policySuspendFrom&&holdWindow(i.draft.policySuspendFrom,now))
+ const loaded=await store.load(tx,root,tenantId,VERSION);
+ check(loaded.head,"JOURNAL_MISSING");
+ return validateState(loaded.state,tenantId);
+}
+async function inspect(db,tenantId,now){
+ const s=await db.runTransaction(tx=>readFixtureState(tx,db,tenantId),{readOnly:true}); const holds=s.invoices.filter(i=>i.status==="issued"&&i.draft.policySuspendFrom&&holdWindow(i.draft.policySuspendFrom,now))
   .map(i=>({key:i.candidateKey,residualCents:i.grossCents-i.appliedCreditCents,advisoryOnly:true}));
  return result(s,{invoices:s.invoices,holds});
 }
-module.exports={issue,issueFromFixtureAdoption,settleFixture,reclassify,inspect,prepareFixtureProof,recordFixtureProvider,reviewFixtureProof,projectFixtureHolds,reserveFixtureQr,observeFixtureQr,closeFixtureQr,reviewFixtureQr,reserveFixtureStripe,settleFixtureStripe};
+module.exports={readFixtureState,issue,issueFromFixtureAdoption,settleFixture,reclassify,inspect,prepareFixtureProof,recordFixtureProvider,reviewFixtureProof,projectFixtureHolds,reserveFixtureQr,observeFixtureQr,closeFixtureQr,reviewFixtureQr,reserveFixtureStripe,settleFixtureStripe};
