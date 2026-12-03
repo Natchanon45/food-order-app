@@ -571,14 +571,14 @@
       {
         "source": "/api/companion/device/status",
         "function": {
-          "functionId": "paymentCompanionDeviceStatus",
+          "functionId": "platformConnectDeviceStatus",
           "region": "asia-southeast1"
         }
       },
       {
         "source": "/api/companion/notifications",
         "function": {
-          "functionId": "paymentCompanionNoticeIngest",
+          "functionId": "platformConnectDeviceNotifications",
           "region": "asia-southeast1"
         }
       },

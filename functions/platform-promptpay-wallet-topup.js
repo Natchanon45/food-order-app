@@ -3,6 +3,7 @@
 const { onCall, HttpsError } = require("./managed-email-callable");
 const { getFirestore, FieldValue } = require("firebase-admin/firestore");
 const { readCentralReceiver } = require("./platform-receiver-schema");
+const receiverPolicy=require("./platform-connect-receiver-policy");
 const { randomUUID } = require("node:crypto");
 
 const UID = /^[A-Za-z0-9_-]{1,128}$/;
@@ -104,7 +105,14 @@ function formatPendingRequest(request, fallbackReceiver) {
   };
 }
 
-function buildLineTopupEnvelope(collectionData, receiver, request, now) {
+function collectionReady(collection,receiverSnap,pairing,now){
+  const current=receiverPolicy.receiver(receiverSnap,"platform");
+  return collection?.configured===true&&collection.selectedMethod==="bank_transfer"&&
+    Boolean(tryReceiverInfo(receiverSnap))&&receiverPolicy.view(current,pairing?.receiverBinding).confirmed&&
+    Array.isArray(pairing?.devices)&&pairing.devices.some(row=>row?.enabled===true&&
+      Number.isSafeInteger(row.connectedMs)&&Number.isSafeInteger(row.expiresMs)&&row.expiresMs>now);
+}
+function buildLineTopupEnvelope(collectionData, receiver, request, now, ready=false) {
   const configured = collectionData?.configured === true;
   const collectionMethod = configured
     ? collectionData.selectedMethod
@@ -113,7 +121,7 @@ function buildLineTopupEnvelope(collectionData, receiver, request, now) {
     ok: true,
     paymentMethod: "line_companion",
     collectionMethod,
-    available: Boolean(receiver),
+    available: ready===true,
     serverUTC: new Date(now).toISOString(),
     retryAfterSeconds: 0,
     appealReviewEnabled: false,
@@ -185,27 +193,28 @@ async function handleWalletTopup(db, auth, input, now = Date.now()) {
   const activeDocRef = tenantRef.collection("platformPromptPayWalletStateV1").doc("active");
   const receiverDocRef = db.collection("platformPrivateSettings").doc("receiptReceiver");
   const collectionDocRef = db.collection("platformPrivateSettings").doc("paymentCollection");
+  const pairingRef = db.collection("platformPrivateSettings").doc("connectPairingUatV1");
   const lalamoveSettingsRef = tenantRef.collection("settings").doc("lalamove");
 
   if (action === "read") {
-    const [activeDoc, receiverSnap, collectionSnap] = await Promise.all([
+    const [activeDoc, receiverSnap, collectionSnap,pairingSnap] = await Promise.all([
       activeDocRef.get(),
       receiverDocRef.get(),
-      collectionDocRef.get(),
+      collectionDocRef.get(),pairingRef.get(),
     ]);
     const receiver = tryReceiverInfo(receiverSnap);
     const collectionData = collectionSnap.data() || {};
+    const ready=collectionReady(collectionData,receiverSnap,pairingSnap.data(),now);
     const activeId = activeDoc.data()?.referenceId;
-    if (!activeId) return buildLineTopupEnvelope(collectionData, receiver, null, now);
+    if (!activeId) return buildLineTopupEnvelope(collectionData, receiver, null, now,ready);
     const requestDoc = await requestsCol.doc(activeId).get();
     const request = requestDoc.data();
-    if (!request) return buildLineTopupEnvelope(collectionData, receiver, null, now);
+    if (!request) return buildLineTopupEnvelope(collectionData, receiver, null, now,ready);
 
     if (request.status === "pending" && request.expiresAtMs <= now) {
-      await requestsCol.doc(activeId).update({ status: "expired" });
-      return buildLineTopupEnvelope(collectionData, receiver, { ...request, status: "expired" }, now);
+      return buildLineTopupEnvelope(collectionData, receiver, { ...request, status: "expired" }, now,ready);
     }
-    return buildLineTopupEnvelope(collectionData, receiver, request, now);
+    return buildLineTopupEnvelope(collectionData, receiver, request, now,ready);
   }
 
   if (action === "cancel") {
@@ -221,13 +230,12 @@ async function handleWalletTopup(db, auth, input, now = Date.now()) {
       if (!request || request.status !== "pending") {
         throw new HttpsError("failed-precondition", "CANCEL_NOT_ALLOWED");
       }
-      tx.update(requestsCol.doc(referenceId), { status: "canceled", canceledAtMs: now });
-      tx.delete(activeDocRef);
-
       const holdRef = db.collection("platformPromptPayWalletAmountHoldsV1").doc("THB-" + request.amountSatang);
       const holdDoc = await tx.get(holdRef);
+      tx.update(requestsCol.doc(referenceId), { status: "canceled", canceledAtMs: now });
+      tx.delete(activeDocRef);
       if (holdDoc.exists && holdDoc.data()?.referenceId === referenceId) {
-        tx.update(holdRef, { status: "canceled" });
+        tx.update(holdRef, { status: "canceled", blockedUntilMs:Math.max(Number(holdDoc.data()?.blockedUntilMs||0),now+AMOUNT_HOLD_BUFFER_MS) });
       }
       return { ok: true, status: "canceled", item: { ...request, status: "canceled" } };
     });
@@ -238,12 +246,12 @@ async function handleWalletTopup(db, auth, input, now = Date.now()) {
     const referenceId = input?.referenceId && UUID.test(input.referenceId) ? input.referenceId : randomUUID();
 
     return await db.runTransaction(async tx => {
-      const [tenantSnap, settingsSnap, receiverSnap, collectionSnap, activeSnap] = await Promise.all([
+      const [tenantSnap, settingsSnap, receiverSnap, collectionSnap, activeSnap,pairingSnap] = await Promise.all([
         tx.get(tenantRef),
         tx.get(lalamoveSettingsRef),
         tx.get(receiverDocRef),
         tx.get(collectionDocRef),
-        tx.get(activeDocRef),
+        tx.get(activeDocRef),tx.get(pairingRef),
       ]);
       const collectionData = collectionSnap.data() || {};
 
@@ -256,19 +264,24 @@ async function handleWalletTopup(db, auth, input, now = Date.now()) {
       }
 
       const receiver = getReceiverInfo(receiverSnap);
+      const ready=collectionReady(collectionData,receiverSnap,pairingSnap.data(),now);
+      if(collectionData.configured!==true||collectionData.selectedMethod!=="bank_transfer")
+        throw new HttpsError("failed-precondition","PLATFORM_QR_PAYMENT_NOT_SELECTED");
       const activeId = activeSnap.data()?.referenceId;
       if (activeId) {
         const activeRequest = (await tx.get(requestsCol.doc(activeId))).data();
         if (activeRequest && activeRequest.status === "pending" && activeRequest.expiresAtMs > now) {
-          return buildLineTopupEnvelope(collectionData, receiver, activeRequest, now);
+          return buildLineTopupEnvelope(collectionData, receiver, activeRequest, now,ready);
         }
       }
 
+      if(!ready)throw new HttpsError("failed-precondition","PLATFORM_QR_PAYMENT_NOT_READY");
       // Check amount hold
       const holdRef = db.collection("platformPromptPayWalletAmountHoldsV1").doc("THB-" + amountSatang);
-      const holdSnap = await tx.get(holdRef);
+      const [holdSnap,priorRequest]=await Promise.all([tx.get(holdRef),tx.get(requestsCol.doc(referenceId))]);
+      if(priorRequest.exists)throw new HttpsError("already-exists","TOPUP_REFERENCE_ALREADY_USED");
       const hold = holdSnap.data();
-      if (hold && hold.status === "reserved" && hold.expiresAtMs > now && hold.referenceId !== referenceId) {
+      if (hold && ["reserved","canceled","approved"].includes(hold.status) && Math.max(Number(hold.expiresAtMs||0),Number(hold.blockedUntilMs||0)) > now) {
         throw new HttpsError("failed-precondition", "TOPUP_AMOUNT_RESERVED");
       }
 
@@ -301,7 +314,7 @@ async function handleWalletTopup(db, auth, input, now = Date.now()) {
         blockedUntilMs: now + TTL_MS + AMOUNT_HOLD_BUFFER_MS,
       });
 
-      return buildLineTopupEnvelope(collectionData, receiver, newRequest, now);
+      return buildLineTopupEnvelope(collectionData, receiver, newRequest, now,ready);
     });
   }
 }

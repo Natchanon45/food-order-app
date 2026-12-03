@@ -8,6 +8,8 @@ const companionPolicy=require("./payment-companion-policy");
 const receiverPolicy=require("./platform-connect-receiver-policy");
 const deliveryAdmission=require("./pg-connect-delivery-admission");
 const rawNotice=require("./pg-connect-raw-notice");
+const lineMatch=require("./platform-line-match-policy");
+const {readCentralReceiver}=require("./platform-receiver-schema");
 const options={region:"asia-southeast1",timeoutSeconds:20,memory:"256MiB",cpu:"gcf_gen1",maxInstances:2};
 const flags=Object.freeze({mode:"notification_uat",notificationEnabled:true,paymentRoutingEnabled:false,paymentVerified:false});
 const validId=/^[a-f0-9-]{36}$/;
@@ -179,7 +181,7 @@ async function deviceOperation(req,res,revoke,test=false){
     return {testReceived:true,duplicate:false,scope,deviceId:row.id,...(hello?{testMessage:"hello world"}:{})};
    }
    if(revoke){tx.delete(keyRef);tx.set(ref,{devices:rows.filter(r=>r.id!==row.id)},{merge:true});return {revoked:true,scope};}
-   if(!row.connectedMs)tx.set(ref,{devices:rows.map(r=>r.id===row.id?{...r,connectedMs:now}:r)},{merge:true});
+   if(!row.connectedMs||!Number.isSafeInteger(row.lastSeenMs)||now-row.lastSeenMs>=60000)tx.set(ref,{devices:rows.map(r=>r.id===row.id?{...r,connectedMs:r.connectedMs||now,lastSeenMs:now}:r)},{merge:true});
    return {connected:true,scope,deviceId:row.id,tenantId:scope==="tenant"?binding.tenantId:null,expiresAt:new Date(row.expiresMs).toISOString()};
   });
   if(!result)return res.status(401).json({error:"NOT_PAIRED"});
@@ -252,38 +254,46 @@ exports.platformConnectDeviceNotifications=onRequest(options,async(req,res)=>{
    const receiverRevision=meta.receiverBinding?.confirmed===true&&typeof meta.receiverBinding.revision==="string"?meta.receiverBinding.revision:null;
    let matchedTopup=false, matchedTarget=null;
    if(scope==="platform"){
-    const holdRef=db.collection("platformPromptPayWalletAmountHoldsV1").doc("THB-"+item.amountSatang);
-    const holdSnap=await tx.get(holdRef);
-    const hold=holdSnap.data();
-    if(hold&&hold.status==="reserved"&&(hold.expiresAtMs>now||(typeof hold.blockedUntilMs==="number"&&hold.blockedUntilMs>now))&&typeof hold.tenantId==="string"&&typeof hold.referenceId==="string"){
-     const targetTenantRef=db.collection("tenants").doc(hold.tenantId);
-     const targetReqRef=targetTenantRef.collection("platformPromptPayWalletRequestsV1").doc(hold.referenceId);
-     const targetReqSnap=await tx.get(targetReqRef);
-     const targetReq=targetReqSnap.data();
-     if(targetReq&&(targetReq.status==="pending"||targetReq.status==="expired")&&targetReq.amountSatang===item.amountSatang){
-      const walletRef=targetTenantRef.collection("settings").doc("lalamoveWallet");
-      const walletSnap=await tx.get(walletRef);
-      matchedTopup=true;
-      matchedTarget=hold.referenceId;
-      const topupAmount=item.amountSatang/100;
-      const prevBalance=Number(walletSnap.data()?.balance||0);
-      const newBalance=Math.round((prevBalance+topupAmount)*100)/100;
-      tx.update(targetReqRef,{
-       status:"approved",approvedAtMs:now,matchedNoticeId:noticeId,
-       noticeSource:item.source,postedToRealWallet:true,
-      });
-      tx.update(holdRef,{status:"approved"});
-      tx.set(walletRef,{balance:newBalance,currency:"THB",updatedAt:FieldValue.serverTimestamp()},{merge:true});
-      const ledgerId=randomUUID();
-      const ledgerRef=targetTenantRef.collection("lalamoveWalletTransactions").doc(ledgerId);
-      tx.set(ledgerRef,{
-       type:"topup",direction:"credit",amount:topupAmount,
-       balanceBefore:prevBalance,balanceAfter:newBalance,currency:"THB",
-       reference:`TOPUP:${hold.referenceId}`,source:"pg_connect_notice",
-       note:"PG Connect PromptPay auto-matched top-up",
-       metadata:{referenceId:hold.referenceId,noticeId,eventId:item.eventId,source:item.source,deviceLabel:row.label},
-       createdAt:FieldValue.serverTimestamp(),
-      });
+    const [receiverSnap,collectionSnap]=await Promise.all([
+      tx.get(receiverRef(db,scope,null)),tx.get(db.collection("platformPrivateSettings").doc("paymentCollection"))
+    ]);
+    const current=receiverPolicy.receiver(receiverSnap,scope);
+    const witness=lineMatch.witness(item,current,receiverPolicy.view(current,meta.receiverBinding).confirmed,now);
+    if(witness){
+     // Same minute/source/account/amount is a conservative global witness
+     // across paired devices. A collision requires review, never double credit.
+     const witnessRef=ref.collection("noticeFingerprintsV1").doc(witness.fingerprint);
+     const holdRef=db.collection("platformPromptPayWalletAmountHoldsV1").doc("THB-"+item.amountSatang);
+     const [previous,holdSnap]=await Promise.all([tx.get(witnessRef),tx.get(holdRef)]);
+     const hold=holdSnap.data();
+     if(!previous.exists){
+      let decision=null,targetReqRef,walletRef,topupRef,ledgerRef;
+      if(hold?.status==="reserved"&&/^[A-Za-z0-9_-]{1,128}$/.test(hold.tenantId||"")&&/^[a-f0-9-]{36}$/.test(hold.referenceId||"")){
+       const target=db.collection("tenants").doc(hold.tenantId);
+       targetReqRef=target.collection("platformPromptPayWalletRequestsV1").doc(hold.referenceId);
+       walletRef=target.collection("settings").doc("lalamoveWallet");
+       topupRef=target.collection("lalamoveWalletTopups").doc(hold.referenceId);
+       ledgerRef=target.collection("lalamoveWalletTransactions").doc("pg-connect-"+hold.referenceId);
+       const [request,tenant,settings,wallet,active,topup,ledger]=await tx.getAll(targetReqRef,target,target.collection("settings").doc("lalamove"),walletRef,
+        target.collection("platformPromptPayWalletStateV1").doc("active"),topupRef,ledgerRef);
+       if(!topup.exists&&!ledger.exists)decision=lineMatch.walletCandidate({witness,request:request.data(),hold,receiver:readCentralReceiver(receiverSnap.data()),
+        collection:collectionSnap.data(),activeRef:active.data()?.referenceId,tenant:tenant.data(),settings:settings.data(),wallet:wallet.data(),now});
+      }
+      tx.create(witnessRef,{noticeId,receiverRevision:witness.receiverRevision,trustLevel:witness.trustLevel,createdAt:FieldValue.serverTimestamp(),matched:Boolean(decision)});
+      if(decision){
+       matchedTopup=true;matchedTarget=hold.referenceId;
+       const stamp=FieldValue.serverTimestamp();
+       tx.update(targetReqRef,{status:"approved",approvedAtMs:now,matchedNoticeId:noticeId,noticeSource:item.source,
+        postedToRealWallet:true,walletTransactionId:ledgerRef.id,trustLevel:witness.trustLevel});
+       tx.update(holdRef,{status:"approved"});
+       tx.update(walletRef,{balance:decision.balanceAfter,updatedAt:stamp});
+       tx.create(topupRef,{tenantId:hold.tenantId,amount:decision.amount,currency:"THB",paymentChannel:"bank_transfer",status:"approved",
+        verificationProvider:"pg_connect_notice",verificationStatus:"matched_topup",paymentVerified:false,trustLevel:witness.trustLevel,
+        walletTransactionId:ledgerRef.id,createdAt:stamp,reviewedAt:stamp,updatedAt:stamp});
+       tx.create(ledgerRef,{type:"topup",direction:"credit",amount:decision.amount,balanceBefore:decision.balanceBefore,balanceAfter:decision.balanceAfter,
+        currency:"THB",reference:"TOPUP:"+hold.referenceId,source:"pg_connect_notice",trustLevel:witness.trustLevel,paymentVerified:false,
+        note:"PG Connect LINE notice matched; bank authentication not claimed",metadata:{topupId:hold.referenceId,noticeId,source:item.source},createdAt:stamp});
+      }
      }
     }
    }

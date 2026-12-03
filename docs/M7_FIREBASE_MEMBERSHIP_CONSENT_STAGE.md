@@ -214,3 +214,37 @@ No test Stripe payment or device notice becomes real bank settlement.
 No real M7 invoice, credit posting, hold release or membership certification
 is enabled by retiring Slip2Go. Production payment rollout must complete
 the native invoice-bound QR and Stripe settlement paths first.
+
+## Platform PG Connect transport and LINE matching prerequisite
+The old /api/companion/device/status and /api/companion/notifications
+Hosting aliases target the current deployed platformConnectDeviceStatus
+and platformConnectDeviceNotifications handlers. The old pilot Functions
+were absent in production; aliases previously returned 404. No legacy
+pilot token store is migrated or enabled.
+
+The existing wallet notification matcher previously used the amount hold
+alone. The new source-style matcher validates LINE package/source, actual
+bank account suffix, current confirmed receiver revision, fresh observation
+and bank time, original request time window (including SCB minute precision),
+selected collection rail, active tenant, central approval and immutable
+receiver snapshot. An observed LINE witness remains NOT bank signed;
+paymentVerified is false. A global platform minute fingerprint is
+conservatively reserved for each eligible notice, even if no request is
+matched; a repeated notice from another paired device cannot credit again.
+Atomic settlement creates the canonical topup record and deterministic
+ledger alongside the existing wallet update and request/hold approval.
+Historical notices are not backfilled or reprocessed. An actual collision
+between distinct transfers in one minute must be resolved separately.
+
+QR creation now requires the confirmed receiver and a currently unexpired
+device that completed pairing, not merely an account configured. Pairing
+is not proof of continuous device liveness. Status checks record lastSeen
+at most once a minute; no change to the device expiry policy. Amount holds
+are respected through their buffer after cancellation, expiry or approval;
+read polling projects expiry without overwriting concurrent approval.
+The new test exercises the real handlers with synthetic notices only in
+the guarded Firestore emulator. Run shared Platform fixtures sequentially
+because they use the same central receiver documents. No real payment or
+M7 activation was exercised. M7 still needs a native issued-invoice
+writer and cross-purpose unique candidate/claim reconciliation; Stripe
+live readiness is independent.
