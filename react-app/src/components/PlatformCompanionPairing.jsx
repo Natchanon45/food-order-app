@@ -45,12 +45,13 @@ export function PlatformCompanionPairing({onDevicesChange,onNoticesChange,onRece
    setReceiver(data.receiver||null);
    onReceiverStateChange?.({receiver:data.receiver||null,readState:"ready"});
    setAutoKitchenAvailable(data.autoKitchenAvailable===true);
-   onDevicesChange?.(data.devices.filter(d=>d.enabled).length);
-   onNoticesChange?.(list.length);
+   onDevicesChange?.(data.devices.filter(d=>d.enabled&&d.connected&&Date.parse(d.expiresAt)>Date.now()).length);
+   onNoticesChange?.(list.filter(n=>n.autoApproved===true&&n.matchedTargetKind==="lalamove_wallet_topup"&&typeof n.matchedReference==="string"&&n.matchedReference.length>0).length);
    setReady(true);setError("");
    return data.devices;
   }catch{
    setReady(false);
+   onDevicesChange?.(0);onNoticesChange?.(0);
    if(merchant)setReceiver(null);
    onReceiverStateChange?.({receiver:null,readState:"error"});
    setError("ยังไม่สามารถอ่านสถานะ PG Connect ส่วนกลางได้ กรุณาตรวจสอบการตั้งค่า Backend");

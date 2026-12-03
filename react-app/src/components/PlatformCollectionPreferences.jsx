@@ -32,27 +32,27 @@ export function PlatformCollectionPreferences(){
    if(!item||!["legacy","stripe","bank_transfer"].includes(item.selectedMethod)||
       !Number.isSafeInteger(Number(item.revision)))throw Error("INVALID_COLLECTION_READBACK");
    setSnapshot(item);
-   setChoice(item.configured?item.selectedMethod:"bank_transfer");
+   setChoice(item.configured?item.selectedMethod:"stripe");
    const [receiver,stripe]=await Promise.allSettled([
     loadPlatformReceiptReceiver(),
-    httpsCallable(functions,"getPlatformStripeWalletSetup")({}),
+    httpsCallable(functions,"getPlatformStripeWalletLiveStatus")({verify:true}),
    ]);
    if(receiver.status==="fulfilled"){
     const r=receiver.value?.receiver||{};
     setReceiverReady(Boolean(r.accountType&&r.accountNumber&&(r.accountNameTH||r.accountNameEN)));
     setReceiverChecked(true);
    }else setReceiverChecked(false);
-   setStripeReady(stripe.status==="fulfilled"&&stripe.value?.data?.configured===true);
+   setStripeReady(stripe.status==="fulfilled"&&stripe.value?.data?.mode==="live"&&stripe.value.data.accountVerified===true&&stripe.value.data.webhookReady===true&&stripe.value.data.checkoutEnabled===true);
    setUncertain(false);
-  }catch{setError("ยังอ่านการตั้งค่าช่องทางรับเงินจาก Server ไม่ได้ กรุณาตรวจสอบการเชื่อมต่อ");}
+  }catch{setSnapshot(null);setStripeReady(false);setReceiverChecked(false);setError("ยังอ่านการตั้งค่าช่องทางรับเงินจาก Server ไม่ได้ กรุณาตรวจสอบการเชื่อมต่อ");}
   finally{setLoading(false);}
  };
  useEffect(()=>{void reload();},[]);
  // Pairing changes collection readiness on the server. Refresh the
- // version-bound preference automatically after the first paired device
- // appears, without silently saving or switching the payment method.
+ // version-bound preference after pairing or revocation, without
+ // silently saving or switching the payment method.
  useEffect(()=>{
-  if(pairingCount<1||choice!=="bank_transfer"||snapshot?.bankCollectionReady||
+  if(choice!=="bank_transfer"||
      snapshot?.storageReady!==true)return undefined;
   let active=true;
   httpsCallable(functions,"getPlatformPaymentCollection")({}).then(({data})=>{
@@ -62,9 +62,9 @@ export function PlatformCollectionPreferences(){
       Number(current.revision)===Number(snapshot.revision)){
     setSnapshot(current);
    }
-  }).catch(()=>{});
+  }).catch(()=>{if(active)setSnapshot(old=>old?{...old,bankCollectionReady:false}:old);});
   return ()=>{active=false;};
- },[pairingCount,choice,snapshot?.bankCollectionReady,snapshot?.storageReady,snapshot?.revision,snapshot?.selectedMethod]);
+ },[pairingCount,choice,snapshot?.storageReady,snapshot?.revision,snapshot?.selectedMethod]);
  const save=async()=>{
   if(busy||loading||uncertain||snapshot?.storageReady!==true||
     !["stripe","bank_transfer"].includes(choice)||snapshot?.selectedMethod===choice)return;
@@ -111,7 +111,7 @@ export function PlatformCollectionPreferences(){
    </p>:<p className="platform-collection-status" role="status">ยังไม่ได้บันทึกช่องทางหลัก · กรุณาเลือกและบันทึกก่อนใช้งาน</p>}
    {choice==="bank_transfer"?<div className="platform-collection-setup" data-collection-bank-setup>
     <strong><i className="bi bi-bank" aria-hidden="true"/> ตั้งค่ารับโอนเงินส่วนกลาง</strong>
-    <p>ใช้บัญชีรับเงินส่วนกลางที่ตั้งไว้ จับคู่ PG Connect กับ LINE ของธนาคาร เมื่อมีรายการแจ้งเงินเข้าและยอดตรงกับ Invoice หรือคำขอเติมเครดิต Lalamove ระบบจะอนุมัติแบบอัตโนมัติ</p>
+    <p>ใช้บัญชีรับเงินส่วนกลางที่ตั้งไว้ จับคู่ PG Connect กับ LINE ของธนาคาร ระบบจับคู่ยอดแจ้งเงินเข้ากับคำขอเติมเครดิต Lalamove ที่ตรวจสอบได้ ส่วน Invoice จะเปิดรับชำระเมื่อระบบพร้อม</p>
     <Link to="/platform#platformReceiverSettings" className="btn btn-sm" data-platform-receiver-jump>
       <i className="bi bi-bank" aria-hidden="true"/> ตั้งค่าบัญชีผู้รับ</Link>
     <div className="platform-collection-setup-note">
@@ -122,7 +122,7 @@ export function PlatformCollectionPreferences(){
     <PlatformCompanionPairing onDevicesChange={setPairingCount} onNoticesChange={setNoticeCount} />
    </div>:<div className="platform-collection-setup" data-collection-stripe-setup>
     <strong><i className="bi bi-credit-card" aria-hidden="true"/> Stripe สำหรับระบบกลาง</strong>
-    <p>หลังบันทึก ระบบจะใช้ Stripe Checkout กับใบแจ้งหนี้และคำขอเติมเครดิตตามการตั้งค่าที่พร้อมใช้งาน โดยแยก Webhook สำหรับยืนยันการชำระเงิน</p>
+    <p>ระบบใช้ Stripe Checkout กับคำขอเติมเครดิตที่พร้อมใช้งาน โดยแยก Webhook สำหรับยืนยันการชำระเงิน ส่วน Invoice จะเปิดรับชำระเมื่อระบบพร้อม</p>
     <Link className="btn btn-sm" to="/platform#platformStripeSettings"><i className="bi bi-gear" aria-hidden="true"/> ตรวจการเชื่อมต่อ Stripe</Link>
    </div>}
    <div className="platform-collection-progress" aria-label="ขั้นตอนตั้งค่าช่องทางรับเงิน" data-platform-collection-progress>
@@ -130,12 +130,12 @@ export function PlatformCollectionPreferences(){
     {(choice==="bank_transfer"?[
      {label:"ตั้งค่าบัญชีผู้รับเงินกลาง",done:receiverChecked&&receiverReady,
       action:<Link to="/platform#platformReceiverSettings">ไปตั้งค่าบัญชี</Link>},
-     {label:"จับคู่ PG Connect กับโทรศัพท์",done:pairingCount>0,
+     {label:"จับคู่ PG Connect กับโทรศัพท์",done:pairingCount>0&&snapshot?.bankCollectionReady===true,
       action:<button type="button" onClick={()=>document.getElementById("platformCompanionPairingSection")?.scrollIntoView({behavior:"smooth",block:"start"})}>ไปจับคู่อุปกรณ์</button>},
      {label:"บันทึกช่องทาง QR พร้อมเพย์ / โอนเงิน",done:snapshot?.configured&&snapshot.selectedMethod==="bank_transfer"},
      {label:"ตรวจรายการ LINE และยอดกับคำขอจริง",done:noticeCount>0},
     ]:[
-     {label:"ตั้งค่าคีย์และ Webhook Stripe",done:stripeReady,
+     {label:"ตั้งค่าคีย์และ Webhook Stripe Live",done:stripeReady,
       action:<Link to="/platform#platformStripeSettings">ตรวจการเชื่อมต่อ</Link>},
      {label:"บันทึกช่องทาง Stripe",done:snapshot?.configured&&snapshot.selectedMethod==="stripe"},
      {label:"ทดสอบรับผลยืนยันการชำระ",done:false},
