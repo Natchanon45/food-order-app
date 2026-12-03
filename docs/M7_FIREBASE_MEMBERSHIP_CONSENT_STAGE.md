@@ -124,3 +124,27 @@ The Superadmin membership panel invokes the audit only on demand.
 This callable cannot create or settle an invoice, apply credit, release a
 hold or certify membership. The live payment writers from 601dc4b8 remain
 undeployed; deploy only this audit and the corresponding Hosting assets.
+
+## Provider-first receipt and three-obligation hold acceptance
+The emulator-only journal now binds a fixture beneficiary digest to the
+immutable invoice. The provider-first attempt reserves the file before
+verification, checks the exact residual quote, reserves verified bank aliases
+against shared and historical claims, and records the independent review
+and invoice transition atomically. OCR, unverified phone notices and mismatched
+provider results cannot approve payment. The manual fallback accepts only
+the existing PENGUIN technical-outage policy and requires a synthetic
+bank reference. This tests the workflow, NOT a real bank statement or live
+Slip2Go call. All fixtures remain isolated by project, host and tenant guard.
+No Cloud Function imports this journal.
+
+The hold projection requires one explicitly approved synthetic cutoff per
+invoice (monthly, yearly and delivery_daily). A pending proof preserves a
+previously open hold; otherwise it is disputed, not settled. Payment resolves
+only the associated obligation, and separate security/legacy holds remain
+independent. The projection is advisory, not an authorization, and no real
+tenant field is changed. Multiple obligation types in one fixture are
+deliberately a stress test rather than a plan-change authorization.
+Production still requires the trusted beneficiary and provider adapter,
+production journal, verified full history, and signed activation/access
+policy. The original Source's hold cutoff semantics and actual approval
+rules must be independently verified before enabling access mutations.

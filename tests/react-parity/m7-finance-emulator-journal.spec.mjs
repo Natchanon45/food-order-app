@@ -111,3 +111,65 @@ test("Firestore: bounded order scan detects missing paid timestamp, excludes POS
   assert.equal(changed.dailyGoods[0].goodsCents,90000);
  }finally{await deleteApp(app);}
 });
+
+test("M7 provider-first payment and three-way holds: pending does not release; independent review and shared bank claim are atomic",{skip:process.env.FIRESTORE_EMULATOR_HOST!=="127.0.0.1:8187"},async()=>{
+ const app=initializeApp({projectId:"demo-penguin-m7-journal"},"provider-hold");
+ const db=getFirestore(app);
+ const {createHash}=await import("node:crypto");
+ const sha=v=>createHash("sha256").update(v).digest("hex");
+ const {claimRefs}=require("../../functions/finance-slip-claims");
+ try{
+  const nonce=String(Date.now()),tenantId="fixture-provider-"+nonce;
+  const source={...base,tenantId,fixtureBeneficiaryDigest:sha("beneficiary-"+nonce)};
+  const month=calculate(source).candidates[0],issued=(await journal.issue(db,source,month.candidateKey)).invoice;
+  const annualSource={...source,plan:"yearly"},annual=calculate(annualSource).candidates[0];
+  const annualInvoice=(await journal.issue(db,annualSource,annual.candidateKey)).invoice;
+  const crossed={...source,asOf:"2026-11-20",dailyGoods:[{date:"2026-11-19",goodsCents:1150000}]};
+  const daily=calculate(crossed).candidates[0],dailyInvoice=(await journal.issue(db,crossed,daily.candidateKey)).invoice;
+  const approvals=[issued,annualInvoice,dailyInvoice].map(i=>({key:i.candidateKey,invoiceDigest:i.immutableDigest,cutoff:i.draft.policySuspendFrom||"2026-11-20",synthetic:true}));
+  const now=new Date("2026-11-20T00:20:00+07:00");
+  const get=async()=> (await journal.inspect(db,tenantId,now)).invoices;
+  const before=journal.projectFixtureHolds(await get(),approvals,[],now,false);
+  assert.equal(before.holds.filter(h=>h.matured).length,3);
+  assert.throws(()=>journal.projectFixtureHolds([issued],[],[],now,false),/HOLD_COVERAGE/);
+  const ownerUid="fixture-owner-"+nonce,reviewerUid="fixture-superadmin-"+nonce;
+  const note="Independent synthetic reviewer inspected the provider result";
+  const quote=(i,suffix)=>({attemptId:"fixture-attempt-"+nonce+"-"+suffix,ownerUid,sha256:sha(nonce+suffix),beneficiaryDigest:i.beneficiaryDigest,invoiceDigest:i.immutableDigest,netCents:i.grossCents-i.appliedCreditCents});
+  const q=quote(issued,"monthly");
+  await assert.rejects(journal.prepareFixtureProof(db,tenantId,month.candidateKey,{...q,beneficiaryDigest:sha("wrong")}),/QUOTE_STALE/);
+  await journal.prepareFixtureProof(db,tenantId,month.candidateKey,q);
+  assert.equal((await journal.prepareFixtureProof(db,tenantId,month.candidateKey,q)).created,false);
+  const pending=journal.projectFixtureHolds(await get(),approvals,before.holds,now,false);
+  assert.equal(pending.holds.find(h=>h.key===month.candidateKey).status,"open");assert.equal(pending.wouldBlock,true);
+  const fresh=journal.projectFixtureHolds(await get(),approvals,[],now,false);
+  assert.equal(fresh.holds.find(h=>h.key===month.candidateKey).status,"disputed");
+  await assert.rejects(journal.reviewFixtureProof(db,tenantId,month.candidateKey,q.attemptId,{reviewerUid,action:"approve",note}),/REVIEW_STALE/);
+  const matched={provider:"slip2go",status:"matched",code:"200200",amountMatched:true,receiverValidated:true,detectedAmount:590,transRef:"fixture-bank-"+nonce};
+  assert.equal((await journal.recordFixtureProvider(db,tenantId,month.candidateKey,q.attemptId,matched)).attemptStatus,"provider_matched");
+  await journal.reviewFixtureProof(db,tenantId,month.candidateKey,q.attemptId,{reviewerUid,action:"approve",note});
+  assert.equal((await journal.reviewFixtureProof(db,tenantId,month.candidateKey,q.attemptId,{reviewerUid,action:"approve",note})).created,false);
+  const event=(await db.collection("m7EmulatorOnlyReviewEvents").doc(q.attemptId).get()).data();
+  assert.equal(event.syntheticBankCents,59000);assert.equal(event.synthetic,true);
+  const after=journal.projectFixtureHolds(await get(),approvals,pending.holds,now,false);
+  assert.equal(after.holds.find(h=>h.key===month.candidateKey).status,"resolved");assert.equal(after.wouldBlock,true);
+  const qd=quote(dailyInvoice,"daily");
+  await journal.prepareFixtureProof(db,tenantId,daily.candidateKey,qd);
+  await assert.rejects(journal.recordFixtureProvider(db,tenantId,daily.candidateKey,qd.attemptId,{...matched,detectedAmount:75}),/ALREADY_CLAIMED/);
+  // OCR cannot approve, and the original claim remains reserved.
+  assert.equal((await journal.recordFixtureProvider(db,tenantId,daily.candidateKey,qd.attemptId,{provider:"google_vision",status:"matched",detectedAmount:75,amountMatched:true})).attemptStatus,"rejected");
+  const qd2=quote(dailyInvoice,"daily-new");
+  await journal.prepareFixtureProof(db,tenantId,daily.candidateKey,qd2);
+  await journal.recordFixtureProvider(db,tenantId,daily.candidateKey,qd2.attemptId,{provider:"slip2go",status:"manual_review",reason:"slip2go_unavailable",fallbackAllowed:true});
+  await assert.rejects(journal.reviewFixtureProof(db,tenantId,daily.candidateKey,qd2.attemptId,{reviewerUid,action:"approve",note}),/BANK_REFERENCE_REQUIRED/);
+  await journal.reviewFixtureProof(db,tenantId,daily.candidateKey,qd2.attemptId,{reviewerUid,action:"approve",note,bankReference:"fixture-bank-daily-"+nonce});
+  const qa=quote(annualInvoice,"yearly");
+  await journal.prepareFixtureProof(db,tenantId,annual.candidateKey,qa);
+  await journal.recordFixtureProvider(db,tenantId,annual.candidateKey,qa.attemptId,{...matched,transRef:"fixture-bank-yearly-"+nonce,detectedAmount:5900});
+  await journal.reviewFixtureProof(db,tenantId,annual.candidateKey,qa.attemptId,{reviewerUid,action:"approve",note});
+  const done=journal.projectFixtureHolds(await get(),approvals,before.holds,now,true);
+  assert.equal(done.allFinancialHoldsResolved,true);assert.equal(done.wouldBlock,true);assert.equal(done.canChangeAccess,false);
+  assert.equal(journal.projectFixtureHolds(await get(),approvals,before.holds,now,false).wouldBlock,false);
+  assert.ok((await Promise.all(claimRefs(db,{sha256:q.sha256,transRef:matched.transRef}).map(r=>r.get()))).every(x=>x.exists));
+  assert.equal((await db.collection("tenants").doc(tenantId).get()).exists,false);
+ }finally{await deleteApp(app);}
+});

@@ -4,6 +4,12 @@
 const {createHash}=require("node:crypto");
 const credit=require("./m7-operational-credit-policy");
 const {calculate,holdWindow}=require("./m7-billing-candidates");
+const {evaluateSlipVerification}=require("./hybrid-billing-payment-policy");
+const {allowManualReview}=require("./finance-manual-review-policy");
+const {claimRefs,legacyClaimRefs,checkClaimsInTransaction}=require("./finance-slip-claims");
+const {FieldValue}=require("firebase-admin/firestore");
+const {validDateKey}=require("./billing-anniversary");
+const SHA=/^[a-f0-9]{64}$/;
 const VERSION="m7-emulator-journal-v1";
 const hash=(...p)=>createHash("sha256").update(JSON.stringify(p)).digest("hex");
 const check=(v,c)=>{if(!v)throw Error("M7_EMULATOR_"+c);};
@@ -18,7 +24,7 @@ function validateState(s,tenantId){
  check(s.balanceCents===credit.balance({tenantId,events:s.events}),"BALANCE_DRIFT");
  const seen=new Set();
  for(const i of s.invoices){
-  check(i.tenantId===tenantId&&!seen.has(i.candidateKey)&&i.immutableDigest===hash(i.draft),"INVOICE_INTEGRITY");
+  check(i.tenantId===tenantId&&!seen.has(i.candidateKey)&&i.immutableDigest===hash(i.draft,i.beneficiaryDigest||null),"INVOICE_INTEGRITY");
   seen.add(i.candidateKey);
   check(i.candidateKey===i.draft.candidateKey&&i.grossCents===i.draft.grossCents&&i.kind===i.draft.kind&&
   i.cycleStart===i.draft.cycleStartDate,"INVOICE_SOURCE");
@@ -54,9 +60,11 @@ function issue(db,source,key){
  check(draft,"CANDIDATE_MISSING");
  return transaction(db,source.tenantId,s=>{
   const old=s.invoices.find(i=>i.candidateKey===key);
-  const immutableDigest=hash(draft);
+  const beneficiaryDigest=source.fixtureBeneficiaryDigest||null;
+  check(beneficiaryDigest===null||SHA.test(beneficiaryDigest),"BENEFICIARY");
+  const immutableDigest=hash(draft,beneficiaryDigest);
   if(old){check(old.immutableDigest===immutableDigest,"CORRECTION_REQUIRED");return {created:false,invoice:old};}
-  const i={tenantId:s.tenantId,candidateKey:key,immutableDigest,draft,kind:draft.kind,cycleStart:draft.cycleStartDate,
+  const i={tenantId:s.tenantId,candidateKey:key,immutableDigest,beneficiaryDigest,draft,kind:draft.kind,cycleStart:draft.cycleStartDate,
    grossCents:draft.grossCents,appliedCreditCents:0,syntheticBankCents:0,status:"issued"};
   if(i.kind!=="yearly"){
    const offset=credit.applyOffset(ledger(s),{tenantId:s.tenantId,kind:i.kind==="monthly"?"monthly_renewal":"delivery_daily",
@@ -79,6 +87,118 @@ function settleFixture(db,tenantId,key,receiptId,amountCents){
   i.syntheticBankCents=amountCents;i.status="paid";
   tx.create(claimRef,{tenantId,key,amountCents,synthetic:true});return {created:true,invoice:i};
  });
+}
+// Provider-first payment attempt with immutable net quote, shared file and
+// bank aliases, independent review and an atomic settlement event.
+// This entrypoint is emulator-only, not a trusted live provider adapter.
+function prepareFixtureProof(db,tenantId,key,{attemptId,ownerUid,sha256,beneficiaryDigest,invoiceDigest,netCents}){
+ check(/^fixture-attempt-[a-z0-9-]{1,100}$/.test(attemptId||"")&&
+ /^fixture-owner-[a-z0-9-]{1,100}$/.test(ownerUid||"")&&SHA.test(sha256||""),"ATTEMPT_INPUT");
+ return transaction(db,tenantId,async(s,tx)=>{
+  const i=getInvoice(s,key),ref=db.collection("m7EmulatorOnlyAttempts").doc(attemptId);
+  const [old]=await Promise.all([tx.get(ref)]);
+  const quote={tenantId,key,attemptId,ownerUid,sha256,beneficiaryDigest,invoiceDigest,netCents};
+  const digest=hash(quote);
+  if(old.exists){check(old.data().quoteDigest===digest,"ATTEMPT_CONFLICT");return {created:false,attemptStatus:old.data().status};}
+  check(i.status==="issued"&&SHA.test(i.beneficiaryDigest||"")&&i.beneficiaryDigest===beneficiaryDigest&&
+   i.immutableDigest===invoiceDigest&&i.grossCents-i.appliedCreditCents===netCents&&netCents>0,"QUOTE_STALE");
+  const refs=claimRefs(db,{sha256});
+  await checkClaimsInTransaction(tx,[...refs,...legacyClaimRefs(db,{sha256})]);
+  for(const r of refs)tx.create(r,{tenantId,channel:"m7_fixture",recordId:attemptId,synthetic:true,createdAt:FieldValue.serverTimestamp()});
+  tx.create(ref,{...quote,quoteDigest:digest,status:"pending_provider",synthetic:true});
+  i.status="pending_review";i.pendingAttemptId=attemptId;
+  return {created:true,attemptStatus:"pending_provider"};
+ });
+}
+function recordFixtureProvider(db,tenantId,key,attemptId,verification){
+ return transaction(db,tenantId,async(s,tx)=>{
+  const i=getInvoice(s,key),ref=db.collection("m7EmulatorOnlyAttempts").doc(attemptId),snap=await tx.get(ref),a=snap.data();
+  check(a?.tenantId===tenantId&&a.key===key&&a.synthetic===true&&a.status==="pending_provider"&&
+   i.pendingAttemptId===attemptId&&i.immutableDigest===a.invoiceDigest,"ATTEMPT_STALE");
+  let verdict=null;
+  try{verdict=evaluateSlipVerification(verification,a.netCents/100,{requireVerifiedReceiver:true});}catch{}
+  const matched=verdict?.bankVerified===true&&verification.provider==="slip2go"&&verification.code==="200200";
+  const outage=allowManualReview({provider:verification?.provider,status:verification?.status,proof:verification});
+  const status=matched?"provider_matched":outage?"pending_manual_review":"rejected";
+  if(matched){
+   // File claim already exists for this attempt; only claim new bank aliases.
+   const evidence={referenceId:verdict.referenceId,transRef:verdict.transRef};
+   const refs=claimRefs(db,{sha256:a.sha256,...evidence}).filter(r=>r.id.startsWith("bank_"));
+   await checkClaimsInTransaction(tx,[...refs,...legacyClaimRefs(db,evidence)]);
+   for(const r of refs)tx.create(r,{tenantId,channel:"m7_fixture",recordId:attemptId,synthetic:true,createdAt:FieldValue.serverTimestamp()});
+   tx.update(ref,{status,bankClaimIds:refs.map(r=>r.id),providerProofDigest:hash(verdict)});
+  }else tx.update(ref,{status,providerProofDigest:hash(verification?.provider||"",verification?.status||"",verification?.reason||"",verification?.code||"")});
+  i.status=status==="rejected"?"issued":status==="pending_manual_review"?"pending_manual_review":"pending_review";
+  if(status==="rejected")delete i.pendingAttemptId;
+  return {attemptStatus:status};
+ });
+}
+function reviewFixtureProof(db,tenantId,key,attemptId,{reviewerUid,action,note,bankReference}){
+ check(/^fixture-superadmin-[a-z0-9-]{1,100}$/.test(reviewerUid||"")&&["approve","reject"].includes(action)&&
+ typeof note==="string"&&note.trim().length>=20&&note.length<=600,"REVIEW_INPUT");
+ return transaction(db,tenantId,async(s,tx)=>{
+  const i=getInvoice(s,key),ref=db.collection("m7EmulatorOnlyAttempts").doc(attemptId),a=(await tx.get(ref)).data();
+  check(a?.tenantId===tenantId&&a.key===key&&a.synthetic===true&&a.ownerUid!==reviewerUid&&
+   i.immutableDigest===a.invoiceDigest,"REVIEW_SCOPE");
+  const decisionDigest=hash(reviewerUid,action,note,bankReference||null);
+  if(["approved","review_rejected"].includes(a.status)){
+   check(a.decisionDigest===decisionDigest,"REVIEW_CONFLICT");return {created:false,attemptStatus:a.status};
+  }
+  check(["provider_matched","pending_manual_review"].includes(a.status)&&i.pendingAttemptId===attemptId&&
+   i.grossCents-i.appliedCreditCents===a.netCents&&i.syntheticBankCents===0,"REVIEW_STALE");
+  const fileClaim=(await tx.get(db.collection("financeSlipClaims").doc("file_"+a.sha256))).data();
+  check(fileClaim?.tenantId===tenantId&&fileClaim.recordId===attemptId&&fileClaim.channel==="m7_fixture","FILE_CLAIM_DRIFT");
+  if(action==="approve"){
+   if(a.status==="pending_manual_review"){
+    // A fixture bank reference is required; phone notices or OCR are not
+    // a substitute. Production must fetch an independent bank confirmation.
+    check(/^fixture-bank-[a-z0-9-]{1,100}$/.test(bankReference||""),"BANK_REFERENCE_REQUIRED");
+    const evidence={transRef:bankReference};
+    const refs=claimRefs(db,{sha256:a.sha256,...evidence}).filter(r=>r.id.startsWith("bank_"));
+    await checkClaimsInTransaction(tx,[...refs,...legacyClaimRefs(db,evidence)]);
+    for(const r of refs)tx.create(r,{tenantId,channel:"m7_fixture",recordId:attemptId,synthetic:true,createdAt:FieldValue.serverTimestamp()});
+   }else{
+    check(!bankReference&&Array.isArray(a.bankClaimIds)&&a.bankClaimIds.length>0,"BANK_CLAIMS_REQUIRED");
+    for(const id of a.bankClaimIds){
+     const c=(await tx.get(db.collection("financeSlipClaims").doc(id))).data();
+     check(c?.tenantId===tenantId&&c.recordId===attemptId&&c.channel==="m7_fixture","BANK_CLAIM_DRIFT");
+    }
+   }
+   i.syntheticBankCents=a.netCents;i.status="paid";
+  }else i.status="issued";
+  delete i.pendingAttemptId;
+  const status=action==="approve"?"approved":"review_rejected";
+  tx.create(db.collection("m7EmulatorOnlyReviewEvents").doc(attemptId),{
+   tenantId,key,attemptId,invoiceDigest:a.invoiceDigest,decisionDigest,reviewerUid,
+   action,syntheticBankCents:action==="approve"?a.netCents:0,synthetic:true,createdAt:FieldValue.serverTimestamp()
+  });
+  tx.update(ref,{status,decisionDigest,reviewerUid,reviewedAt:FieldValue.serverTimestamp()});
+  return {created:true,attemptStatus:status};
+ });
+}
+// Source-style independent hold projection; explicit fixture cutoff for every
+// invoice, preserve an already-open hold during pending review.
+function projectFixtureHolds(invoices,approvals,previous,now,separateHold){
+ check(Array.isArray(approvals)&&approvals.length===invoices.length&&typeof separateHold==="boolean","HOLD_COVERAGE");
+ const seen=new Set(),holds=[];
+ for(const i of invoices){
+  const matches=approvals.filter(a=>a.key===i.candidateKey);
+  check(matches.length===1&&!seen.has(i.candidateKey),"HOLD_COVERAGE");seen.add(i.candidateKey);
+  const a=matches[0],cutoff=validDateKey(a.cutoff);
+  check(a.synthetic===true&&a.invoiceDigest===i.immutableDigest&&cutoff>=i.draft.policyDueDate&&
+   (!i.draft.policySuspendFrom||cutoff===i.draft.policySuspendFrom),"HOLD_APPROVAL");
+  const prior=previous.find(h=>h.key===i.candidateKey);
+  const due=i.grossCents-i.appliedCreditCents-i.syntheticBankCents;
+  let status;
+  if(i.status==="paid"||i.status==="settled_credit"){check(due===0,"HOLD_RESIDUAL");status="resolved";}
+  else if(i.status==="waived"){check(i.conversionDigest,"HOLD_WAIVER");status="waived";}
+  else if(["pending_review","pending_manual_review"].includes(i.status))status=prior?.status==="open"?"open":"disputed";
+  else if(["issued","rejected"].includes(i.status))status="open";
+  else throw Error("M7_EMULATOR_HOLD_STATE");
+  holds.push({key:i.candidateKey,status,residualCents:due,matured:status==="open"&&holdWindow(cutoff,now)});
+ }
+ return {holds,separateHold,allFinancialHoldsResolved:holds.every(h=>["resolved","waived"].includes(h.status)),
+  wouldBlock:separateHold||holds.some(h=>h.matured||h.status==="disputed"),canChangeAccess:false};
 }
 // Threshold proof uses only CLOSED source days, same frozen terms and cycle.
 function reclassify(db,source,key){
@@ -106,4 +226,4 @@ async function inspect(db,tenantId,now){
   .map(i=>({key:i.candidateKey,residualCents:i.grossCents-i.appliedCreditCents,advisoryOnly:true}));
  return result(s,{invoices:s.invoices,holds});
 }
-module.exports={issue,settleFixture,reclassify,inspect};
+module.exports={issue,settleFixture,reclassify,inspect,prepareFixtureProof,recordFixtureProvider,reviewFixtureProof,projectFixtureHolds};
