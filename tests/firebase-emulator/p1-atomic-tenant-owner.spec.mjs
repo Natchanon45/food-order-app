@@ -57,6 +57,11 @@ test("one authenticated action creates Owner, tenant and trial with a durable id
   assert.equal(user.role, "owner");
   assert.equal(member.uid, uid);
   assert.equal(tenant.subscriptionStatus, "trialing");
+ assert.equal(tenant.subscriptionPricingSnapshot.monthly.payable,590);
+ assert.equal(tenant.subscriptionPricingSnapshot.annual.payable,5900);
+ assert.equal(tenant.subscriptionPricingSnapshot.deliveryThreshold,10000);
+ assert.equal(tenant.subscriptionPricingSnapshot.deliveryShareRate,5);
+ assert.equal(tenant.subscriptionPricingSnapshotSource,"platform_master_signup");
   assert.ok(tenant.trialEndsAt.toDate().getTime() > Date.now());
   assert.ok(tenant.subscriptionExpiresAt.toDate().getTime() >
     tenant.trialEndsAt.toDate().getTime());

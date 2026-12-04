@@ -11,12 +11,13 @@ export function membershipConfigured(tenant){
  validAmount(p.deliveryThreshold)&&p.deliveryThreshold>0&&validAmount(p.deliveryShareRate)&&p.deliveryShareRate<=100&&
  billingCycleFromTenant(tenant));
 }
-function MerchantMembershipTerms({tenant,configured,cycle}) {
+function MerchantMembershipTerms({tenant,configured,cycle,access}) {
   const p=tenant.subscriptionPricingSnapshot||{};
-  const monthlyPrice=configured?money(p.monthly.payable)+" บาท":"—";
-  const annualPrice=configured?money(p.annual.payable)+" บาท":"—";
-  const threshold=configured?money(p.deliveryThreshold)+" บาท":"—";
-  const shareRate=configured?money(p.deliveryShareRate)+"%":"—";
+  const current=access?.enabled===true&&[access.premiumMonthlyPrice,access.premiumAnnualPrice,access.deliveryThreshold,access.deliveryShareRate].every(validAmount);
+  const monthlyPrice=current?money(access.premiumMonthlyPrice)+" บาท":configured?money(p.monthly.payable)+" บาท":"—";
+  const annualPrice=current?money(access.premiumAnnualPrice)+" บาท":configured?money(p.annual.payable)+" บาท":"—";
+  const threshold=current?money(access.deliveryThreshold)+" บาท":configured?money(p.deliveryThreshold)+" บาท":"—";
+  const shareRate=current?money(access.deliveryShareRate)+"%":configured?money(p.deliveryShareRate)+"%":"—";
   const plan=tenant.planCode;
   const terms=[
     {icon:"bi-gift",title:"สิทธิ์ทดลองใช้ฟรี",detail:"ทดลองใช้ฟรีเดือนแรก เริ่มคิดค่าบริการเมื่อเข้ารอบสมาชิกที่บันทึกจริง โดยไม่คิดย้อนหลังสำหรับร้านทดสอบที่ย้ายเงื่อนไข"},
@@ -28,7 +29,7 @@ function MerchantMembershipTerms({tenant,configured,cycle}) {
   return <div className="report-membership-terms" data-merchant-membership-terms data-merchant-terms-source={configured?"firebase":"missing"}>
     <div className="report-membership-content-heading"><div>
       <h4>รายละเอียดแพ็กเกจและสิทธิ์ของร้าน</h4>
-      <p>อัตราค่าบริการและเงื่อนไขที่ใช้กับร้านนี้</p>
+      <p>{current?"อัตราค่าบริการส่วนกลางและเงื่อนไขรอบบิลปัจจุบัน":"ข้อมูลแพ็กเกจที่บันทึกไว้ในระบบ"}</p>
     </div>{configured?<span className="report-membership-confirmed"><i className="bi bi-check-circle-fill" aria-hidden="true"/> กำหนดแพ็กเกจแล้ว</span>:null}</div>
     <div className="report-membership-terms-grid">
       <div><span>แพ็กเกจที่เลือก</span><strong>{plan=== "yearly"?"รายปี":plan==="monthly"?"รายเดือน":"ยังไม่ระบุแพ็กเกจ"}</strong></div>
@@ -53,14 +54,14 @@ function MerchantMembershipTerms({tenant,configured,cycle}) {
   </div>;
 }
 
-export function RevenueShareMembershipCard({tenant}){
+export function RevenueShareMembershipCard({tenant,access}){
  if(!tenant?.id)return null;
  const configured=membershipConfigured(tenant);
  return <details className="report-membership-settings" data-member-package={tenant.id} aria-label="สมาชิกและแพ็กเกจ">
   <summary><i className="bi bi-gear report-membership-original-icon" aria-hidden="true"/><span className="report-membership-summary-text"><strong>การสมัครสมาชิกและแพ็กเกจ{configured?<i className="bi bi-patch-check-fill report-membership-verified-icon" aria-label="กำหนดแพ็กเกจแล้ว" role="img"/>:null}</strong><small>รายละเอียดแพ็กเกจและเงื่อนไขสมาชิก</small></span><i className="bi bi-chevron-down" aria-hidden="true"/></summary>
   <div className="report-membership-settings-body">
    <h3>เงื่อนไขสมาชิกสำหรับร้านค้า</h3>
-   <MerchantMembershipTerms tenant={tenant} configured={configured} cycle={billingCycleFromTenant(tenant)}/>
+   <MerchantMembershipTerms tenant={tenant} configured={configured} cycle={billingCycleFromTenant(tenant)} access={access}/>
   </div>
  </details>;
 }

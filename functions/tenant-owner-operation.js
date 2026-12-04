@@ -5,7 +5,7 @@ const {onCall,HttpsError}=require("./managed-email-callable");
 const {getFirestore,Timestamp}=require("firebase-admin/firestore");
 const {getAuth}=require("firebase-admin/auth");
 const {onboardingDates}=require("./tenant-onboarding-policy");
-const {loadPricing}=require("./subscription-pricing-core");
+const {loadPricing,pricingSnapshot}=require("./subscription-pricing-core");
 const policy=require("./tenant-owner-operation-policy");
 const opts={region:"asia-southeast1",timeoutSeconds:60,memory:"256MiB",cpu:"gcf_gen1",maxInstances:2};
 const err=(code,message)=>new HttpsError(code,message);
@@ -167,6 +167,16 @@ async function create({db,nativeAuth,identity,data}){
    const now=Timestamp.now();
    const activation=input.expectedOnboardingRequired?
      onboardingDates(now.toDate(),input.planCode):null;
+   let memberPricing=null;
+   if(activation){
+    const master=await tx.get(db.collection("platformSettings").doc("subscriptionPricing"));
+    const raw=master.data();
+    if(!master.exists||typeof raw?.monthlyPrice!=="number"||raw.monthlyPrice<=0||
+       typeof raw?.deliveryThreshold!=="number"||raw.deliveryThreshold<=0||
+       typeof raw?.deliveryShareRate!=="number"||raw.deliveryShareRate<0||raw.deliveryShareRate>100)
+      throw err("failed-precondition","OWNER_PRICING_INVALID");
+    memberPricing=pricingSnapshot(raw);
+   }
    const start=input.expectedOnboardingRequired?{
     onboardingRequired:false,active:true,
     firstActivatedAt:now,trialStartsAt:now,
@@ -174,6 +184,9 @@ async function create({db,nativeAuth,identity,data}){
     subscriptionStartedAt:now,
     subscriptionExpiresAt:Timestamp.fromDate(activation.subscriptionExpiresAt),
     subscriptionStatus:"trialing",planCode:input.planCode,
+    subscriptionPricingSnapshot:memberPricing,
+    subscriptionPricingSnapshotSource:"platform_master_signup",
+    subscriptionPricingSnapshotConfiguredAt:now,
     gracePeriodDays:3,
     signupBilling:{planCode:input.planCode,
       businessType:t.businessType||"both",billingMode:"subscription"},

@@ -103,6 +103,11 @@ test("attach Owner on pristine placeholder and begin first trial exactly once at
  assert.equal(tenant.active,true);
  assert.equal(tenant.planCode,"yearly");
  assert.equal(tenant.subscriptionStatus,"trialing");
+ assert.equal(tenant.subscriptionPricingSnapshot.monthly.payable,590);
+ assert.equal(tenant.subscriptionPricingSnapshot.annual.payable,5900);
+ assert.equal(tenant.subscriptionPricingSnapshot.deliveryThreshold,10000);
+ assert.equal(tenant.subscriptionPricingSnapshot.deliveryShareRate,5);
+ assert.equal(tenant.subscriptionPricingSnapshotSource,"platform_master_signup");
  assert.equal(tenant.ownerRevision,1);
  assert.equal(tenant.signupBilling.planCode,"yearly");
  assert.equal(tenant.firstActivatedAt.toMillis(),tenant.trialStartsAt.toMillis());

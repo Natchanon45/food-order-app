@@ -401,3 +401,26 @@ must be preserved. Explicit deny rules are staged, not applied blindly.
 The read-only preflight/Hosting can be released independently. No live
 invoice, credit, refund, tenant access or membership certification is
 authorized by these changes.
+
+## Direct membership assignment (2026-12-04, supersedes consent UI)
+Owner requests and Superadmin membership approval are retired per owner
+instruction. Existing consent records are retained as historical evidence,
+not as activation authority. Both mutation callables reject with
+MEMBERSHIP_APPROVAL_RETIRED. The member card reads the existing tenant
+planCode and subscriptionPricingSnapshot, and the blue badge denotes
+configured package data only, not paid/verified financial status.
+All four existing Production tenants received missing pricing snapshots
+from the current Master (590 monthly, 5900 yearly, 10000 threshold, 5%);
+their existing plan, date anchors, expiry, access and invoice data were
+unchanged. tools/backfill-membership-pricing.mjs is dry-run by default,
+only fills absent snapshots and never overwrites existing terms.
+Public signup already saves a pricing snapshot. Superadmin provisioning
+and activating a pristine placeholder now save it during their existing
+finalize transaction, without creating a separate approval step. Attaching
+an Owner to an already activated historical tenant preserves its original
+billing fields. The report card prefers authenticated current Master
+prices and cycle-effective Delivery threshold/rate from the existing
+revenue-share access API; stored snapshot remains historical metadata
+and fallback display, not a new charge engine. No change to the existing
+central Delivery computation, legacy scheduler or any issued invoice.
+The M7 production invoice/Service Credit/settlement gates are still closed.

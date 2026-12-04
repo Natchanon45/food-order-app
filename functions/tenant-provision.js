@@ -7,7 +7,7 @@ const { getFirestore, Timestamp } = require("firebase-admin/firestore");
 const { randomUUID, createHash } = require("node:crypto");
 const { BUSINESS_TYPES, businessUnitsFor } = require("./revenue-share-policy");
 const { onboardingDates } = require("./tenant-onboarding-policy");
-const { loadPricing } = require("./subscription-pricing-core");
+const { loadPricing, pricingSnapshot } = require("./subscription-pricing-core");
 
 async function assertAdmin(auth) {
   if (!auth?.uid) throw new HttpsError("unauthenticated", "Login required");
@@ -63,7 +63,7 @@ function definitiveAuthCreateRejection(error) {
 exports._privateForTests = { validate, fingerprint, result, definitiveAuthCreateRejection };
 
 exports.createActiveTenantWithOwner = onCall(
-  { region: "asia-southeast1", timeoutSeconds: 60 }, async request => {
+  { region: "asia-southeast1", timeoutSeconds: 60, memory:"256MiB",cpu:"gcf_gen1",concurrency:1,maxInstances:2 }, async request => {
     await assertAdmin(request.auth);
     const input = validate(request.data);
     const db = getFirestore(), auth = getAuth();
@@ -135,10 +135,17 @@ exports.createActiveTenantWithOwner = onCall(
         emailVerificationRequired:true,
       };
       await db.runTransaction(async tx => {
-        const [op, slug, issuer] = await Promise.all([
+        const [op, slug, issuer, currentPricing] = await Promise.all([
           tx.get(opRef), tx.get(slugRef),
           tx.get(db.collection("users").doc(request.auth.uid)),
+          tx.get(db.collection("platformSettings").doc("subscriptionPricing")),
         ]);
+        const raw=currentPricing.data();
+        if(!currentPricing.exists||typeof raw?.monthlyPrice!=="number"||raw.monthlyPrice<=0||
+           typeof raw?.deliveryThreshold!=="number"||raw.deliveryThreshold<=0||
+           typeof raw?.deliveryShareRate!=="number"||raw.deliveryShareRate<0||raw.deliveryShareRate>100)
+          throw new HttpsError("failed-precondition","Platform pricing is invalid");
+        const memberPricing=pricingSnapshot(raw);
         if(issuer.data()?.active!==true || issuer.data()?.role!=="super_admin")
           throw new HttpsError("permission-denied", "Super Admin role changed");
         if (op.data()?.status !== "reserved" ||
@@ -152,6 +159,9 @@ exports.createActiveTenantWithOwner = onCall(
           subscriptionStartedAt: started, subscriptionExpiresAt: expiry,
           subscriptionStatus: "trialing", gracePeriodDays: 3,
           planCode: input.planCode,
+          subscriptionPricingSnapshot: memberPricing,
+          subscriptionPricingSnapshotSource:"platform_master_signup",
+          subscriptionPricingSnapshotConfiguredAt:started,
           ownerUid: createdAuth.uid, ownerEmail: input.ownerEmail,
           ownerDisplayName: input.ownerName, businessType: input.businessType,
           businessUnits: businessUnitsFor(input.businessType),
