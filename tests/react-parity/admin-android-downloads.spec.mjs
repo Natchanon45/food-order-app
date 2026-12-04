@@ -13,13 +13,17 @@ for(const kind of ["connect","notify"])test(kind+" manifest matches published AP
  assert.equal(createHash("sha256").update(bytes).digest("hex"),m.sha256);
  for(const patch of [{path:"https://other.example/app.apk"},{path:"/downloads/../bad.apk"},{buildCode:m.buildCode+1},{sha256:"bad"},{sizeBytes:0}])assert.equal(valid(kind,{...m,...patch}),false);
 });
-test("admin retains source card order and embedded downloads, superadmin unchanged",()=>{
+test("admin retains source card order and embedded downloads, platform dashboard has no extra download card",()=>{
  const admin=readFileSync("react-app/src/pages/AdminPage.jsx","utf8");
  assert.doesNotMatch(admin,/storeAndroidDownloadsGroup|AndroidAppDownloads/);
  assert.match(admin,/<PaymentCompanionPairingCard/);
  assert.match(admin,/<LKShopPairingPanel/);
  const platform=readFileSync("react-app/src/pages/PlatformPage.jsx","utf8");
- assert.match(platform,/<AndroidAppDownloads\s*\/>/);
+ assert.doesNotMatch(platform,/platformAndroidDownloadsTitle|AndroidAppDownloads/);
+ assert.match(readFileSync("react-app/src/pages/PlatformContactPage.jsx","utf8"),/<LKShopPairingPanel scope="platform"/);
+ assert.match(readFileSync("react-app/src/components/PlatformCollectionPreferences.jsx","utf8"),/<PlatformCompanionPairing/);
+ assert.match(readFileSync("react-app/src/components/PlatformCompanionPairing.jsx","utf8"),/useAndroidDownload\("connect"\)/);
+ assert.match(readFileSync("react-app/src/pages/HomePage.jsx","utf8"),/<PublicAppDownloads/);
  assert.match(readFileSync("react-app/src/components/LKShopPairingPanel.jsx","utf8"),/<AndroidAppDownload kind="notify"\/>/);
  assert.match(readFileSync("react-app/src/components/PaymentCompanionPairingCard.jsx","utf8"),/<AndroidAppDownload kind="connect"\/>/);
  assert.match(source,/cache:"no-store"/);

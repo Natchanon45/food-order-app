@@ -1,4 +1,3 @@
-import {AndroidAppDownloads} from "@/components/AndroidAppDownload";
 import { BankalertStripePlatformSettings } from "@/components/BankalertStripePlatformSettings";
 import { useEffect, useRef, useState } from "react";
 import { PlatformCardAccordionHeader } from "@/components/PlatformCardAccordionHeader";
@@ -891,10 +890,6 @@ export function PlatformPage() {
               <button className="btn btn-primary" id="savePlatformLalamoveButton" type="submit" disabled={lalamoveBusy || lalamoveLoadError || !lalamoveReadReady}><i className="bi bi-floppy" aria-hidden="true"></i><span>{t("platform.lalamove.save")}</span></button>
             </div>
           </form>
-        </ControlCard>
-
-        <ControlCard titleId="platformAndroidDownloadsTitle" icon="bi bi-android2" title="ดาวน์โหลดแอป Android" description="PG Connect และ PG Notify" badge="Android">
-          <AndroidAppDownloads />
         </ControlCard>
 
         <ControlCard titleId="platformScopeTitle" icon="bi bi-info-circle"
