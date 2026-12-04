@@ -1,4 +1,3 @@
-import { M7PlatformMembershipReview } from "@/components/M7MembershipConsentPanels";
 import "@/ui/react-port-tenant-control-panel.css";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
@@ -444,7 +443,6 @@ export function TenantControlPanel({
     <SummaryCards tenant={tenant} summary={summary} ledger={ledger} operational={operational} locale={locale} suspended={suspended}/>
     {expanded ? <div className="tenant-control-body" id={"tenant-details-" + tenant.id}>
       <FinanceDetails tenant={tenant} ledger={ledger} locale={locale} onReload={onReload}/>
-      <M7PlatformMembershipReview key={tenant.id} tenantId={tenant.id} enabled={expanded}/>
       <Section id="access" icon="shield-check" title="Module Access Status"
         subtitle="แสดงค่าจากทะเบียนร้านเพื่อประกอบการตรวจสอบ ไม่ใช่ผลรับรองการขายจริง">
         <p className="tenant-control-access-disclaimer" role="note">สถานะโมดูลด้านล่างเป็นข้อมูลตามทะเบียนร้าน ต้องตรวจสิทธิ์จริงก่อนสรุปการเปิดหรือระงับ</p>

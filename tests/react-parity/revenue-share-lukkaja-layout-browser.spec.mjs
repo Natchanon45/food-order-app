@@ -14,7 +14,7 @@ test("LUKKAJA report layout renders actual PENGUIN JSX with responsive filters a
   const write=(file,content)=>writeFile(resolve(dir,file),content);
   await write("index.html",'<!doctype html><html lang="th"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><body class="order-delivery-workspace revenue-share-report-page"><div id="root"></div><script type="module" src="./fixture.jsx"></script></body></html>');
   await write("auth.js","const state={status:'ready',profile:{uid:'fixture-user',role:'owner'}};export const useAuth=()=>state;");
-  await write("tenant.js","const state={status:'ready',tenant:{id:'fixture-tenant',createdAt:'2026-06-21',billingCycleAnchorAt:'2026-06-21'}};export const useTenant=()=>state;");
+  await write("tenant.js","const state={status:'ready',tenant:{id:'fixture-tenant',createdAt:'2026-06-21',billingCycleAnchorAt:'2026-06-21',planCode:'monthly',subscriptionPricingSnapshot:{currency:'THB',monthly:{payable:590},annual:{payable:5900},deliveryThreshold:10000,deliveryShareRate:5}}};export const useTenant=()=>state;");
   await write("i18n.js",`const t=key=>({"revenue_share_report.period.daily":"รายวัน","revenue_share_report.period.monthly":"รายเดือน","revenue_share_report.period.yearly":"รายปี","revenue_share_report.period.custom":"กำหนดเอง","revenue_share_report.period.start":"วันที่เริ่มต้น","revenue_share_report.period.end":"วันที่สิ้นสุด","revenue_share_report.period.date":"วันที่","revenue_share_report.period.month":"เดือน","revenue_share_report.period.year":"ปี","revenue_share_report.period.title":"ช่วงเวลารายงาน","revenue_share_report.period.description":"เลือกรายวัน รายเดือน รายปี หรือกำหนดช่วงเอง","revenue_share_report.hero.title":"ยอดขายและส่วนแบ่ง","revenue_share_report.header.title":"ยอดขายและส่วนแบ่ง","revenue_share_report.header.back":"กลับ"})[key]||key.split(".").pop();const state={t,intlLocale:"th-TH",formatNumber:(n,o)=>new Intl.NumberFormat("th-TH",o).format(n)};export const useI18n=()=>state;`);
   await write("router.jsx","import React from 'react';export const Link=({to,children,...props})=><a href={to} {...props}>{children}</a>;export const Navigate=()=>null;");
   await write("hook.js","export const useParityPage=()=>true;");
@@ -31,7 +31,7 @@ test("LUKKAJA report layout renders actual PENGUIN JSX with responsive filters a
  return {data:{ok:true,tenantId:"fixture-tenant",mode:"consent_only",sourceCertified:false,activationReady:false,membershipTransitionApplied:false,canIssueRealInvoice:false,canSettleMoney:false,writeEnabled:true,offers,latest:window.__consentLatest||null,proposedSchedule:window.__consentLatest?{proposedEffectiveOn:"2026-12-03",trialStart:"2026-12-03",trialEnd:"2027-01-02",firstPaidDay:"2027-01-03",firstPaidTermEnd:"2028-01-02",firstDeliveryCycleEnd:"2027-01-02",hypothetical:true,issued:false,canChangeAccess:false}:null}};
  };`);
   await write("history.js",`export const readMerchantPaymentHistory=async(tenantId,{status,kind})=>{if(tenantId!=="fixture-tenant")throw Error("wrong tenant");window.__historyReads=(window.__historyReads||0)+1;if(window.__historyFailure)throw Error("unavailable");return {items:status==="pending"||kind==="platform"?[]:[{paymentId:"fixture-payment",invoiceKind:"delivery_daily",sourceKind:"legacy_delivery_revenue_share",status:"recorded",amountCents:59000,recordedCents:59000,createdAt:"2026-12-01T05:00:00Z",invoiceKey:"2026-12-01"}],hasMore:false}};`);
-  await write("fixture.jsx",`import React from "react";import "../../public/assets/vendor/bootstrap-icons/bootstrap-icons.min.css";import "../public/parity/css/app.css";import "../public/parity/css/revenue-share-report.css";import "../src/ui/react-port-revenue-share-cascade-isolation.css";import {createRoot} from "react-dom/client";import {RevenueShareReportPage} from "@/pages/RevenueShareReportPage";import {RevenueShareMembershipCard} from "@/components/RevenueShareMembershipCard";const root=createRoot(document.getElementById("root"));root.render(<RevenueShareReportPage/>);window.__renderMembershipFixture=policyState=>root.render(<main className="revenue-share-dashboard"><RevenueShareMembershipCard tenant={{id:"fixture-tenant"}} isOwner={false} policyState={policyState}/></main>);`);
+  await write("fixture.jsx",`import React from "react";import "../../public/assets/vendor/bootstrap-icons/bootstrap-icons.min.css";import "../public/parity/css/app.css";import "../public/parity/css/revenue-share-report.css";import "../src/ui/react-port-revenue-share-cascade-isolation.css";import {createRoot} from "react-dom/client";import {RevenueShareReportPage} from "@/pages/RevenueShareReportPage";import {RevenueShareMembershipCard} from "@/components/RevenueShareMembershipCard";const root=createRoot(document.getElementById("root"));root.render(<RevenueShareReportPage/>);window.__renderMembershipFixture=tenant=>root.render(<main className="revenue-share-dashboard"><RevenueShareMembershipCard tenant={tenant}/></main>);`);
   const aliases=[
     ["@/auth/AuthProvider","auth.js"],["@/tenant/TenantProvider","tenant.js"],["@/i18n/I18nProvider","i18n.js"],["@/hooks/useParityPage","hook.js"],["@/data/revenueShareReportData","report.js"],["@/data/hybridIssuedInvoiceStatusClient","ledger.js"],["@/data/revenueShareServicePaymentHistory","history.js"],["@/firebase/client","firebase.js"],["firebase/functions","callable.js"],["react-router-dom","router.jsx"],
     ...["PageReadyOverlay","ParityFooter","LocaleSwitcher","UserMenu","MerchantServiceTerms","M7StripeTestReservation"].map(name=>["@/components/"+name,"components.jsx"])
@@ -115,21 +115,10 @@ test("LUKKAJA report layout renders actual PENGUIN JSX with responsive filters a
     assert.equal(await page.locator(".report-membership-rule-list > li").count(),5);
     await page.locator(".report-membership-terms-grid").getByText("QR Payment / Stripe",{exact:true}).waitFor();
     assert.match(await page.locator(".report-membership-terms-grid").innerText(),/590\.00/);
-    const consent=page.locator("[data-m7-owner-policy-acceptance]");
-    const submit=consent.getByRole("button",{name:"ส่งคำขอให้ Superadmin อนุมัติ"});
-    await submit.waitFor();
-    assert.equal(await submit.isEnabled(),false);
-    await consent.locator("select").selectOption("yearly");
-    await consent.getByRole("checkbox").check();
-    assert.equal(await submit.isEnabled(),true);
-    await submit.click();
-    await consent.getByText("ส่งคำขอแล้ว รอการอนุมัติของ Superadmin",{exact:true}).waitFor();
-    assert.equal(await page.locator(".report-membership-verified-icon").count(),0);
-    assert.equal(await page.locator("[data-m7-proposed-schedule]").count(),0);
-    assert.equal(await consent.locator("select").count(),0);
-    assert.match(await consent.locator("[data-merchant-membership-terms]").innerText(),/รายปี/);
-    assert.match(await consent.locator("[data-merchant-membership-terms]").innerText(),/ยังไม่มีหลักฐานแพ็กเกจที่อนุมัติ/);
-
+    const membership=page.locator("[data-member-package]");
+    assert.equal(await membership.locator("button,input,select").count(),0);
+    assert.equal(await membership.getByRole("img",{name:"กำหนดแพ็กเกจแล้ว"}).count(),1);
+    assert.equal(await membership.getByText(/รอการอนุมัติ/).count(),0);
     assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth)<=width+2,"membership overflow at "+width);
     await page.evaluate(()=>{window.__reportAmount=75;});
     await page.locator('[data-report-period="daily"]').click();
@@ -139,18 +128,16 @@ test("LUKKAJA report layout renders actual PENGUIN JSX with responsive filters a
     assert.match(await page.locator("[data-platform-payment-rails]").innerText(),/QR Payment และ Stripe/);
     assert.equal(await page.locator("#merchantBillingWorkspace").count(),1);
     assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth)<=width+2,"payable overflow at "+width);
-    // Rendering branch only: use an explicitly synthetic certified policy
-    // prop in this browser fixture. Never inject certification in production.
-    await page.evaluate(()=>window.__renderMembershipFixture({tenantId:"another-tenant",kind:"ready",data:{sourceCertified:true}}));
-    await page.locator(".report-membership-settings").waitFor();
+    await page.evaluate(()=>window.__renderMembershipFixture({id:"fixture-tenant",planCode:"yearly",createdAt:"2026-06-21"}));
+    await page.locator('[data-merchant-terms-source="missing"]').waitFor({state:"attached"});
     assert.equal(await page.locator(".report-membership-verified-icon").count(),0);
-    await page.evaluate(()=>window.__renderMembershipFixture({tenantId:"fixture-tenant",kind:"ready",data:{sourceCertified:true,originalPlan:"monthly",originalMonthlyPriceCents:59000,deliveryThresholdCents:1000000,originalShareBasisPoints:500,firstActivatedOn:"2026-12-03",deliveryCycleStartDay:"2026-12-03",deliveryCycleEndDay:"2027-01-02"}}));
-    const badge=page.getByRole("img",{name:"ยืนยันแพ็กเกจแล้ว"});
+    await page.evaluate(()=>window.__renderMembershipFixture({id:"fixture-tenant",planCode:"yearly",createdAt:"2026-06-21",subscriptionPricingSnapshot:{currency:"THB",monthly:{payable:590},annual:{payable:5900},deliveryThreshold:10000,deliveryShareRate:5}}));
+    const badge=page.getByRole("img",{name:"กำหนดแพ็กเกจแล้ว"});
     await badge.waitFor();
     assert.equal(await badge.evaluate(el=>getComputedStyle(el).color),"rgb(23, 136, 213)");
-    await page.locator(".report-membership-settings > summary").click();
-    await page.getByText("03/12/2026",{exact:true}).waitFor();
-    assert.equal(await page.locator("#m7-owner-plan").count(),0);
+    if(!(await page.locator(".report-membership-settings").evaluate(el=>el.open)))await page.locator(".report-membership-settings > summary").click();
+    await page.getByText("5,900.00 บาท",{exact:true}).waitFor();
+    assert.equal(await page.locator("[data-member-package] select").count(),0);
     assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth)<=width+2);
     console.log("Responsive report PASS",width);
    } finally{await page.close();}
