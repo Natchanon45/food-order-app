@@ -562,3 +562,5 @@ exports.getPlatformM7PaymentHistoryAudit = require("./m7-payment-history-audit")
 
 // Native Firebase preflight: no approval or financial writer.
 exports.getPlatformM7NativeAdoptionPreflight = require("./m7-native-adoption-preflight").getPlatformM7NativeAdoptionPreflight;
+
+exports.getPlatformM7PaymentHistory = require("./m7-platform-payment-history").getPlatformM7PaymentHistory;

@@ -139,3 +139,5 @@ export const backfillTenantSubscriptions = payload => call("backfillTenantSubscr
 export const updateTenantSubscription = payload => call("updateTenantSubscription", payload);
 export const getPlatformTenantSubscriptionOperation = payload => call("getPlatformTenantSubscriptionOperation", payload);
 export const getPlatformTenantAccessEvidence = payload => call("getPlatformTenantAccessEvidence", payload);
+
+export const getPlatformM7PaymentHistory = payload => call("getPlatformM7PaymentHistory", payload);

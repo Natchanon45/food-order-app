@@ -70,8 +70,8 @@ async function mockNonMutatingFunctions(page) {
       totals: {orderSales:0,posSales:0,combinedSales:0,revenueShare:0,customerDeliveryFees:0,
         lalamoveDeliveryCost:0,deliverySubsidy:0,platformAmountDue:0,orderCount:0,posCount:0}, period: {},
     },
-    getPlatformRevenueSharePaymentHistory: {
-      source:"firebase_revenue_share_payment_records",currency:"THB",items:[],hasMore:false,
+    getPlatformM7PaymentHistory: {
+      source:"firebase_m7_unified_payment_history",currency:"THB",items:[],hasMore:false,tenantId:"",readOnly:true,settlementSourceAvailable:false,
     },
     getTenantLalamoveWallet: {
       wallet: { balance: 0 }, items: [], topups: [],

@@ -37,6 +37,10 @@ function filters(data={}){
   throw Error("M7_EVIDENCE_FILTER_INVALID");
  return {status,kind,start,end};
 }
+function historicalChannel(provider){
+ return ["slip2go","slip2go_fallback_vision","google_vision"].includes(provider)?"legacy_slip":
+ provider==="manual"?"superadmin_manual":"unknown";
+}
 function normalizeHybrid({tenantId,tenantName,attemptId,attempt,invoice,review}){
  const id=String(attemptId||"");
  if(!ID.test(id))return null;
@@ -68,7 +72,7 @@ function normalizeHybrid({tenantId,tenantName,attemptId,attempt,invoice,review})
  const invoiceKind=invoiceId.includes(":monthly:")?"platform":
    invoiceId.includes(":delivery:")?"delivery_daily":"platform";
  return {paymentId:id,tenantId,tenantName,invoiceKey:invoiceId,invoiceKind,
-  sourceKind:"hybrid_invoice_proof",status,amountCents,recordedCents:paid?amountCents:0,
+  sourceKind:"hybrid_invoice_proof",channel:historicalChannel(attempt.verification?.provider),status,amountCents,recordedCents:paid?amountCents:0,
   verifiedStripeCents:0,stripeSettled:false,bankSettlementVerified:false,
   createdAt:submittedAt,updatedAt,evidenceSource:"hybrid_firestore_attempt_and_review"};
 }
@@ -85,7 +89,7 @@ function normalizeShare({tenantId,tenantName,paymentId,payment}){
    payment.reviewedBy.length>=3?"recorded":"needs_review";
  return {paymentId:id,tenantId,tenantName,invoiceKey:String(payment.periodStart||"").slice(0,10)+
   (payment.periodEnd&&payment.periodEnd!==payment.periodStart?" – "+String(payment.periodEnd||"").slice(0,10):""),
-  invoiceKind:"delivery_daily",sourceKind:"legacy_delivery_revenue_share",status,
+  invoiceKind:"delivery_daily",sourceKind:"legacy_delivery_revenue_share",channel:historicalChannel(payment.slipVerificationProvider),status,
   amountCents,recordedCents:status==="recorded"?amountCents:0,
   verifiedStripeCents:0,stripeSettled:false,bankSettlementVerified:false,
   createdAt:submitted,updatedAt:updated,evidenceSource:"revenue_share_firestore_record"};

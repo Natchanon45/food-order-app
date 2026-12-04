@@ -343,12 +343,3 @@
     padding: 7px 9px;
   }
 }
-
-.m7-platform-payment-history .m7-platform-payment-history-head-actions {
-  display: flex;
-  justify-content: flex-end;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 8px;
-  min-width: 0;
-}
