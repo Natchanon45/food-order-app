@@ -113,6 +113,6 @@ async function operate({db,auth,data,mode,now=new Date()}){
 const opts={region:"asia-southeast1",timeoutSeconds:30,memory:"256MiB"};
 exports.getOwnM7MembershipConsent=onCall(opts,r=>operate({db:getFirestore(),auth:r.auth,data:r.data,mode:"own"}));
 exports.getPlatformM7MembershipConsent=onCall(opts,r=>operate({db:getFirestore(),auth:r.auth,data:r.data,mode:"platform"}));
-exports.submitOwnM7MembershipConsent=onCall(opts,()=>fail("failed-precondition","MEMBERSHIP_APPROVAL_RETIRED"));
-exports.reviewPlatformM7MembershipConsent=onCall(opts,()=>fail("failed-precondition","MEMBERSHIP_APPROVAL_RETIRED"));
+exports.submitOwnM7MembershipConsent=onCall({...opts,cpu:"gcf_gen1",concurrency:1,maxInstances:1},()=>fail("failed-precondition","MEMBERSHIP_APPROVAL_RETIRED"));
+exports.reviewPlatformM7MembershipConsent=onCall({...opts,cpu:"gcf_gen1",concurrency:1,maxInstances:1},()=>fail("failed-precondition","MEMBERSHIP_APPROVAL_RETIRED"));
 exports._privateForTests={offers,operate};
