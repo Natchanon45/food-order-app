@@ -1,5 +1,6 @@
 import { DynamicField } from "@/components/DynamicField";
 import "@/ui/PlatformOwnersPage-dynamic.css";
+import "@/ui/react-port-platform-owners.css";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, Navigate } from "react-router-dom";
 import { useAuth } from "@/auth/AuthProvider";

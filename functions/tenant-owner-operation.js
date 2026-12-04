@@ -7,7 +7,7 @@ const {getAuth}=require("firebase-admin/auth");
 const {onboardingDates}=require("./tenant-onboarding-policy");
 const {loadPricing}=require("./subscription-pricing-core");
 const policy=require("./tenant-owner-operation-policy");
-const opts={region:"asia-southeast1",timeoutSeconds:60,memory:"512MiB"};
+const opts={region:"asia-southeast1",timeoutSeconds:60,memory:"256MiB",cpu:"gcf_gen1",maxInstances:2};
 const err=(code,message)=>new HttpsError(code,message);
 function parse(fn,data){
  try{return fn(data);}catch(e){throw err("invalid-argument",e.code||"OWNER_INPUT_INVALID");}

@@ -4,7 +4,7 @@
 const {onCall,HttpsError}=require("./managed-email-callable");
 const {getFirestore,Timestamp}=require("firebase-admin/firestore");
 const p=require("./tenant-safe-deletion-policy");
-const opts={region:"asia-southeast1",timeoutSeconds:60,memory:"512MiB"};
+const opts={region:"asia-southeast1",timeoutSeconds:60,memory:"256MiB",cpu:"gcf_gen1",maxInstances:2};
 const err=(code,msg)=>new HttpsError(code,msg);
 async function authorized(tx,db,uid){
  if(!p.ID.test(uid||""))throw err("unauthenticated","Sign-in required");

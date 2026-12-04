@@ -162,7 +162,7 @@ function KitchenDeliveryPaymentBadge({ order, t }) {
       : order.companionKitchenRelease?.status === "admitted_unverified"
         ? "รายการเงินเข้าตรงเงื่อนไข • ครัวเริ่มทำได้ (ยังไม่ยืนยันชำระ)"
       : order.companionAutoOCRReview?.status === "matched_unverified"
-        ? "Google Vision OCR เทียบยอดแล้ว • รอตรวจรับชำระก่อนเริ่มทำอาหาร"
+        ? "แนบหลักฐานสลิปเทียบยอดแล้ว • รอตรวจรับชำระก่อนเริ่มทำอาหาร"
       : String(order.paymentMethod || "").toLowerCase() === "cod"
         ? t("kitchen.order.payment_cod") : t("kitchen.order.payment_unpaid");
     return <span className={"badge" + (order.paymentStatus === "paid" ? "" : " warning")}>{paymentText}</span>;

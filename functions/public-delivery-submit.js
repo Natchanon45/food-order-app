@@ -312,7 +312,7 @@ exports.submitPublicDeliveryOrder = onCall(
 // UI discovery is deliberately limited to local synthetic fixtures. Intake
 // still independently validates every order in its own transaction.
 exports.getPublicDeliveryNotificationAvailability = onCall(
-  {region: REGION, timeoutSeconds: 15},
+  {region: REGION, timeoutSeconds: 15, memory: "256MiB", cpu: "gcf_gen1", maxInstances: 2},
   async request => {
     const id = request.data?.tenantId;
     const disabled = {enabled:false,mode:"none",demoOnly:true,paymentVerified:false};

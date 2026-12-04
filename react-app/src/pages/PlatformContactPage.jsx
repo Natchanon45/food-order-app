@@ -105,7 +105,7 @@ export function PlatformContactPage() {
   const stylesReady = useParityPage({
     title: t("platform_contact.meta.title"),
     bodyClass: "platform-contact-page",
-    styles: ["app.css", "icons.css", "public-contact.css", "platform-contact-settings.css", "platform-google-login-settings.css", "telegram-notifications-port.css", "super-admin-header.css"],
+    styles: ["app.css", "icons.css", "public-contact.css", "platform-contact-settings.css", "platform-google-login-settings.css", "super-admin-header.css"],
     attributes: { "data-roles": "super_admin" },
   });
 

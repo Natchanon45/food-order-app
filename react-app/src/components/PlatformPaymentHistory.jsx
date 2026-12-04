@@ -35,9 +35,9 @@ const channelLabel = {
   line_companion: "LINE ผ่าน PG Connect",
   superadmin_manual: "โอนเงิน · Superadmin ตรวจสอบ",
   manual: "โอนเงิน · Superadmin ตรวจสอบ",
-  slip2go: "โอนเงิน · ระบบตรวจสลิป",
-  google_vision: "โอนเงิน · Google Vision",
-  slip2go_fallback_vision: "โอนเงิน · ระบบตรวจสลิป",
+  slip2go: "โอนเงิน · หลักฐานสลิป",
+  google_vision: "โอนเงิน · หลักฐานสลิป",
+  slip2go_fallback_vision: "โอนเงิน · หลักฐานสลิป",
 };
 
 const stateLabel = {

@@ -1006,7 +1006,7 @@ exports.cashierRecordCashReceipt=onCall({region:REGION,timeoutSeconds:45,memory:
  });
 });
 
-exports.cashierPickupAction=onCall({region:REGION,timeoutSeconds:30},async request=>{
+exports.cashierPickupAction=onCall({region:REGION,timeoutSeconds:30,memory:"256MiB",cpu:"gcf_gen1",maxInstances:2},async request=>{
  const {db,tenantId,uid}=await callerContext(request,CASHIER_ACTION_ROLES);
  const orderId=text(request.data?.orderId,128);
  const action=text(request.data?.action,24);
@@ -1030,7 +1030,7 @@ exports.cashierPickupAction=onCall({region:REGION,timeoutSeconds:30},async reque
  });
 });
 
-exports.cashierCancelOrderSafely=onCall({region:REGION,timeoutSeconds:30},async request=>{
+exports.cashierCancelOrderSafely=onCall({region:REGION,timeoutSeconds:30,memory:"256MiB",cpu:"gcf_gen1",maxInstances:2},async request=>{
  const {db,tenantId,uid}=await callerContext(request,CASHIER_ACTION_ROLES);
  const id=text(request.data?.orderId,128);
  if(!cashierPolicy.VALID_ID.test(id))invalid("CASHIER_CANCEL_ID_INVALID");

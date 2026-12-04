@@ -72,11 +72,11 @@ async function lookup(db,request){
    fail("DELIVERY_CORRECTION_CAPABILITY_REQUIRED","permission-denied");
  return {tenant,ref,tenantId,orderId,capability,order:snap.data()};
 }
-exports.getPublicDeliveryCorrectionState=onCall({region:REGION,timeoutSeconds:20},async request=>{
+exports.getPublicDeliveryCorrectionState=onCall({region:REGION,timeoutSeconds:20,memory:"256MiB",cpu:"gcf_gen1",maxInstances:2},async request=>{
  const found=await lookup(getFirestore(),request.data||{});
  return rights(found.order);
 });
-exports.submitPublicDeliveryCorrectionSlip=onCall({region:REGION,timeoutSeconds:35,memory:"256MiB"},async request=>{
+exports.submitPublicDeliveryCorrectionSlip=onCall({region:REGION,timeoutSeconds:35,memory:"256MiB",cpu:"gcf_gen1",maxInstances:2},async request=>{
  const data=request.data||{};
  const {tenant,ref,tenantId,orderId,capability,order}=await lookup(getFirestore(),data);
  const path=data.slipPath;

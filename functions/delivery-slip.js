@@ -173,7 +173,7 @@ exports.approveDeliveryPaymentReview = onCall(
 );
 
 exports.listPlatformDeliveryManualReviews = onCall(
-  { region: REGION, timeoutSeconds: 30 },
+  { region: REGION, timeoutSeconds: 30, memory: "256MiB", cpu: "gcf_gen1", maxInstances: 2 },
   async request => {
     const tenantId = clean(request.data?.tenantId);
     if (!/^[A-Za-z0-9_-]{1,128}$/.test(tenantId))

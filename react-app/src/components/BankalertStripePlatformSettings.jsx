@@ -6,7 +6,15 @@ import { PlatformCardAccordionHeader } from "./PlatformCardAccordionHeader";
 import "@/ui/bankalert-stripe-settings.css";
 
 export function BankalertStripePlatformSettings(){
-  const [expanded,setExpanded]=useState(false);
+  const [expanded,setExpanded]=useState(()=>window.location.hash==="#platformStripeSettings");
+  useEffect(()=>{
+    if(window.location.hash!=="#platformStripeSettings")return;
+    setExpanded(true);
+    const frame=requestAnimationFrame(()=>{
+      document.getElementById("platformStripeSettings")?.scrollIntoView({behavior:"smooth",block:"start"});
+    });
+    return ()=>cancelAnimationFrame(frame);
+  },[]);
   const [info,setInfo]=useState(null);
   const [setup,setSetup]=useState(null);
   const [setupError,setSetupError]=useState("");
@@ -66,22 +74,27 @@ export function BankalertStripePlatformSettings(){
     }catch{if(id===requestId.current)setError("ยังอ่านสถานะ Stripe จาก Firebase ไม่ได้ กรุณาตรวจสอบ Cloud Functions และ Secret Key ที่ Server ก่อนใช้งาน");}
     finally{if(id===requestId.current)setBusy(false);}
   };
-  useEffect(()=>()=>{requestId.current++;setupRequestId.current++;},[]);
-  const toggle=()=>{if(!expanded&&!busy){void reloadSetup();if(!info)void refresh(false);}else if(expanded){setSecret("");setWebhook("");}setExpanded(v=>!v);};
-  const status=busy?"กำลังตรวจสอบ":setup?.storageReady&&(!setup.keyPresent||!setup.webhookPresent)?"ยังไม่ตั้งค่า":error?"อ่านสถานะไม่สำเร็จ":!info?"ยังไม่ได้ตรวจสอบ":!info.enabled?"ยังไม่เปิด Sandbox":info.verified&&info.promptPayEnabled?"ตรวจสอบบัญชีผ่าน":info.configured?"รอตรวจสอบบัญชี":"ยังไม่ตั้งค่า";
+  useEffect(()=>{
+    void reloadSetup();
+    void refresh(false);
+    return()=>{requestId.current++;setupRequestId.current++;};
+  },[]);
+  const toggle=()=>{if(expanded){setSecret("");setWebhook("");}setExpanded(v=>!v);};
+  const ready=info?.checkoutEnabled===true||(info?.enabled&&info?.verified&&info?.webhookReady);
+  const status=ready?"พร้อมใช้งาน":busy?"กำลังตรวจสอบ":setup?.storageReady&&(!setup.keyPresent||!setup.webhookPresent)?"ยังไม่ตั้งค่า":error?"อ่านสถานะไม่สำเร็จ":!info?"ยังไม่ได้ตรวจสอบ":!info.enabled?"ยังไม่เปิด Sandbox":info.verified&&info.promptPayEnabled?"รอ Webhook":info.configured?"รอตรวจสอบบัญชี":"ยังไม่ตั้งค่า";
   const rows=[
     ["Stripe Test Key / บัญชีทดสอบ",info?.configured===true?"ตั้งค่าที่ Server แล้ว":"ยังไม่ยืนยัน",info?.configured],
     ["บัญชี Stripe Sandbox ประเทศไทย",info?.verified?"ตรวจสอบผ่าน":info?.providerChecked?"ไม่ผ่าน":"ยังไม่ตรวจสอบ",info?.verified],
     ["PromptPay ในบัญชี Stripe Sandbox",info?.promptPayEnabled?"เปิดใช้งานแล้ว":info?.providerChecked?"ยังไม่พร้อม":"ยังไม่ตรวจสอบ",info?.promptPayEnabled],
     ["Webhook Signing Secret",info?.webhookSecretConfigured?"ตั้งค่าแล้ว":"ยังไม่ยืนยัน",info?.webhookSecretConfigured],
     ["Webhook",info?.webhookReady?"ยืนยันแล้ว":"ยังไม่ยืนยัน",info?.webhookReady],
-    ["Checkout Sandbox",info?.checkoutEnabled?"เปิดเฉพาะร้านทดสอบ":"ยังไม่เปิดใช้งาน",info?.checkoutEnabled],
+    ["Checkout Sandbox",info?.checkoutEnabled?"เปิดใช้งานแล้ว":"ยังไม่เปิดใช้งาน",info?.checkoutEnabled],
   ];
   return <section className="card platform-google-api-card platform-card-collapsible bankalert-stripe-settings" data-bankalert-stripe-superadmin-settings data-expanded={expanded} aria-labelledby="walletStripeTitle">
-    <PlatformCardAccordionHeader titleId="walletStripeTitle" panelId="walletStripePanel" icon="bi bi-qr-code" title="Stripe · การรับชำระเงินของระบบกลาง" description="รับค่าบริการ Platform ส่วนแบ่งรายวัน และเติมเครดิต Lalamove" badge={status} badgeClass="is-error" expanded={expanded} onToggle={toggle}/>
+    <PlatformCardAccordionHeader titleId="walletStripeTitle" panelId="walletStripePanel" icon="bi bi-qr-code" title="Stripe · การรับชำระเงินของระบบกลาง" description="รับค่าบริการ Platform ส่วนแบ่งรายวัน และเติมเครดิต Lalamove" badge={status} badgeClass={ready?"":"is-error"} expanded={expanded} onToggle={toggle}/>
     <div id="walletStripePanel" className="platform-card-accordion-panel" hidden={!expanded}>
-      <div className="bankalert-stripe-notice"><i className="bi bi-info-circle" aria-hidden="true"/><span>ระบบนี้แยกจากการรับชำระค่าอาหารของร้านค้า ขณะนี้ Firebase รองรับเฉพาะการทดสอบเติมเครดิต Lalamove ยังไม่เปิดรับค่าบริการหรือส่วนแบ่งเงินจริง</span></div>
-      <div className="bankalert-stripe-alert bankalert-stripe-alert-warning" role="status"><i className="bi bi-shield-lock" aria-hidden="true"/><span>อนุญาต Checkout เฉพาะร้านทดสอบที่กำหนดไว้ หลังยืนยัน Webhook และเปิดสิทธิ์ที่ Server เท่านั้น</span></div>
+      <div className="bankalert-stripe-notice"><i className="bi bi-info-circle" aria-hidden="true"/><span>ครอบคลุมค่าบริการ Platform ส่วนแบ่งรายวัน และคำขอเติมเครดิต Lalamove โดยไม่เกี่ยวกับการรับชำระค่าอาหารของร้านค้า</span></div>
+      {info?.webhookReady!==true&&<div className="bankalert-stripe-alert bankalert-stripe-alert-warning" role="status"><i className="bi bi-shield-lock" aria-hidden="true"/><span>ยังไม่พร้อมสร้างคำขอชำระ กรุณาตรวจสอบการเชื่อมต่อและ Webhook ก่อนใช้งาน</span></div>}
       {info&&<div className="bankalert-stripe-checklist" data-stripe-checklist>{rows.map(([label,value,ok])=><div key={label}><i className={ok?"bi bi-check-circle":"bi bi-exclamation-circle"} aria-hidden="true"/><span>{label}</span><strong>{value}</strong></div>)}</div>}
       <div className="bankalert-stripe-form-grid">
         <div className="field platform-google-api-field">

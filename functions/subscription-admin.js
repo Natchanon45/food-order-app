@@ -165,7 +165,7 @@ exports.updateTenantSubscription = onCall(
 );
 
 exports.getPlatformTenantSubscriptionOperation = onCall(
-  { region: "asia-southeast1", timeoutSeconds: 30 },
+  { region: "asia-southeast1", timeoutSeconds: 30, memory: "256MiB", cpu: "gcf_gen1", maxInstances: 2 },
   async request => {
     await assertSuperAdmin(request.auth);
     const data=request.data;

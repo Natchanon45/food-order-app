@@ -5,7 +5,7 @@ const {randomBytes,randomUUID}=require("node:crypto");
 const policy=require("./payment-companion-policy");
 const binding=require("./payment-companion-receiver");
 const kitchenPolicy=require("./payment-companion-kitchen-policy");
-const options={region:"asia-southeast1",timeoutSeconds:30};
+const options={region:"asia-southeast1",timeoutSeconds:30,memory:"256MiB",cpu:"gcf_gen1",maxInstances:2};
 const flags={bankConfirmed:false,paymentVerified:false,canSettleInvoice:false,canReleaseKitchen:false};
 function pilotTenant(){
  if(process.env.FUNCTIONS_EMULATOR==="true"||process.env.FIRESTORE_EMULATOR_HOST||process.env.FIREBASE_AUTH_EMULATOR_HOST||String(process.env.GCLOUD_PROJECT||process.env.GCP_PROJECT||"").startsWith("demo-")||process.env.PENGUIN_PAYMENT_COMPANION_PILOT_ENABLED!=="1")return "";

@@ -69,7 +69,6 @@ async function validateBrandingFile(kind, file) {
 const EMPTY_GOOGLE = {
   mapsBrowserConfigured: false, mapsBrowserMasked: "",
   routesApiConfigured: false, routesApiMasked: "",
-  visionApiConfigured: false, visionApiMasked: "",
 };
 
 const EMPTY_SLIP = {
@@ -187,8 +186,8 @@ export function PlatformPage() {
   const [brandingPreview, setBrandingPreview] = useState({ logo: "", favicon: "", appIcon: "" });
 
   const [google, setGoogle] = useState(EMPTY_GOOGLE);
-  const [googleInput, setGoogleInput] = useState({ mapsBrowserKey: "", routesApiKey: "", visionApiKey: "" });
-  const [googleClear, setGoogleClear] = useState({ mapsBrowserKey: false, routesApiKey: false, visionApiKey: false });
+  const [googleInput, setGoogleInput] = useState({ mapsBrowserKey: "", routesApiKey: "" });
+  const [googleClear, setGoogleClear] = useState({ mapsBrowserKey: false, routesApiKey: false });
   const [googleBusy, setGoogleBusy] = useState(true);
   const [initialGoogleReady, setInitialGoogleReady] = useState(false);
   const [googleLoadError, setGoogleLoadError] = useState(false);
@@ -233,8 +232,8 @@ export function PlatformPage() {
 
   const applyGoogle = item => {
     setGoogle({ ...EMPTY_GOOGLE, ...(item || {}) });
-    setGoogleInput({ mapsBrowserKey: "", routesApiKey: "", visionApiKey: "" });
-    setGoogleClear({ mapsBrowserKey: false, routesApiKey: false, visionApiKey: false });
+    setGoogleInput({ mapsBrowserKey: "", routesApiKey: "" });
+    setGoogleClear({ mapsBrowserKey: false, routesApiKey: false });
   };
 
   const applySlip = item => {
@@ -454,10 +453,10 @@ export function PlatformPage() {
     setGoogleBusy(true);
     try {
       const data = await savePlatformGoogleApis({
-        ...googleInput,
+        mapsBrowserKey: googleInput.mapsBrowserKey,
+        routesApiKey: googleInput.routesApiKey,
         clearMapsBrowserKey: googleClear.mapsBrowserKey,
         clearRoutesApiKey: googleClear.routesApiKey,
-        clearVisionApiKey: googleClear.visionApiKey,
       });
       applyGoogle(data.item);
       setGoogleLoadError(false);
@@ -597,7 +596,7 @@ export function PlatformPage() {
 
   const initialReady = initialBrandingReady && initialGoogleReady && initialSlipReady && initialLalamoveReady && initialNotificationsReady;
 
-  if (authState.status === "loading" || !stylesReady) {
+  if (authState.status === "loading" || !stylesReady || (profile?.role === "super_admin" && !initialReady)) {
     return <PageReadyOverlay context="PENGUIN" title={t("shared.state.loading")} message={t("shared.state.please_wait")} />;
   }
   if (authState.status === "error") return <main role="alert" data-platform-auth-error>{t("shared.state.load_failed")}</main>;
@@ -640,7 +639,6 @@ export function PlatformPage() {
           <p>{t("platform.hero.description")}</p>
         </section>
 
-        {!initialReady && <p role="status" className="platform-receiver-promptpay-help">กำลังโหลดการตั้งค่าแต่ละส่วน สามารถเข้าเมนูจัดการร้านค้าได้ตามปกติ</p>}
         {failedSettings.length>0 &&
           <div className="card" role="alert" style={{padding:12,marginBottom:12}}>
             โหลดข้อมูลบางส่วนไม่สำเร็จ: {failedSettings.join(" · ")} <button type="button" className="btn btn-sm" onClick={()=>location.reload()}><i className="bi bi-arrow-clockwise" aria-hidden="true"/> โหลดใหม่</button>
@@ -744,16 +742,6 @@ export function PlatformPage() {
                 onChange={value => { setGoogleInput(current => ({ ...current, routesApiKey: value })); if (value) setGoogleClear(current => ({ ...current, routesApiKey: false })); }}
                 onClear={() => { setGoogleInput(current => ({ ...current, routesApiKey: "" })); setGoogleClear(current => ({ ...current, routesApiKey: true })); }}
               />
-              <SecretField
-                id="platformGoogleVisionApiKey" clearId="clearPlatformGoogleVisionApiKey"
-                placeholder={t("platform.google_api.placeholder_new")} label={t("platform.google_api.vision_api_key")}
-                help={t("platform.google_api.vision_api_help")} clearText={t("platform.google_api.clear")}
-                value={googleInput.visionApiKey} disabled={googleBusy || googleLoadError || !googleReadReady}
-                statusId="platformGoogleVisionApiStatus"
-                status={googleLoadError ? t("platform.google_api.load_failed") : googleStatusText(google.visionApiConfigured, google.visionApiMasked, googleClear.visionApiKey)}
-                onChange={value => { setGoogleInput(current => ({ ...current, visionApiKey: value })); if (value) setGoogleClear(current => ({ ...current, visionApiKey: false })); }}
-                onClear={() => { setGoogleInput(current => ({ ...current, visionApiKey: "" })); setGoogleClear(current => ({ ...current, visionApiKey: true })); }}
-              />
             </div>
             <div className="platform-google-api-notes">
               <p><i className="bi bi-shield-lock" aria-hidden="true"></i><span>{t("platform.google_api.security_help")}</span></p>
@@ -836,8 +824,6 @@ export function PlatformPage() {
               <span><i className="bi bi-check-circle" aria-hidden="true"/> ส่วนแบ่งรายวัน</span>
               <span><i className="bi bi-check-circle" aria-hidden="true"/> เติมเครดิต Lalamove</span>
             </div>
-            <p role="note" className="platform-receiver-promptpay-help">บัญชีที่บันทึกใน Firebase ยังไม่เปิดใช้เป็นช่องทางรับชำระอัตโนมัติ ต้องตรวจสอบระบบจับคู่ธุรกรรมและอนุมัติแยกต่างหาก</p>
-            {slip.legacyUnconfirmed && <p role="note" className="platform-receiver-promptpay-help">พบข้อมูลบัญชีเดิมจากระบบตรวจสลิป กรุณาตรวจสอบรายละเอียดและยืนยันบันทึกก่อนใช้งาน</p>}
             {receiverUnconfirmed && <p role="alert" className="platform-receiver-promptpay-help">ยังยืนยันผลการบันทึกไม่ได้ กรุณารีโหลดก่อนดำเนินการต่อ</p>}
             <div className="platform-google-api-actions">
               <button className="btn btn-primary" id="savePlatformReceiptRecipientButton" type="submit"
@@ -848,7 +834,7 @@ export function PlatformPage() {
           </form>
           <div className="platform-receiver-footnote" role="note">
             <i className="bi bi-info-circle" aria-hidden="true"/>
-            <span>ระบบตรวจสลิปใช้สำหรับอ่านหลักฐานประกอบ การรับเงินอัตโนมัติผ่าน PG Connect จะตรวจแจ้งเตือน LINE ตามเงื่อนไขที่เลือกไว้ และบันทึกประวัติแยกจาก Stripe</span>
+            <span>การรับเงินอัตโนมัติผ่าน PG Connect จะตรวจแจ้งเตือน LINE ตามเงื่อนไขที่เลือกไว้ โดยคงการแนบสลิปต้นฉบับเป็นหลักฐานประกอบ และบันทึกประวัติแยกจาก Stripe</span>
           </div>
         </ControlCard>
 

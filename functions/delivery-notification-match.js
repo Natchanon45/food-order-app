@@ -4,7 +4,7 @@ const {getFirestore,FieldValue}=require("firebase-admin/firestore");
 const {demoEnabled}=require("./delivery-notification-intake");
 const {HEX,ID}=require("./payment-companion-policy");
 const {evaluate,flags,WINDOW,GRACE}=require("./delivery-notification-match-policy");
-const opts={region:"asia-southeast1",timeoutSeconds:30};
+const opts={region:"asia-southeast1",timeoutSeconds:30,memory:"256MiB",cpu:"gcf_gen1",maxInstances:2};
 const fail=(code,msg)=>{throw new HttpsError(code,msg);};
 async function context(db,tx,request){
  if(!request.auth?.uid)fail("unauthenticated","DELIVERY_NOTICE_AUTH_REQUIRED");

@@ -226,7 +226,7 @@ function paymentLabel(order, t) {
     if (order.companionKitchenRelease?.status === "admitted_unverified")
       return "Android/LINE จับคู่ผ่านและส่งครัวแล้ว • รอแคชเชียร์ตรวจรับเงินจริง";
     if (order.companionAutoOCRReview?.status === "matched_unverified")
-      return "Google Vision OCR เทียบยอด/บัญชี/เวลาแล้ว • ยังรอตรวจรับชำระ";
+      return "แนบหลักฐานสลิปเทียบยอด/บัญชี/เวลาแล้ว • ยังรอตรวจรับชำระ";
     if (order.cashierSlipUnavailableManualEligible === true) return "ระบบตรวจสลิปยังไม่พร้อม — รอแคชเชียร์ยืนยันหรือยกเลิก";
     const review = cashierSlipReviewSummary(order, t);
     if (review?.rejected) return review.text;

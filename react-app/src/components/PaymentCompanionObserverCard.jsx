@@ -93,9 +93,9 @@ export function PaymentCompanionObserverCard({isOwner=false}) {
  };
  const autoOCRText=review=>{
   switch(review?.status){
-   case "matched_unverified":return "Google Vision OCR: ยอด บัญชี และเวลาตรงกับรายการเงินเข้าเพียงรายการเดียว • ส่งแจ้งแคชเชียร์/ครัวแล้ว";
+   case "matched_unverified":return "หลักฐานสลิปประกอบ: ยอด บัญชี และเวลาตรงกับรายการเงินเข้าเพียงรายการเดียว • ส่งแจ้งแคชเชียร์/ครัวแล้ว";
    case "ambiguous":return "มีหลายรายการที่อาจตรงกัน ต้องตรวจสอบก่อนดำเนินการ";
-   case "ocr_incomplete":return "Google Vision อ่านยอด บัญชี หรือเวลาในสลิปไม่ครบ ต้องตรวจสอบด้วยคน";
+   case "ocr_incomplete":return "ข้อมูลหลักฐานสลิปไม่ครบ ต้องตรวจสอบด้วยคน";
    case "amount_mismatch":return "ยอดเงินในสลิปไม่ตรงกับยอดในคำสั่งซื้อ";
    case "slip_time_or_account_invalid":return "เวลาโอนหรือบัญชีในสลิปไม่อยู่ในเงื่อนไขที่ตรวจได้";
    case "no_match":return "อ่านข้อความจากสลิปได้ แต่ยังไม่พบรายการเงินเข้าที่ตรงกัน";
